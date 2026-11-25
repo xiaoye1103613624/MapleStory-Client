@@ -376,7 +376,12 @@ namespace ms
 			/// 197 TMS280 公会技能 C→S（RecvOpcode.GUILD_SKILL_ACTION = 0x3790 = 14224）：
 			/// 包体 = int mode(0查询/1购买/2升级) +（mode=1/2）int skillId。
 			/// 详见 Net/Packets/GuildSkillPackets.h；与 S→C 0x3791/0x3792 分属两张表。
-			GUILD_SKILL_ACTION = 14224
+			GUILD_SKILL_ACTION = 14224,
+			/// 197 强化卷品质 C→S（RecvOpcode.SCROLL_QUALITY_ACTION = 0x3794 = 14228）：
+			/// 包体 = int mode(0查列表/1应用) + mode0: int equipSlot /
+			///        mode1: int scrollIndex + int equipSlot。
+			/// 详见 Net/Packets/ScrollQualityPackets.h；与 S→C 0x3795/0x3796 分属两张表。
+			SCROLL_QUALITY_ACTION = 14228
 		};
 
 	protected:

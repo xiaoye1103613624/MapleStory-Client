@@ -48,6 +48,7 @@
 #include "Handlers/VCoreHandlers.h"
 #include "Handlers/ForceHandlers.h"
 #include "Handlers/GuildSkillHandlers.h"
+#include "Handlers/ScrollQualityHandlers.h"
 
 #include "../Configuration.h"
 
@@ -496,7 +497,13 @@ namespace ms
 		///                            long timestamp, string purchaser}
 		/// GUILD_SKILL_RESULT 0x3792：int mode + int code + int skillId
 		GUILD_SKILL_LIST = 0x3791,
-		GUILD_SKILL_RESULT = 0x3792
+		GUILD_SKILL_RESULT = 0x3792,
+		/// 197 强化卷品质 S→C（服务端 ScrollQualityHandler.java）：
+		/// SCROLL_QUALITY_LIST   0x3795：int count + ×{byte index, string name,
+		///   int successRate, int need, int mask, int valuesCount, int[] values}
+		/// SCROLL_QUALITY_RESULT 0x3796：int mode + int code + int equipSlot
+		SCROLL_QUALITY_LIST = 0x3795,
+		SCROLL_QUALITY_RESULT = 0x3796
 	};
 
 	PacketSwitch::PacketSwitch()
@@ -925,6 +932,10 @@ namespace ms
 		// 197 TMS280 公会技能 S→C 两连包（0x3791/0x3792）
 		emplace<GUILD_SKILL_LIST, GuildSkillListHandler>();
 		emplace<GUILD_SKILL_RESULT, GuildSkillResultHandler>();
+
+		// 197 强化卷品质 S→C 两连包（0x3795/0x3796）
+		emplace<SCROLL_QUALITY_LIST, ScrollQualityListHandler>();
+		emplace<SCROLL_QUALITY_RESULT, ScrollQualityResultHandler>();
 	}
 
 	void PacketSwitch::forward(const int8_t* bytes, size_t length) const
@@ -1328,6 +1339,8 @@ namespace ms
 			case 0x3781: opcode_msg = "FORCE_INFO"; break;
 			case 0x3791: opcode_msg = "GUILD_SKILL_LIST"; break;
 			case 0x3792: opcode_msg = "GUILD_SKILL_RESULT"; break;
+			case 0x3795: opcode_msg = "SCROLL_QUALITY_LIST"; break;
+			case 0x3796: opcode_msg = "SCROLL_QUALITY_RESULT"; break;
 			default: break;
 		}
 

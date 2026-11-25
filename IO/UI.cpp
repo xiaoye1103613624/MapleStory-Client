@@ -518,6 +518,8 @@ namespace ms
 				types.emplace_back(UIElement::Type::FORCE);
 				// 197 公会技能：Esc 交由 UIGuildSkill::send_key 关闭。
 				types.emplace_back(UIElement::Type::GUILDSKILL);
+				// 197 强化卷品质：Esc 交由 UIScrollQuality::send_key 关闭。
+				types.emplace_back(UIElement::Type::SCROLLQUALITY);
 				}
 				else if (enter)
 				{

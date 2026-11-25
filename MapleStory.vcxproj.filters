@@ -596,6 +596,12 @@
     <ClCompile Include="Net\Handlers\GuildSkillHandlers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="IO\UITypes\UIScrollQuality.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Net\Handlers\ScrollQualityHandlers.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Net\Handlers\WorldMapHandlers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1552,6 +1558,18 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Net\Handlers\GuildSkillHandlers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IO\UITypes\UIScrollQuality.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IO\UITypes\ScrollQualityState.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Net\Packets\ScrollQualityPackets.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Net\Handlers\ScrollQualityHandlers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Net\Handlers\ForceHandlers.h">

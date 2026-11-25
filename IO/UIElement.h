@@ -311,6 +311,10 @@ namespace ms
 			/// @guildskill 入口，C→S 0x3790 / S→C 0x3791..0x3792）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			GUILDSKILL,
+			/// 197 强化卷品质窗（UIScrollQuality；192 原生壳 UIWindow2.img/EnchantSkill，
+			/// @scrollquality 入口，C→S 0x3794 / S→C 0x3795..0x3796）。
+			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
+			SCROLLQUALITY,
 			NUM_TYPES
 		};
 

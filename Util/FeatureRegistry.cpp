@@ -15,6 +15,7 @@
 #include "../IO/UITypes/UIVMatrix.h"
 #include "../IO/UITypes/UIForce.h"
 #include "../IO/UITypes/UIGuildSkill.h"
+#include "../IO/UITypes/UIScrollQuality.h"
 #include "../IO/UITypes/UIDamageSkinPicker.h"
 #include "../IO/UITypes/UIBeautySalon.h"
 #include "../IO/UITypes/UIAnvilDialog.h"
@@ -130,6 +131,9 @@ namespace ms
 				// 197 TMS280 公会技能：此处仅注册 builtin id（@guildskill / open_ui），
 				// 按需求不挂侧栏图标（公会 UI 原生入口由 lead 后续接）。
 				add("guildskill", u8"公会技能", "GuildSkill", [] { UI::get().emplace<UIGuildSkill>(); });
+			// 197 强化卷品质：仅注册 builtin id（@scrollquality / open_ui），
+			// 按需求不挂侧栏图标（原生由强化窗/道具入口打开，入口由 lead 后续接）。
+			add("scrollquality", u8"强化卷品质", "ScrollQuality", [] { UI::get().emplace<UIScrollQuality>(); });
 
 				return t;
 			}

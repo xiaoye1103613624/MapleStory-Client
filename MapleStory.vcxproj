@@ -407,6 +407,8 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="Net\Handlers\ForceHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIGuildSkill.cpp" />
     <ClCompile Include="Net\Handlers\GuildSkillHandlers.cpp" />
+    <ClCompile Include="IO\UITypes\UIScrollQuality.cpp" />
+    <ClCompile Include="Net\Handlers\ScrollQualityHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIWindowCashShop.cpp" />
     <ClCompile Include="Net\Handlers\DueyHandlers.cpp" />
     <ClCompile Include="Net\Handlers\FredrickHandlers.cpp" />
@@ -854,6 +856,10 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="IO\UITypes\GuildSkillState.h" />
     <ClInclude Include="Net\Packets\GuildSkillPackets.h" />
     <ClInclude Include="Net\Handlers\GuildSkillHandlers.h" />
+    <ClInclude Include="IO\UITypes\UIScrollQuality.h" />
+    <ClInclude Include="IO\UITypes\ScrollQualityState.h" />
+    <ClInclude Include="Net\Packets\ScrollQualityPackets.h" />
+    <ClInclude Include="Net\Handlers\ScrollQualityHandlers.h" />
     <ClInclude Include="Net\Handlers\DueyHandlers.h" />
     <ClInclude Include="IO\UITypes\UICharSelect.h" />
     <ClInclude Include="IO\UITypes\UIChat.h" />
