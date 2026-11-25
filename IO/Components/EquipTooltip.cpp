@@ -250,10 +250,19 @@ namespace ms
 		constexpr int16_t REQ_VALUE_DY = 2;
 		constexpr int16_t GROWTH_LEV_Y = 84;     // 第 7 行「道具等级」（紧跟 6 行需求，行距 14）
 		constexpr int16_t GROWTH_EXP_Y = 98;     // 第 8 行「道具经验」
+		// 192 原生成长进度条：GrowthInfoGauge/box = 239×13 灰槽，gauge/0 = 1×9 绿条（横向重复）。
+		// 画在道具经验行下方；填充比例 = itemexp（服务端百分比整数 0..100）。
+		constexpr int16_t GROWTH_BAR_Y = 112;
+		constexpr int16_t GROWTH_BAR_W = 239;   // 192 box 实际宽 239（旧 237 尺寸错）
+		constexpr int16_t GROWTH_BAR_FILL_H = 9; // 192 gauge 帧实际高 9（旧 3 尺寸错）
+		// 背板 239px 宽落在 FRAME_WIDTH=264 内：居中 x=(264-239)/2≈12。
+		constexpr int16_t GROWTH_BAR_X = 12;
 		// 需求块推进：6 行 / 8 行分别 87 / 115（行距 14；旧 12px 会叠字）。
+		// 2026-11-25：show_growth 时额外给 192 原生成长进度条（GROWTH_BAR_Y 112 + 高 26 = 138）
+		// 留位，REQ_SHIFT_GROWTH 115 → 141；height 公式 (req_shift - REQ_SHIFT_LEGACY) 自动跟随。
 		constexpr int16_t REQ_SHIFT_LEGACY = 41;
 		constexpr int16_t REQ_SHIFT_BASE = 87;
-		constexpr int16_t REQ_SHIFT_GROWTH = 115;
+		constexpr int16_t REQ_SHIFT_GROWTH = 141;
 		// 框体基准高度：内容整体较原布局上移 73px，同步收紧 73px，背板底边距不变。
 		constexpr int16_t HEIGHT_BASE = 540 + 15 - 73;
 		// 079 原生 1:1 (m00303)：名称墨团 y95..110、图标框顶 y138 ⇒ 名称底到图标 28px。
@@ -310,7 +319,9 @@ namespace ms
 		// 095 布局分组标题：潜在属性(绿) / 附加潜能(紫)，参考图「● 潜在属性 / ● 附加潜能」。
 		pot_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::GREEN,
 			Locale::text("equip.potential.title"));
-		bonus_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::VIOLET,
+		// 2026-11-25 按 192 原生：附加潜能标题圆点是琥珀/黄褐色（参考图像素采样 R>G>B
+		// 如 174,158,70），不是原来的 VIOLET 紫。改用 ORANGE 贴近原生色。
+		bonus_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::ORANGE,
 			Locale::text("equip.bonus.title"));
 		pot_title_preview = pot_title;
 		bonus_title_preview = bonus_title;
@@ -427,12 +438,21 @@ namespace ms
 			{
 				nl::node equip192 = tt["Item"]["Equip"];
 
-				// 星之力两态 canvas（11×10，各自 origin 由 Texture 读出）。
-				nl::node star0 = equip192["Star"]["Star0"]["Star"];
-				nl::node star1 = equip192["Star"]["Star1"]["Star"];
+				// 2026-11-25 按 192 原生语义重做星之力贴图：
+				// orange-wz 实读 UI_003.wz/UIToolTip.img/Item/Equip/Star 下三态均为 CANVAS(11×10)：
+				//   Star  = 黄星（激活/满星，原生正常显示用这个）
+				//   Star0 = 灰星（未激活/暗）
+				//   Star1 = 青星（另一态）
+				// 旧代码把 starTex[0]=Star0(灰)、starTex[1]=Star1(青)，且 i<sf 画 [0]，
+				// 导致「激活星=灰星、根本没加载黄星 Star」——与 192 完全相反。现改为：
+				//   starTex[0] = Star(黄,激活)、starTex[1] = Star0(灰,未激活)。
+				nl::node starYellow = equip192["Star"]["Star"];   // 黄星：激活
+				nl::node starGray = equip192["Star"]["Star0"];    // 灰星：未激活
+				nl::node starCyan = equip192["Star"]["Star1"];    // 青星：备用态（保留加载兼容）
 
-				if (star0) { star0Tex = Texture(star0); starTex[0] = star0Tex; ++star_loaded; }
-				if (star1) { star1Tex = Texture(star1); starTex[1] = star1Tex; ++star_loaded; }
+				if (starYellow) { star0Tex = Texture(starYellow); starTex[0] = star0Tex; ++star_loaded; }
+				if (starGray) { star1Tex = Texture(starGray); starTex[1] = star1Tex; ++star_loaded; }
+				if (starCyan) { /* 青星仅取证保留，不参与星数绘制 */ }
 
 				// 潜能品级小图标（0..5），用字符串名索引避免 operator[](uint) 的歧义。
 				nl::node addopt = equip192["AddOption"];
@@ -457,6 +477,38 @@ namespace ms
 				if (inc) { summaryInclineTex = Texture(inc); ++summary_loaded; }
 				if (dec) { summaryDeclineTex = Texture(dec); ++summary_loaded; }
 				if (ico) { summaryIconTex = Texture(ico); ++summary_loaded; }
+
+				// 2026-11-25 按 192 原生重做成长进度条：
+				// orange-wz 实读 UI_003.wz/UIToolTip.img/Item/GrowthInfoGauge：
+				//   box   = 239×13 灰槽 canvas（背板）
+				//   gauge = 帧列表 {0,1,2}，每帧 1×9 绿色填充竖条（横向重复画）。
+				// 注意 GrowthInfoGauge 挂在 Item/ 下，不在 Item/Equip/（equip192）下——
+				// 旧代码读 equip192["Growth"]["backgrnd"](237×26)+Guage/0/0(1×3)，节点与尺寸都错，
+				// 才出现图1「道具经验 11%」下方两条空白/错位的 ITEM LEV/EXP 条。
+				nl::node itemRoot = tt["Item"];
+				nl::node giGauge = itemRoot["GrowthInfoGauge"];
+				nl::node gb = giGauge["box"];
+				nl::node gf = giGauge["gauge"]["0"];
+				if (gb) growthBarBgTex = Texture(gb);
+				if (gf) growthBarFillTex = Texture(gf);
+				// 兜底：老资源无 GrowthInfoGauge 时回退旧 Growth 节点，保证不空白。
+				if (!growthBarBgTex)
+				{
+					nl::node growth = equip192["Growth"];
+					if (growth["backgrnd"]) growthBarBgTex = Texture(growth["backgrnd"]);
+					if (growth["Guage"]["0"]["0"]) growthBarFillTex = Texture(growth["Guage"]["0"]["0"]);
+				}
+
+				// ② 突破上限行数值字模 YellowNumber（0..9,%,+,-,(,)），用于按 192 原生 canvas 重画。
+				nl::node yellow = equip192["YellowNumber"];
+				if (yellow)
+				{
+					// BoolPair.first/second 为 private（Template/BoolPair.h:52-54），只暴露 operator[]/set。
+					// 原 .first/.second 写法 C2248 编译失败；改用 [true]/[false] 赋值（两者都用亮色字模）。
+					breakthroughNums[true] = Charset(yellow, Charset::Alignment::LEFT);
+					breakthroughNums[false] = breakthroughNums[true];
+					has_breakthrough_nums = true;
+				}
 			}
 
 			// [DBG-TT] 构造期一次性诊断：192 资源是否命中、各加载了几张。
@@ -624,6 +676,7 @@ namespace ms
 					req_shift_preview = show_growth_preview ? REQ_SHIFT_GROWTH : REQ_SHIFT_BASE;
 					growth_level_str_preview = std::to_string(preview_itemlevel);
 					growth_exp_str_preview = std::to_string(preview_itemexp);
+					growth_exp_pct_preview = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, preview_itemexp)));
 					height_preview = HEIGHT_BASE + (req_shift_preview - REQ_SHIFT_LEGACY);
 
 					itemicon_preview = itemdata.get_icon(false);
@@ -863,6 +916,10 @@ namespace ms
 					{
 						const int64_t lb_total = equip.get_total_limit_break();
 						const int32_t used = equip.get_add_limit_num() > 0 ? 1 : 0;
+						breakthrough_label_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+							Locale::text("equip.breakthrough.label"));
+						breakthrough_value_preview = "+" + std::to_string(lb_total);
+						breakthrough_times_preview = std::to_string(used);
 						breakthrough_line_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
 							Locale::format_all("equip.breakthrough", { std::to_string(lb_total), std::to_string(used) }),
 							FRAME_WIDTH - 20);
@@ -960,17 +1017,10 @@ namespace ms
 							extra_height_preview += LINE_STEP;
 						}
 
+						// 2026-11-25 按 192 布局：对比窗也不画底部「星之力 N ***」文字行，
+						// 星数只在名称上方 draw_stars 显示。starforce_preview 供顶部星排用。
 						starforce_preview = equip.get_starforce();
-						if (uint8_t sf = starforce_preview; sf > 0)
-						{
-							std::string stars;
-							for (uint8_t i = 0; i < sf && i < 25; ++i)
-								stars += "*";
-							star_line_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
-								"星之力 " + std::to_string(sf) + " " + stars, FRAME_WIDTH - 20);
-							has_star_line_preview = true;
-							extra_height_preview += LINE_STEP;
-						}
+						has_star_line_preview = false;
 
 						if (extra_height_preview > 0)
 							height_preview += extra_height_preview + BLOCK_GAP;
@@ -1055,6 +1105,7 @@ namespace ms
 		req_shift = show_growth ? REQ_SHIFT_GROWTH : REQ_SHIFT_BASE;
 		growth_level_str = std::to_string(itemlevel);
 		growth_exp_str = std::to_string(itemexp);
+		growth_exp_pct = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, itemexp)));
 		// height 与 draw 的需求块推进量共用同一增量，避免内容越出背板。
 		height = HEIGHT_BASE + (req_shift - REQ_SHIFT_LEGACY);
 
@@ -1295,6 +1346,12 @@ namespace ms
 		{
 			const int64_t lb_total = equip.get_total_limit_break();
 			const int32_t used = equip.get_add_limit_num() > 0 ? 1 : 0;
+			// 数值部分以 192 原生 YellowNumber canvas 字模绘制（has_breakthrough_nums 时），
+			// 标签仍走 locale 文案；字模缺失时整行回退为原 Text 行。
+			breakthrough_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+				Locale::text("equip.breakthrough.label"));
+			breakthrough_value = "+" + std::to_string(lb_total);
+			breakthrough_times = std::to_string(used);
 			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
 				Locale::format_all("equip.breakthrough", { std::to_string(lb_total), std::to_string(used) }),
 				FRAME_WIDTH - 20);
@@ -1480,20 +1537,11 @@ namespace ms
 				extra_height += LINE_STEP;
 			}
 
+			// 2026-11-25 按 192 布局：星之力只在「名称上方一排星」显示（draw_stars），
+			// 不再画底部「星之力 N *****」文字行 —— 原生正确版(参考图)没有这一行。
+			// starforce 仍赋值供顶部星排 draw_stars 使用；has_star_line 保持 false。
 			starforce = equip.get_starforce();
-			if (uint8_t sf = starforce; sf > 0)
-			{
-				// 星之力是「星数」不是词条 id，直接按原生「★ × N」显示。
-				std::string stars;
-
-				for (uint8_t i = 0; i < sf && i < 25; ++i)
-					stars += "*";
-
-				star_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
-					"星之力 " + std::to_string(sf) + " " + stars, FRAME_WIDTH - 20);
-				has_star_line = true;
-				extra_height += LINE_STEP;
-			}
+			has_star_line = false;
 
 			if (extra_height > 0)
 				height += extra_height + BLOCK_GAP;
@@ -1589,10 +1637,11 @@ namespace ms
 
 	int16_t EquipTooltip::draw_stars(Point<int16_t> pos, uint8_t sf_value) const
 	{
-		// 095 星之力：名称上方一整排星。满格 STAR_SLOTS=10，前 sf 颗黄（激活），
-		// 其余灰（未激活占位）；sf=0 不画。两态均为 13x13 原生星缩放绘制。
-		constexpr uint8_t STAR_SLOTS = 10;
-		constexpr int16_t STAR_STEP = 15;   // 星间距（含 2px 间隙）
+		// 2026-11-25 按 192 原生重做：名称上方只画「实际星数」颗黄星，
+		// 不再画 10 格满格 + 灰星尾。原生正确版(参考图)就是一串连续黄星，无灰尾占位。
+		// 回退像素星仍保留 13x13；192 canvas 星为 11×10（见下方 has192 分支）。
+		constexpr uint8_t STAR_SLOTS = 25;  // 仅作溢出上限保护，不再是"必须画满"的格数
+		constexpr int16_t STAR_STEP = 15;   // 星间距（含 2px 间隙，095 回退用）
 		constexpr int16_t STAR_W = 13;
 		constexpr int16_t STAR_H = 13;
 
@@ -1614,12 +1663,13 @@ namespace ms
 			const int16_t tex_w = dim.x();
 			const int16_t tex_h = dim.y();
 			const int16_t step = static_cast<int16_t>(tex_w + 2);   // 与 095 一致的 2px 间隙
-			const int16_t total_w = static_cast<int16_t>((STAR_SLOTS - 1) * step + tex_w);
+			// 192 原生：只画实际星数颗黄星，整体居中；无未激活灰星尾。
+			const int16_t total_w = static_cast<int16_t>((sf - 1) * step + tex_w);
 			const int16_t start_x = static_cast<int16_t>((FRAME_WIDTH - total_w) / 2);
 
-			for (uint8_t i = 0; i < STAR_SLOTS; ++i)
+			for (uint8_t i = 0; i < sf; ++i)
 			{
-				const Texture& tex = starTex[i < sf ? 0 : 1];   // 前 sf 颗亮，其余暗
+				const Texture& tex = starTex[0];   // 全部黄星（激活态）
 				const Point<int16_t> sp = pos + Point<int16_t>(start_x + i * step, 0);
 
 				// canvas 有自身 origin：draw 的 pos 就是 origin 落点，按原点对齐即可
@@ -1635,16 +1685,14 @@ namespace ms
 		if (!star_yellow.is_valid() || !star_gray.is_valid())
 			return 0;
 
-		int16_t total_w = static_cast<int16_t>((STAR_SLOTS - 1) * STAR_STEP + STAR_W);
+		// 095 回退同样只画实际星数颗亮星（192 布局），不画灰星尾。
+		int16_t total_w = static_cast<int16_t>((sf - 1) * STAR_STEP + STAR_W);
 		int16_t start_x = static_cast<int16_t>((FRAME_WIDTH - total_w) / 2);
 
-		for (uint8_t i = 0; i < STAR_SLOTS; ++i)
+		for (uint8_t i = 0; i < sf; ++i)
 		{
 			Point<int16_t> sp = pos + Point<int16_t>(start_x + i * STAR_STEP, 0);
-			if (i < sf)
-				star_yellow.draw(sp, STAR_W, STAR_H);
-			else
-				star_gray.draw(sp, STAR_W, STAR_H);
+			star_yellow.draw(sp, STAR_W, STAR_H);
 		}
 
 		return STAR_H;
@@ -1689,6 +1737,11 @@ namespace ms
 
 		const Point<int16_t> apos(textpos.x() + text_w + 2, textpos.y());
 		tex->draw(apos);
+
+		// 2026-11-25 补接线：192 Summary/icon 已加载但此前从未绘制（死资源）。
+		// 在差值箭头之后再叠一个小图标（纹理缺失静默跳过，不影响箭头/文本）。
+		if (summaryIconTex)
+			summaryIconTex.draw(Point<int16_t>(apos.x() + tex->width() + 1, apos.y()));
 	}
 
 	void EquipTooltip::draw(Point<int16_t> pos) const
@@ -1881,6 +1934,20 @@ namespace ms
 
 			int16_t expw = growthset[true].draw(growth_exp_str, 6, exppos + Point<int16_t>(REQ_VALUE_DX, REQ_VALUE_DY));
 			growth_percent.draw(exppos + Point<int16_t>(REQ_VALUE_DX + expw + 2, REQ_VALUE_DY));
+
+			// 192 原生成长进度条（083 缺）：backgrnd + 按 itemexp 比例重复画 1x3 填充段。
+			if (growthBarBgTex)
+			{
+				const Point<int16_t> barpos = pos + Point<int16_t>(GROWTH_BAR_X, GROWTH_BAR_Y);
+				growthBarBgTex.draw(barpos);
+				if (growthBarFillTex)
+				{
+					const int16_t fillw = static_cast<int16_t>(GROWTH_BAR_W * growth_exp_pct / 100);
+					for (int16_t x = 0; x < fillw; ++x)
+						// 192: box 13px 高、gauge 帧 9px 高，垂直居中偏移 (13-9)/2=2。
+						growthBarFillTex.draw(barpos + Point<int16_t>(x, 2));
+				}
+			}
 		}
 
 		pos.shift_y(req_shift);
@@ -1953,7 +2020,22 @@ namespace ms
 		// 197 武器突破上限行：紧跟金锤子之后，与 height 里的 LINE_STEP 补偿一一对应。
 		if (has_breakthrough_line)
 		{
-			breakthrough_line.draw(DrawArgument(pos));
+			// 与 potlines 同口径：左对齐正文统一加 BODY_LEFT_X，避免贴到 tooltip 左缘。
+			const Point<int16_t> blpos = pos + Point<int16_t>(BODY_LEFT_X, 0);
+			if (has_breakthrough_nums)
+			{
+				// 192 原生重画：文字标签用 Text，数值/次数用 YellowNumber canvas 字模。
+				breakthrough_label.draw(blpos);
+				const int16_t lw = breakthrough_label.width();
+				Point<int16_t> vpos = blpos + Point<int16_t>(lw + 2, 0);
+				breakthroughNums[true].draw(breakthrough_value, vpos);
+				vpos.shift_x(static_cast<int16_t>(breakthrough_value.size() * 5) + 4);
+				breakthroughNums[true].draw(breakthrough_times, vpos);
+			}
+			else
+			{
+				breakthrough_line.draw(blpos);
+			}
 			pos.shift_y(stat_y);
 		}
 
@@ -1984,9 +2066,10 @@ namespace ms
 							continue;
 
 						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-						// 192 潜能品级小图标增强：接在文本行尾，纹理缺失/无等级时静默跳过。
-						draw_pot_grade_icon(
-							pos + Point<int16_t>(BODY_LEFT_X, 0), potlines[i].width(), prank);
+						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
+						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
+						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，
+						// 造成图1那条斜向紫色块。已移除；品级角标仍由图标框右上 draw_grade_badge 显示。
 						pos.shift_y(LINE_STEP);
 					}
 				}
@@ -2002,9 +2085,10 @@ namespace ms
 							continue;
 
 						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-						// 192 潜能品级小图标增强：接在文本行尾，纹理缺失/无等级时静默跳过。
-						draw_pot_grade_icon(
-							pos + Point<int16_t>(BODY_LEFT_X, 0), potlines[i].width(), prank);
+						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
+						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
+						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，
+						// 造成图1那条斜向紫色块。已移除；品级角标仍由图标框右上 draw_grade_badge 显示。
 						pos.shift_y(LINE_STEP);
 					}
 				}
@@ -2218,6 +2302,20 @@ namespace ms
 
 			int16_t expw = growthset[true].draw(growth_exp_str_preview, 6, exppos + Point<int16_t>(REQ_VALUE_DX, REQ_VALUE_DY));
 			growth_percent.draw(exppos + Point<int16_t>(REQ_VALUE_DX + expw + 2, REQ_VALUE_DY));
+
+			// 192 原生成长进度条（对比窗侧）：镜像主窗。
+			if (growthBarBgTex)
+			{
+				const Point<int16_t> barpos = pos + Point<int16_t>(GROWTH_BAR_X, GROWTH_BAR_Y);
+				growthBarBgTex.draw(barpos);
+				if (growthBarFillTex)
+				{
+					const int16_t fillw = static_cast<int16_t>(GROWTH_BAR_W * growth_exp_pct_preview / 100);
+					for (int16_t x = 0; x < fillw; ++x)
+						// 192: box 13px 高、gauge 帧 9px 高，垂直居中偏移 (13-9)/2=2。
+						growthBarFillTex.draw(barpos + Point<int16_t>(x, 2));
+				}
+			}
 		}
 
 		pos.shift_y(req_shift_preview);
@@ -2283,7 +2381,21 @@ namespace ms
 		// 197 武器突破上限行（对比窗侧）：紧跟金锤子之后，与 height_preview 补偿对应。
 		if (has_breakthrough_line_preview)
 		{
-			breakthrough_line_preview.draw(DrawArgument(pos));
+			// 与 potlines（对比窗侧）同口径：左对齐正文统一加 BODY_LEFT_X。
+			const Point<int16_t> blpos = pos + Point<int16_t>(BODY_LEFT_X, 0);
+			if (has_breakthrough_nums)
+			{
+				breakthrough_label_preview.draw(blpos);
+				const int16_t lw = breakthrough_label_preview.width();
+				Point<int16_t> vpos = blpos + Point<int16_t>(lw + 2, 0);
+				breakthroughNums[true].draw(breakthrough_value_preview, vpos);
+				vpos.shift_x(static_cast<int16_t>(breakthrough_value_preview.size() * 5) + 4);
+				breakthroughNums[true].draw(breakthrough_times_preview, vpos);
+			}
+			else
+			{
+				breakthrough_line_preview.draw(blpos);
+			}
 			pos.shift_y(stat_y);
 		}
 
@@ -2312,9 +2424,8 @@ namespace ms
 						if (!haspotlines_preview[i])
 							continue;
 						potlines_preview[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-						// 192 潜能品级小图标增强（对比窗侧）：接在文本行尾。
-						draw_pot_grade_icon(
-							pos + Point<int16_t>(BODY_LEFT_X, 0), potlines_preview[i].width(), prank_preview);
+						// 2026-11-25 按 192 原生：潜能行纯文本，移除行尾品级小图标（对比窗侧），
+						// 与主窗一致；品级角标仍由图标框右上 draw_grade_badge 显示。
 						pos.shift_y(LINE_STEP);
 					}
 				}
@@ -2329,9 +2440,8 @@ namespace ms
 						if (!haspotlines_preview[i])
 							continue;
 						potlines_preview[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-						// 192 潜能品级小图标增强（对比窗侧）：接在文本行尾。
-						draw_pot_grade_icon(
-							pos + Point<int16_t>(BODY_LEFT_X, 0), potlines_preview[i].width(), prank_preview);
+						// 2026-11-25 按 192 原生：潜能行纯文本，移除行尾品级小图标（对比窗侧），
+						// 与主窗一致；品级角标仍由图标框右上 draw_grade_badge 显示。
 						pos.shift_y(LINE_STEP);
 					}
 				}

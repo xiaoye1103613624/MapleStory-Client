@@ -162,6 +162,8 @@ namespace ms
 		bool show_growth_preview;
 		std::string growth_level_str;
 		std::string growth_exp_str;
+		int16_t growth_exp_pct = 0;    // 192 原生成长进度条填充比例（itemexp 0..100），draw 期只读
+		int16_t growth_exp_pct_preview = 0;
 		std::string growth_level_str_preview;
 		std::string growth_exp_str_preview;
 		// 需求块整体推进量（6 固定行 / 8 行含成长两行），draw 与 height 共用以免脱节。
@@ -196,6 +198,14 @@ namespace ms
 		Texture summaryInclineTex;
 		Texture summaryDeclineTex;
 		Texture summaryIconTex;
+		// 2026-11-25 补 192 原生成长进度条：Item/Equip/Growth/{backgrnd 237x26, Guage/0/0 1x3}。
+		// 083 原为两行文字「道具等级/道具经验」，192 原生另有图形化进度条（083 缺），在此叠加。
+		Texture growthBarBgTex;
+		Texture growthBarFillTex;
+		// 突破上限行数值：用 192 原生 YellowNumber 字模（Canvas）绘制，替代纯 locale 文本。
+		// 节点 Item/Equip/YellowNumber/{0..9,%,+,-,(,)}，缺失时回退原 Text 行。
+		BoolPair<Charset> breakthroughNums;
+		bool has_breakthrough_nums = false;
 		// 真实属性差值符号（经构造期探测写回，draw 期只读）：
 		// sign>0 用 incline、sign<0 用 decline；探测不到时 sign=0 → 图形静默跳过，文本不受影响。
 		int8_t scroll_sign[EquipStat::Id::LENGTH] = {};
@@ -226,6 +236,13 @@ namespace ms
 		bool has_breakthrough_line_preview = false;
 		Text breakthrough_line;
 		Text breakthrough_line_preview;
+		// 192 原生字模重画所需：标签文本 + 数值串（YellowNumber 绘制），字模缺失时回退 breakthrough_line。
+		Text breakthrough_label;
+		Text breakthrough_label_preview;
+		std::string breakthrough_value;
+		std::string breakthrough_value_preview;
+		std::string breakthrough_times;
+		std::string breakthrough_times_preview;
 		// 交易限制行：079 原生在名称区下方叠高展示（m00304 ④），
 		// 不属于分隔线以下属性块；对照 Angel 上游 ItemTooltip 名称下 quality 行。
 		BodyLine trade_line;
