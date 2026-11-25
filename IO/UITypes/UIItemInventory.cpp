@@ -877,7 +877,17 @@ namespace ms
 							// 求婚不消费 USE 道具本体（s9 校验 haveItem 后由 mode2 接受时 removeById）。
 							break;
 						}
-						// 强化卷轴类：原生（Angel OnDoubleClicked @0x4efd25 按 prefix 分发，
+						// 2026-11-25 缺口1：灵魂附魔石（2590004~2590010，Use.u8.txt:11279-11289
+					// “可拖放至想要制作为灵魂武器的武器上使用”）双击开 SoulCollector 通用壳；
+					// 原生是拖放语义，双击开壳作为入口补充，不改包结构。
+					// 覆盖普及型/强化型/特殊型全部 id（含 2590014/2590018 变体）。
+					if (item_id >= 2590004 && item_id <= 2590018) {
+						UI::get().remove(UIElement::Type::ENHANCE);
+						UI::get().emplace<UIEnhance>(20);
+						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-stone) id=" << item_id << " slot=" << slot);
+						break;
+					}
+					// 强化卷轴类：原生（Angel OnDoubleClicked @0x4efd25 按 prefix 分发，
 						// 204 不在普通 UseItem 之列）双击只开强化壳，由壳内确认再走强化协议。
 						// 旧实现此处漏 break，继续落到 :853 UseItemPacket 把卷轴当普通消耗品
 						// 发给服务端 → 服务端 back ItemEff → Sound::Sound(204xxxx) 查不到
@@ -943,6 +953,22 @@ namespace ms
 						if (item_id == 5820000 || item_id == 5820001) {
 							UI::get().remove(UIElement::Type::ENHANCE);
 							UI::get().emplace<UIEnhance>(18);
+							break;
+						}
+						// 2026-11-25 缺口1：族20装魂客户端入口。原映射把所有 5062xxx 一律落到
+						// enh_action=6（通用魔方），导致服务端 EnhanceHandler.applySoulCollector（族20）
+						// 的碎片/魂道具开不出 SoulCollector 壳。此处在通用 5062 兜底之前精确拦截
+						// 服务端已配置的魂 id 段，双击只负责开 UIEnhance(20) 通用壳：
+						//   SOUL_SHARD_IDS   = 5062001/5062002/5062003（EnhanceConfig7.java:171）
+						//   SOUL_RESULT_IDS  = 5062101/5062102/5062103（EnhanceConfig7.java:178）
+						// 注：这些 id 在 192 一手文本 Cash.u8.txt 是魔方（服务端自标“社区初值非官方”，
+						// 即本端把它们复用为魂道具）；双击仅开窗、不直接发 cashId，真正材料由壳内拖入决定。
+						const bool soul_cash = (item_id == 5062001 || item_id == 5062002 || item_id == 5062003
+							|| item_id == 5062101 || item_id == 5062102 || item_id == 5062103);
+						if (soul_cash) {
+							UI::get().remove(UIElement::Type::ENHANCE);
+							UI::get().emplace<UIEnhance>(20);
+							LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 id=" << item_id << " slot=" << slot);
 							break;
 						}
 						uint8_t enh_action = 0;
@@ -1077,7 +1103,17 @@ namespace ms
 					}
 					case InventoryType::Id::ETC:
 					{
-						// 婚礼请柬（4031377/4031395，待寄出）：原生 desc「双击邀请函输入您要邀请的角色名」
+						// 2026-11-25 缺口1：灵魂结晶/碎片（Etc.u8.txt:1053 4001536 灵魂结晶；
+					// :3968 4036444 分散的灵魂碎片；:1603 4001603~4001612 各 Boss 灵魂碎片）
+					// 双击开 SoulCollector 通用壳，与服务端族20碎片兑换路径衔接。
+					if (item_id == 4001536 || item_id == 4036444
+						|| (item_id >= 4001603 && item_id <= 4001612)) {
+						UI::get().remove(UIElement::Type::ENHANCE);
+						UI::get().emplace<UIEnhance>(20);
+						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-shard) id=" << item_id << " slot=" << slot);
+						break;
+					}
+					// 婚礼请柬（4031377/4031395，待寄出）：原生 desc「双击邀请函输入您要邀请的角色名」
 						// ⇒ RING_ACTION mode5（guest + marriageId + 本道具槽位）。
 						if (WeddingItem::is_send_invitation(item_id)) {
 							const MarriageInfo& m = Stage::get().get_player().get_marriage();
