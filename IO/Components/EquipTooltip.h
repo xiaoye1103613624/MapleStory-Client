@@ -65,6 +65,10 @@ namespace ms
 		void draw_pot_grade_icon(Point<int16_t> linepos, int16_t text_w, Equip::Potential rank) const;
 		void draw_summary_arrow(Point<int16_t> textpos, int16_t text_w, int8_t sign) const;
 
+		// 2026-11-25：从 Equip 的 19 维火花值构造 19 条 Text 行（逐维非零才出行）。
+		// is_preview=true 写 preview 成员，false 写主窗成员。
+		void build_flame_lines(const Equip& equip, bool is_preview);
+
 		// 内容右界 ≈261（reqset 177+54+数字位宽），框宽取 264，兼作对比窗横向间距。
 		static constexpr int16_t FRAME_WIDTH = 264;
 
@@ -182,6 +186,10 @@ namespace ms
 		// 095/192 品级角标（UIWindow.img/Item/Grade/0..5），源自 192 分卷 WZ 导出。
 		// 按 get_potrank() 画在道具图标框右上角；6 档与 Equip::Potential 一一对应。
 		MemoryTexture grade_tex[6];
+		// 2026-11-25：优先用 192 原生 UIWindow.img/Item/Grade/0..5/0 的真实 canvas
+		//（7×7 色点 / 34-36px 柔光晕），替代内嵌 BGRA——内嵌像素画出来是突兀菱形，
+		// 与原生柔光不符。缺资源时回退 grade_tex（内嵌 BGRA）。
+		Texture grade_native_tex[6];
 
 		// ===== 192 UIToolTip.img 图形化资源（UiAssetResolve::tooltip() 根）=====
 		// 保守增强：这些纹理只做「叠加」，缺失时保持空 Texture，现有文本/像素星
@@ -308,6 +316,17 @@ namespace ms
 		Text spark_line_preview;
 		Text soul_line_preview;
 		Text star_line_preview;
+
+		// 2026-11-25：火花 19 维固定值（NirvanaFlame，服务端 0xF9 marker + 19×short 下发）。
+		// 逐维非零才出行，文案走 locale equip.flame.<key> +「 +N」，标题走 equip.flame.title。
+		Text flame_title;
+		Text flame_title_preview;
+		bool has_flame_lines = false;
+		bool has_flame_lines_preview = false;
+		Text flame_lines[19];
+		Text flame_lines_preview[19];
+		bool has_flame_line[19] = {};
+		bool has_flame_line_preview[19] = {};
 
 		std::vector<MapleStat::Id> requirements;
 		EnumMap<MapleStat::Id, BoolPair<Texture>> reqstattextures;

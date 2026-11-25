@@ -44,7 +44,7 @@ namespace ms
 		return Equip::Potential::POT_LEGENDARY;     // SS - 旧 id 段 37-50
 	}
 
-	Equip::Equip(int32_t item_id, int64_t expiration, const std::string& owner, int16_t flags, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, uint8_t itemlevel, int16_t itemexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id, int16_t soul_id, uint8_t star_force, int16_t bp3, uint8_t pot_state, uint8_t add_state, int64_t limit_break, int64_t add_limit_point, int32_t add_limit_num) : item_id(item_id), expiration(expiration), owner(owner), flags(flags), slots(slots), level(level), stats(stats), itemlevel(itemlevel), itemexp(itemexp), vicious(vicious), potential1(p1), potential2(p2), potential3(p3), bonusPotential1(bp1), bonusPotential2(bp2), bonusPotential3(bp3), potState(pot_state), addState(add_state), spark(spark_id), soul(soul_id), starforce(star_force), limitBreak(limit_break), addLimitPoint(add_limit_point), addLimitNum(add_limit_num)
+	Equip::Equip(int32_t item_id, int64_t expiration, const std::string& owner, int16_t flags, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, uint8_t itemlevel, int16_t itemexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id, int16_t soul_id, uint8_t star_force, int16_t bp3, uint8_t pot_state, uint8_t add_state, int64_t limit_break, int64_t add_limit_point, int32_t add_limit_num, uint8_t flame_marker, int16_t nstr, int16_t ndex, int16_t nint, int16_t nluk, int16_t nhp, int16_t nmp, int16_t nwatk, int16_t nmatk, int16_t nwdef, int16_t nmdef, int16_t nacc, int16_t navoid, int16_t nhands, int16_t nspeed, int16_t njump, int16_t nbossdamage, int16_t nignorepdr, int16_t ntotaldamage, int16_t nallstat) : item_id(item_id), expiration(expiration), owner(owner), flags(flags), slots(slots), level(level), stats(stats), itemlevel(itemlevel), itemexp(itemexp), vicious(vicious), potential1(p1), potential2(p2), potential3(p3), bonusPotential1(bp1), bonusPotential2(bp2), bonusPotential3(bp3), potState(pot_state), addState(add_state), spark(spark_id), soul(soul_id), starforce(star_force), limitBreak(limit_break), addLimitPoint(add_limit_point), addLimitNum(add_limit_num), flameMarker(flame_marker), nstr(nstr), ndex(ndex), nint(nint), nluk(nluk), nhp(nhp), nmp(nmp), nwatk(nwatk), nmatk(nmatk), nwdef(nwdef), nmdef(nmdef), nacc(nacc), navoid(navoid), nhands(nhands), nspeed(nspeed), njump(njump), nbossdamage(nbossdamage), nignorepdr(nignorepdr), ntotaldamage(ntotaldamage), nallstat(nallstat)
 	{
 		// 095 潜能等级推导（2026-11-20 据 BWIKI + 095 getState 字节码还原）：
 		// 原生 equip.getState() 从 5 个潜能 id 的数值段位推导等级（零服务端字段），
@@ -168,6 +168,33 @@ namespace ms
 	{
 		return limitBreak + addLimitPoint;
 	}
+
+	// 2026-11-25 19维火花属性 getter：顺序与服务端 NirvanaFlame.java:30-48 严格一致。
+	uint8_t Equip::get_flame_marker() const { return flameMarker; }
+	int16_t Equip::get_nstr() const { return nstr; }
+	int16_t Equip::get_ndex() const { return ndex; }
+	int16_t Equip::get_nint() const { return nint; }
+	int16_t Equip::get_nluk() const { return nluk; }
+	int16_t Equip::get_nhp() const { return nhp; }
+	int16_t Equip::get_nmp() const { return nmp; }
+	int16_t Equip::get_nwatk() const { return nwatk; }
+	int16_t Equip::get_nmatk() const { return nmatk; }
+	int16_t Equip::get_nwdef() const { return nwdef; }
+	int16_t Equip::get_nmdef() const { return nmdef; }
+	int16_t Equip::get_nacc() const { return nacc; }
+	int16_t Equip::get_navoid() const { return navoid; }
+	int16_t Equip::get_nhands() const { return nhands; }
+	int16_t Equip::get_nspeed() const { return nspeed; }
+	int16_t Equip::get_njump() const { return njump; }
+	int16_t Equip::get_nbossdamage() const { return nbossdamage; }
+	int16_t Equip::get_nignorepdr() const { return nignorepdr; }
+	int16_t Equip::get_ntotaldamage() const { return ntotaldamage; }
+	int16_t Equip::get_nallstat() const { return nallstat; }
+	// 2026-11-25 camelCase 别名（转发到同一成员），供 EquipTooltip 渲染使用。
+	int16_t Equip::get_nbossDamage() const { return nbossdamage; }
+	int16_t Equip::get_nignorePDR() const { return nignorepdr; }
+	int16_t Equip::get_ntotalDamage() const { return ntotaldamage; }
+	int16_t Equip::get_nallStat() const { return nallstat; }
 
 	EquipQuality::Id Equip::get_quality() const
 	{

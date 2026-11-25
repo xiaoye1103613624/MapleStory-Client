@@ -41,7 +41,15 @@ namespace ms
 		// 新增参数带默认值 → 既有 add_equip 调用点无需改动，旧服务端不下发时全 0。
 		Equip(int32_t item_id, int64_t expiration, const std::string& owner, int16_t flags, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, uint8_t itemlevel, int16_t itemexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2,
 			int16_t spark_id = 0, int16_t soul_id = 0, uint8_t star_force = 0, int16_t bp3 = 0, uint8_t pot_state = 0, uint8_t add_state = 0,
-			int64_t limit_break = 0, int64_t add_limit_point = 0, int32_t add_limit_num = 0);
+			int64_t limit_break = 0, int64_t add_limit_point = 0, int32_t add_limit_num = 0,
+			// 2026-11-25 19维火花属性下发协议：服务端在装备包尾追加 1B marker(0xF9) + 19×short。
+			// 依据：服务端 org.gms.client.inventory.NirvanaFlame.java:30-48 的字段顺序（严格不得重排）。
+			// 全部带默认值 0，既有调用点/旧服务端不下发时保持零值，不影响包体前段字段。
+			uint8_t flame_marker = 0,
+			int16_t nstr = 0, int16_t ndex = 0, int16_t nint = 0, int16_t nluk = 0, int16_t nhp = 0,
+			int16_t nmp = 0, int16_t nwatk = 0, int16_t nmatk = 0, int16_t nwdef = 0, int16_t nmdef = 0,
+			int16_t nacc = 0, int16_t navoid = 0, int16_t nhands = 0, int16_t nspeed = 0, int16_t njump = 0,
+			int16_t nbossdamage = 0, int16_t nignorepdr = 0, int16_t ntotaldamage = 0, int16_t nallstat = 0);
 
 		int32_t get_item_id() const;
 		int64_t get_expiration() const;
@@ -75,6 +83,35 @@ namespace ms
 		int32_t get_add_limit_num() const;      // 0=未用 / 1=已用
 		int64_t get_total_limit_break() const;  // 前两者之和
 
+		// 2026-11-25 19维火花属性（NirvanaFlame）：字段顺序与服务端 NirvanaFlame.java:30-48 严格一致。
+		// 原生为 short 固定值（非百分比）；marker=0xF9 表示服务端确实下发了这 19 项。
+		uint8_t get_flame_marker() const;
+		int16_t get_nstr() const;
+		int16_t get_ndex() const;
+		int16_t get_nint() const;
+		int16_t get_nluk() const;
+		int16_t get_nhp() const;
+		int16_t get_nmp() const;
+		int16_t get_nwatk() const;
+		int16_t get_nmatk() const;
+		int16_t get_nwdef() const;
+		int16_t get_nmdef() const;
+		int16_t get_nacc() const;
+		int16_t get_navoid() const;
+		int16_t get_nhands() const;
+		int16_t get_nspeed() const;
+		int16_t get_njump() const;
+		int16_t get_nbossdamage() const;
+		int16_t get_nignorepdr() const;
+		int16_t get_ntotaldamage() const;
+		int16_t get_nallstat() const;
+		// 2026-11-25 兼容别名：lead 的 EquipTooltip.cpp 使用 camelCase 命名（nbossDamage/nignorePDR/ntotalDamage/nallStat），
+		// 与服务端字段名逐字一致；这里转发到同一成员，避免改动 lead 正在渲染的 EquipTooltip 文件。
+		int16_t get_nbossDamage() const;
+		int16_t get_nignorePDR() const;
+		int16_t get_ntotalDamage() const;
+		int16_t get_nallStat() const;
+
 	private:
 		EnumMap<EquipStat::Id, uint16_t> stats;
 		int32_t item_id;
@@ -102,6 +139,10 @@ namespace ms
 		int64_t limitBreak;
 		int64_t addLimitPoint;
 		int32_t addLimitNum;
+		// 2026-11-25 19维火花下发协议：1B marker + 19×int16（顺序与服务端 NirvanaFlame.java:30-48 一致）。
+		uint8_t flameMarker;
+		int16_t nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef;
+		int16_t nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat;
 		Potential potrank;
 		EquipQuality::Id quality;
 	};

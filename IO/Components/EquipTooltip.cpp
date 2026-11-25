@@ -274,6 +274,13 @@ namespace ms
 		// 名称区上下词条统一间距体系（2026-11-18 用户要求：名称上下词条间距一致）。
 		// 名称绘制点、上方星顶、下方首行词条、词条行距全部由这一组常量推导，
 		// 改一处即全联动，避免「星 -6 / 名称 7 / 词条 24 / 行距 14」散落硬编码导致不齐。
+		// 2026-11-25 用户要求：取消右侧整块「已装备对比窗」，只在悬停装备上叠加差值。
+		// ui.equip_compare 继续作为「是否计算差值」的开关；右窗构建恒关闭，
+		// 主窗 statdeltas 提供绿色 (+N) / 红色 (-N) 差值（见 :1444 与 draw :2014）。
+		constexpr bool BUILD_COMPARE_WINDOW = false;
+
+		// 2026-11-25：背板上下内边距（星排贴顶/末行贴底修复，主窗+对比窗共用）。
+		constexpr int16_t TOOLTIP_VPAD = 12;
 		constexpr int16_t NAME_Y = 7;                 // 名称文字绘制 y（相对 pos）
 		constexpr int16_t NAME_INK_H = 15;            // A14B 名称墨高
 		constexpr int16_t STAR_TOP = -6;              // 星排顶（背板顶沿），星 13px 高，底=STAR_TOP+13=7 正好贴名称顶
@@ -325,6 +332,11 @@ namespace ms
 			Locale::text("equip.bonus.title"));
 		pot_title_preview = pot_title;
 		bonus_title_preview = bonus_title;
+
+		// 2026-11-25：火花 19 维标题（橙色圆点，与附加潜能同族；取值走 equip.flame.title）。
+		flame_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::ORANGE,
+			Locale::text_or("equip.flame.title", "● 火花能力"));
+		flame_title_preview = flame_title;
 
 		// 2026-11-15 按 079 参照帧还原：图标背后就是 UIWindow.img/IconBase/0
 		//（32x32 白底 + 黑描边 + 蓝角），与道具图标同为 2x 绘制。
@@ -420,6 +432,22 @@ namespace ms
 		SET_GRADE_TEX(4, UNIQUE);
 		SET_GRADE_TEX(5, LEGENDARY);
 #undef SET_GRADE_TEX
+
+		// 2026-11-25：优先加载 192 原生 UIWindow.img/Item/Grade/0..5/0 真实 canvas。
+		// 取证（orange-wz UI_003.wz）：0..2=7×7 色点(绿/蓝/紫)，3..5=34/36px 柔光晕(灰/蓝/紫)。
+		// 内嵌 BGRA(grade_tex)画出来是硬边菱形，与原生柔光不符；原生资源缺失时才回退内嵌。
+		{
+			nl::node gradeRoot = nl::nx::UI["UIWindow.img"]["Item"]["Grade"];
+			if (gradeRoot)
+			{
+				for (int i = 0; i < 6; ++i)
+				{
+					nl::node frame = gradeRoot[std::to_string(i)]["0"];
+					if (frame)
+						grade_native_tex[i] = Texture(frame);
+				}
+			}
+		}
 
 		// ===== 192 UIToolTip.img 图形化增强资源（构造期一次性加载）=====
 		// 契约 docs/features/ui004-enhancement-ui-port-2026-11/CONTRACT.md：
@@ -577,6 +605,55 @@ namespace ms
 		set_equip(Tooltip::Parent::ITEMINVENTORY, -1);
 	}
 
+	// 2026-11-25：19 维火花固定值 → 19 条 Text 行。
+	// 顺序与服务端 NirvanaFlame/0xF9 marker 契约严格一致；逐维非零才出行。
+	void EquipTooltip::build_flame_lines(const Equip& equip, bool is_preview)
+	{
+		struct Field { const char* key; int16_t value; };
+		const Field fields[19] = {
+			{ "nstr",        equip.get_nstr() },
+			{ "ndex",        equip.get_ndex() },
+			{ "nint",        equip.get_nint() },
+			{ "nluk",        equip.get_nluk() },
+			{ "nhp",         equip.get_nhp() },
+			{ "nmp",         equip.get_nmp() },
+			{ "nwatk",       equip.get_nwatk() },
+			{ "nmatk",       equip.get_nmatk() },
+			{ "nwdef",       equip.get_nwdef() },
+			{ "nmdef",       equip.get_nmdef() },
+			{ "nacc",        equip.get_nacc() },
+			{ "navoid",      equip.get_navoid() },
+			{ "nhands",      equip.get_nhands() },
+			{ "nspeed",      equip.get_nspeed() },
+			{ "njump",       equip.get_njump() },
+			{ "nbossDamage", equip.get_nbossDamage() },
+			{ "nignorePDR",  equip.get_nignorePDR() },
+			{ "ntotalDamage",equip.get_ntotalDamage() },
+			{ "nallStat",    equip.get_nallStat() },
+		};
+		bool any = false;
+		for (size_t i = 0; i < 19; ++i)
+		{
+			const int16_t v = fields[i].value;
+			const bool has = v != 0;
+			if (is_preview) has_flame_line_preview[i] = has;
+			else has_flame_line[i] = has;
+			if (!has)
+				continue;
+			any = true;
+			// 文案 = 属性名(locale) + " +N"（%类维度用 +N% 由文案自身带 %，这里统一 +N）。
+			const std::string name = Locale::text_or(
+				std::string("equip.flame.") + fields[i].key, fields[i].key);
+			const std::string content = name + " +" + std::to_string(v);
+			Text line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+				content, FRAME_WIDTH - 20);
+			if (is_preview) flame_lines_preview[i] = line;
+			else flame_lines[i] = line;
+		}
+		if (is_preview) has_flame_lines_preview = any;
+		else has_flame_lines = any;
+	}
+
 	void EquipTooltip::set_equip(Tooltip::Parent parent, int16_t ivp)
 	{
 		// 早退只跳过「同一槽位重复悬停」的重建，但 ⑤ 套装件数依赖**已穿戴集合**，
@@ -648,8 +725,9 @@ namespace ms
 
 		const CharStats& stats = player.get_stats();
 
-		// itemid 模式与背包装备同口径：可与本机同部位已装备做对比。
-		if (show_compare && (invtype == InventoryType::Id::EQUIP || ivp < 0) && oequip)
+		// 差值计算保留（主窗 statdeltas 用），但不再构建右侧整块对比窗：
+		// 用户要求「装备对比不要左右都有，给鼠标悬浮的装备加差值就行」。
+		if (BUILD_COMPARE_WINDOW && show_compare && (invtype == InventoryType::Id::EQUIP || ivp < 0) && oequip)
 		{
 			const int32_t item_id = oequip.get()->get_item_id();
 			const EquipData& equipdata = EquipData::get(item_id);
@@ -994,6 +1072,11 @@ namespace ms
 						has_spark_line_preview = false;
 						has_soul_line_preview = false;
 						has_star_line_preview = false;
+
+						// 2026-11-25：对比窗 19 维火花行（已穿戴物品）。
+						build_flame_lines(equip, true);
+						if (has_flame_lines_preview)
+							extra_height_preview += LINE_STEP;
 
 						if (int16_t sid = equip.get_spark(); sid > 0)
 						{
@@ -1380,7 +1463,8 @@ namespace ms
 		const EquipData* compare_data = nullptr;
 		bool compare_use_def = false;
 
-		if (show_compare && invpos_preview == 1)
+		// 主窗差值：只依赖 show_compare，与右窗是否构建无关（右窗已取消）。
+		if (show_compare)
 		{
 			EquipSlot::Id eqslot = equipdata.get_eqslot();
 
@@ -1513,6 +1597,11 @@ namespace ms
 			has_soul_line = false;
 			has_star_line = false;
 
+			// 2026-11-25：19 维火花固定值行（服务端 0xF9 marker 下发，逐维非零才出行）。
+			build_flame_lines(equip, false);
+			if (has_flame_lines)
+				extra_height += LINE_STEP; // 标题行
+
 			if (int16_t sid = equip.get_spark(); sid > 0)
 			{
 				const std::string content = Locale::text_or(
@@ -1579,19 +1668,32 @@ namespace ms
 
 	void EquipTooltip::draw_grade_badge(Point<int16_t> pos, Equip::Potential rank) const
 	{
-		// 095/192 品级角标：按潜能等级画在道具图标框右上角。
-		// 索引与 Equip::Potential 枚举顺序一致（NONE=0..LEGENDARY=5）。
+		// 2026-11-25 按 192 原生：品级角标优先用 UIWindow.img/Item/Grade/0..5/0
+		// 真实 canvas（柔光晕/色点）；缺资源回退内嵌 BGRA。索引 = Equip::Potential。
 		const int idx = static_cast<int>(rank);
 
-		if (idx < 0 || idx >= 6 || !grade_tex[idx].is_valid())
+		if (idx < 0 || idx >= 6)
 			return;
 
-		// 图标框 64x64（32*2x），角标锚在框右上：小角标贴角内，大角标略外扩。
-		const Point<int16_t> boxpos = pos + Point<int16_t>(ICON_BOX_X, ICON_BOX_Y);
-		const int16_t badge_x = boxpos.x() + ICON_BOX_SIZE * ICON_BOX_SCALE - grade_tex[idx].width() + 2;
-		const int16_t badge_y = boxpos.y() - 2;
+		// 原生 canvas 优先；两者都缺才不画。
+		const bool use_native = static_cast<bool>(grade_native_tex[idx]);
+		if (!use_native && !grade_tex[idx].is_valid())
+			return;
 
-		grade_tex[idx].draw(Point<int16_t>(badge_x, badge_y));
+		const int16_t texw = use_native ? grade_native_tex[idx].width() : grade_tex[idx].width();
+		const int16_t texh = use_native ? grade_native_tex[idx].height() : grade_tex[idx].height();
+		// 图标框 64x64（32*2x），角标锚在框右上：小角标贴角内，大光晕略外扩居中于右上角。
+		const Point<int16_t> boxpos = pos + Point<int16_t>(ICON_BOX_X, ICON_BOX_Y);
+		const int16_t badge_x = boxpos.x() + ICON_BOX_SIZE * ICON_BOX_SCALE - texw + 2;
+		// 小色点(7px)贴角内 y-2；大光晕(36px)以图标框右上角为中心略微外扩。
+		const int16_t badge_y = (texh > 16)
+			? static_cast<int16_t>(boxpos.y() - (texh - ICON_BOX_SIZE * ICON_BOX_SCALE) / 2)
+			: static_cast<int16_t>(boxpos.y() - 2);
+
+		if (use_native)
+			grade_native_tex[idx].draw(Point<int16_t>(badge_x, badge_y));
+		else
+			grade_tex[idx].draw(Point<int16_t>(badge_x, badge_y));
 	}
 
 	void EquipTooltip::draw_job_line(Point<int16_t> pos, const std::vector<uint8_t>& allowedjobs) const
@@ -1769,9 +1871,7 @@ namespace ms
 		if (growthtip.valid())
 			cur_width = pos.x() + growth_panel_offset() + GrowthTooltip::FRAME_WIDTH + 12;
 
-		if (invpos_preview == 1)
-			cur_width = pos.x() + set_aware_preview_offset() + FRAME_WIDTH + 12;
-
+		// 右对比窗已取消（BUILD_COMPARE_WINDOW=false）：不再为其扩宽/增高。
 		if (invpos_preview == 1)
 			cur_height += (height > height_preview) ? height : height_preview;
 		else
@@ -1796,8 +1896,9 @@ namespace ms
 		// 会在靠右/靠下时与主窗脱节（旧 pos.y()-height 同样没跟夹取同步）。
 		const Point<int16_t> base_pos = pos;
 
-		// 对比窗用同一锚点起画（内部不再单独夹取），保证四窗顶沿一致。
-		// 右向偏移仍在 draw_preview 内部按 set_aware_preview_offset 处理。
+		// 右对比窗已取消：不再绘制。差值仍在主窗属性行右侧叠加（draw :2014）。
+		// draw_preview 保留供未来恢复，BUILD_COMPARE_WINDOW=false 时 invpos_preview 恒 0，
+		// 其内部第一行 early-return，此处调用是安全 no-op。
 		draw_preview(pos);
 
 		// 2026-11-20 用户实拍「底部空白有时长有时短」根因：
@@ -1833,9 +1934,15 @@ namespace ms
 					measure.shift_y(LINE_STEP);
 				for (bool h : haspotlines) if (h) measure.shift_y(LINE_STEP);
 			}
-			if (has_spark_line || has_soul_line || has_star_line)
+			if (has_flame_lines || has_spark_line || has_soul_line || has_star_line)
 			{
 				measure.shift_y(BLOCK_GAP);
+				// 2026-11-25：19 维火花标题 + 每条非零维度各一行。
+				if (has_flame_lines)
+				{
+					measure.shift_y(LINE_STEP);
+					for (bool h : has_flame_line) if (h) measure.shift_y(LINE_STEP);
+				}
 				if (has_spark_line) measure.shift_y(LINE_STEP);
 				if (has_soul_line) measure.shift_y(LINE_STEP);
 				if (has_star_line) measure.shift_y(LINE_STEP);
@@ -1848,11 +1955,12 @@ namespace ms
 				measure.shift_y(desc.height() + 3);
 			}
 		}
-		// 内容从 base_pos.y() 起到 measure.y() 止；背板顶沿 -6、底沿 +6，
-		// 故背板高度 = 内容跨度 + 12，底边恒为内容底 +6，与词条多少无关。
+		// 2026-11-25 用户实拍：星排贴顶、末行贴底，因背板 padding 仅 6px。
+		// 改为上下各 12px 内边距（见命名空间常量 TOOLTIP_VPAD），
+		// 让最上/最下的星与词条都与边框留白，符合原生 tooltip 呼吸感。
 		const int16_t content_extent = static_cast<int16_t>(measure.y() - base_pos.y());
-		backdrop.draw_equip(base_pos + Point<int16_t>(-6, -6),
-			FRAME_WIDTH + 12, content_extent + 12);
+		backdrop.draw_equip(base_pos + Point<int16_t>(-6, -TOOLTIP_VPAD),
+			FRAME_WIDTH + 12, content_extent + TOOLTIP_VPAD * 2);
 
 		// 095 星之力：名称上方一整排星（黄=激活/灰=未激活），画在背板顶沿。
 		draw_stars(pos + Point<int16_t>(0, STAR_TOP), starforce);
@@ -1935,19 +2043,9 @@ namespace ms
 			int16_t expw = growthset[true].draw(growth_exp_str, 6, exppos + Point<int16_t>(REQ_VALUE_DX, REQ_VALUE_DY));
 			growth_percent.draw(exppos + Point<int16_t>(REQ_VALUE_DX + expw + 2, REQ_VALUE_DY));
 
-			// 192 原生成长进度条（083 缺）：backgrnd + 按 itemexp 比例重复画 1x3 填充段。
-			if (growthBarBgTex)
-			{
-				const Point<int16_t> barpos = pos + Point<int16_t>(GROWTH_BAR_X, GROWTH_BAR_Y);
-				growthBarBgTex.draw(barpos);
-				if (growthBarFillTex)
-				{
-					const int16_t fillw = static_cast<int16_t>(GROWTH_BAR_W * growth_exp_pct / 100);
-					for (int16_t x = 0; x < fillw; ++x)
-						// 192: box 13px 高、gauge 帧 9px 高，垂直居中偏移 (13-9)/2=2。
-						growthBarFillTex.draw(barpos + Point<int16_t>(x, 2));
-				}
-			}
+			// 2026-11-25 用户实拍纠正：原生 tooltip 的「道具等级/道具经验」只有文字行，
+			// 没有独立进度条（GrowthInfoGauge 属于另一处 UI）。移除误加的图形进度条，
+			// 保留文字行；REQ_SHIFT_GROWTH 也回退到 BASE，不再为进度条留白。
 		}
 
 		pos.shift_y(req_shift);
@@ -2095,10 +2193,23 @@ namespace ms
 			}
 		}
 
-		// ⑦ 095 强化三件套（Round 15）：紧接潜能行之后，缺项跳过。
-		if (has_spark_line || has_soul_line || has_star_line)
+		// ⑦ 095 强化三件套 + 19 维火花：紧接潜能行之后，缺项跳过。
+		if (has_flame_lines || has_spark_line || has_soul_line || has_star_line)
 		{
 			pos.shift_y(BLOCK_GAP);
+
+			// 2026-11-25：19 维火花标题 + 每条非零维度。
+			if (has_flame_lines)
+			{
+				flame_title.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+				pos.shift_y(LINE_STEP);
+				for (size_t i = 0; i < 19; ++i)
+				{
+					if (!has_flame_line[i]) continue;
+					flame_lines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					pos.shift_y(LINE_STEP);
+				}
+			}
 
 			if (has_spark_line)
 			{
@@ -2206,9 +2317,14 @@ namespace ms
 					pmeasure.shift_y(LINE_STEP);
 				for (bool h : haspotlines_preview) if (h) pmeasure.shift_y(LINE_STEP);
 			}
-			if (has_spark_line_preview || has_soul_line_preview || has_star_line_preview)
+			if (has_flame_lines_preview || has_spark_line_preview || has_soul_line_preview || has_star_line_preview)
 			{
 				pmeasure.shift_y(BLOCK_GAP);
+				if (has_flame_lines_preview)
+				{
+					pmeasure.shift_y(LINE_STEP);
+					for (bool h : has_flame_line_preview) if (h) pmeasure.shift_y(LINE_STEP);
+				}
 				if (has_spark_line_preview) pmeasure.shift_y(LINE_STEP);
 				if (has_soul_line_preview) pmeasure.shift_y(LINE_STEP);
 				if (has_star_line_preview) pmeasure.shift_y(LINE_STEP);
@@ -2222,9 +2338,9 @@ namespace ms
 		}
 		const int16_t preview_extent = static_cast<int16_t>(pmeasure.y() - preview_base.y());
 
-		// 装备 tooltip 预览层同带织纹背板（背板顶沿 -6，高度 = 内容跨度 +12）。
-		backdrop.draw_equip(preview_base + Point<int16_t>(-6, -6),
-			FRAME_WIDTH + 12, preview_extent + 12);
+		// 2026-11-25：对比窗同样用上下 12px 内边距，与主窗一致留白。
+		backdrop.draw_equip(preview_base + Point<int16_t>(-6, -TOOLTIP_VPAD),
+			FRAME_WIDTH + 12, preview_extent + TOOLTIP_VPAD * 2);
 
 		// 095 星之力（对比窗侧）：已装备物品星数，画在背板顶沿。
 		draw_stars(pos + Point<int16_t>(0, STAR_TOP), starforce_preview);
@@ -2303,19 +2419,7 @@ namespace ms
 			int16_t expw = growthset[true].draw(growth_exp_str_preview, 6, exppos + Point<int16_t>(REQ_VALUE_DX, REQ_VALUE_DY));
 			growth_percent.draw(exppos + Point<int16_t>(REQ_VALUE_DX + expw + 2, REQ_VALUE_DY));
 
-			// 192 原生成长进度条（对比窗侧）：镜像主窗。
-			if (growthBarBgTex)
-			{
-				const Point<int16_t> barpos = pos + Point<int16_t>(GROWTH_BAR_X, GROWTH_BAR_Y);
-				growthBarBgTex.draw(barpos);
-				if (growthBarFillTex)
-				{
-					const int16_t fillw = static_cast<int16_t>(GROWTH_BAR_W * growth_exp_pct_preview / 100);
-					for (int16_t x = 0; x < fillw; ++x)
-						// 192: box 13px 高、gauge 帧 9px 高，垂直居中偏移 (13-9)/2=2。
-						growthBarFillTex.draw(barpos + Point<int16_t>(x, 2));
-				}
-			}
+			// 2026-11-25：对比窗同样移除误加的成长进度条（原生只有文字行）。
 		}
 
 		pos.shift_y(req_shift_preview);
@@ -2448,10 +2552,23 @@ namespace ms
 			}
 		}
 
-		// 095 强化三件套（对比窗侧）：镜像主窗，缺项跳过不留空行。
-		if (has_spark_line_preview || has_soul_line_preview || has_star_line_preview)
+		// 095 强化三件套 + 19 维火花（对比窗侧）：镜像主窗，缺项跳过不留空行。
+		if (has_flame_lines_preview || has_spark_line_preview || has_soul_line_preview || has_star_line_preview)
 		{
 			pos.shift_y(BLOCK_GAP);
+
+			// 2026-11-25：对比窗 19 维火花标题 + 每条非零维度。
+			if (has_flame_lines_preview)
+			{
+				flame_title_preview.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+				pos.shift_y(LINE_STEP);
+				for (size_t i = 0; i < 19; ++i)
+				{
+					if (!has_flame_line_preview[i]) continue;
+					flame_lines_preview[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					pos.shift_y(LINE_STEP);
+				}
+			}
 
 			if (has_spark_line_preview)
 			{

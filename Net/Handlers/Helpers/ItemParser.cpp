@@ -182,7 +182,43 @@ namespace ms
 				add_limit_num = recv.read_int();
 			}
 
-			inventory.add_equip(invtype, slot, id, cash, expire, slots, level, stats, owner, flag, itemlevel, itemexp, vicious, p1, p2, p3, bp1, bp2, spark_id, soul_id, star_force, bp3, pot_state, add_state, limit_break, add_limit_point, add_limit_num);
+			// 2026-11-25 19维火花属性下发协议：服务端在装备包尾追加 1B marker(0xF9) + 19×short。
+			// 依据：服务端 org.gms.client.inventory.NirvanaFlame.java:30-48 的字段顺序（严格不得重排）。
+			// 门控读：先按剩余 >=1 读 marker，仅当 marker==0xF9 且剩余 >=38(19×2) 才读 19 项；
+			// 旧服务端没有这段（剩余 0）时全部保持 0，不影响前面任何字段。
+			uint8_t flame_marker = 0;
+			int16_t nstr = 0, ndex = 0, nint = 0, nluk = 0, nhp = 0;
+			int16_t nmp = 0, nwatk = 0, nmatk = 0, nwdef = 0, nmdef = 0;
+			int16_t nacc = 0, navoid = 0, nhands = 0, nspeed = 0, njump = 0;
+			int16_t nbossdamage = 0, nignorepdr = 0, ntotaldamage = 0, nallstat = 0;
+			if (recv.length() >= 1)
+			{
+				flame_marker = static_cast<uint8_t>(recv.read_byte());
+				if (flame_marker == 0xF9 && recv.length() >= 38)
+				{
+					nstr = recv.read_short();        // 01 nstr
+					ndex = recv.read_short();        // 02 ndex
+					nint = recv.read_short();        // 03 nint
+					nluk = recv.read_short();        // 04 nluk
+					nhp = recv.read_short();         // 05 nhp
+					nmp = recv.read_short();         // 06 nmp
+					nwatk = recv.read_short();       // 07 nwatk
+					nmatk = recv.read_short();       // 08 nmatk
+					nwdef = recv.read_short();       // 09 nwdef
+					nmdef = recv.read_short();       // 10 nmdef
+					nacc = recv.read_short();        // 11 nacc
+					navoid = recv.read_short();      // 12 navoid
+					nhands = recv.read_short();      // 13 nhands
+					nspeed = recv.read_short();      // 14 nspeed
+					njump = recv.read_short();       // 15 njump
+					nbossdamage = recv.read_short(); // 16 nbossDamage
+					nignorepdr = recv.read_short();  // 17 nignorePDR
+					ntotaldamage = recv.read_short(); // 18 ntotalDamage
+					nallstat = recv.read_short();    // 19 nallStat
+				}
+			}
+
+			inventory.add_equip(invtype, slot, id, cash, expire, slots, level, stats, owner, flag, itemlevel, itemexp, vicious, p1, p2, p3, bp1, bp2, spark_id, soul_id, star_force, bp3, pot_state, add_state, limit_break, add_limit_point, add_limit_num, flame_marker, nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef, nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat);
 		}
 
 		void parse_item(InPacket& recv, InventoryType::Id invtype, int16_t slot, Inventory& inventory)
