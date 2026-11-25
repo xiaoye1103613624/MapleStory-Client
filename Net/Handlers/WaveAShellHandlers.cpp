@@ -59,6 +59,7 @@
 #include "../../IO/UITypes/UIMaker.h"
 #include "../../IO/UITypes/UIMiniMap.h"
 #include "../../IO/UITypes/UIChatBar.h"
+#include "../../Data/ItemData.h"
 #include "../../IO/UITypes/UIGuild.h"
 #include "../../IO/UITypes/UIGuildBBS.h"
 #include "../../IO/UITypes/UIGuildBoss.h"
@@ -72,6 +73,7 @@
 #include "../../IO/UITypes/UIStorage.h"
 #include "../../IO/UITypes/UIDelivery.h"
 #include "../../IO/UITypes/UIEvent.h"
+#include "../../IO/UITypes/UISpecial.h"
 #include "../../IO/UITypes/UISoftKey.h"
 #include "../../IO/UITypes/UITermsOfService.h"
 #include "../../IO/UITypes/UIStatusBar.h"
@@ -398,8 +400,14 @@ namespace ms
 		LOG(LOG_DEBUG, "FamilyChartHandler: viewed=" << viewed_id
 			<< " entries=" << n_entries << " add=" << add_enabled);
 
+		// 四源深核 2026-11-24：原生家谱数据是「请求即灌窗」，但当前端 BtTree 分支
+		// 先 dispatch OpenFamilyPedigreePacket 再 open_window_gated 构造窗，回包往返
+		// 期间窗尚未 active，旧门控 ui && is_active() 直接丢数据 → 白框永远 0。
+		// 对齐 R28-B2「窗不在场也落模型」模式：handler 保证窗存在后再灌。
 		auto ui = UI::get().get_element<UIFamilyTree>();
-		if (ui && ui->is_active())
+		if (!ui)
+			ui = UI::get().emplace<UIFamilyTree>();
+		if (ui)
 			ui->set_chart(viewed_id, std::move(entries), add_enabled);
 		{
 			auto fam = UI::get().get_element<UIFamily>();
@@ -1436,9 +1444,7 @@ namespace ms
 			}
 			case 0x20: // Maple Event
 			{
-				auto e = UI::get().get_element<UIEvent>();
-				if (!e) UI::get().emplace<UIEvent>();
-				else if (!e->is_active()) e->makeactive();
+				open_event_window();
 				break;
 			}
 			case 0x21: // Char Info
@@ -1848,11 +1854,7 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		LOG(LOG_DEBUG, "GmEventInstructions");
-		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev)
-			ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active())
-			ev->makeactive();
+		open_event_window();
 		// note
 	}
 
@@ -3705,9 +3707,7 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		std::string tip = "Tournament " + std::to_string(state) + "/" + std::to_string(sub);
-		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev) ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active()) ev->makeactive();
+		open_event_window();
 		(void)tip;
 		// note
 	}
@@ -3728,9 +3728,7 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		std::string tip = ok ? "Tournament prize set" : "Tournament prize failed";
-		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev) ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active()) ev->makeactive();
+		open_event_window();
 		(void)tip; (void)has;
 		// note
 	}
@@ -3742,9 +3740,7 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		std::string tip = "Tournament advance " + std::to_string(state);
-		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev) ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active()) ev->makeactive();
+		open_event_window();
 		(void)tip;
 		// note
 	}
@@ -4973,9 +4969,7 @@ namespace ms
 		std::string tip = "Korean event m" + std::to_string(mode);
 		while (recv.available())
 			recv.skip_byte();
-		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev) ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active()) ev->makeactive();
+		open_event_window();
 		(void)tip;
 		// note
 	}
@@ -5112,10 +5106,13 @@ namespace ms
 		if (type == 0)
 			return;
 		std::string tip = "PC Cafe type=" + std::to_string(type);
+		open_event_window();
 		auto ev = UI::get().get_element<UIEvent>();
-		if (!ev) ev = UI::get().emplace<UIEvent>();
-		else if (!ev->is_active()) ev->makeactive();
-		if (ev)
+		if (ev && ev->is_active())
+			return;
+		// EventList 缺失时 open_event_window 已回退 UISpecial；仍无活动窗则 Admin 兜底提示。
+		auto special = UI::get().get_element<UISpecial>();
+		if (special && special->is_active())
 			return;
 		auto ui = UI::get().get_element<UIAdmin>();
 		if (!ui) ui = UI::get().emplace<UIAdmin>();
@@ -5140,14 +5137,28 @@ namespace ms
 
 		if (resp == 0)
 		{
-			// long nxCredit, int totalDraws, int secondsLeft, byte miracle(0/1)
+			// long nxCredit, int totalDraws, int secondsLeft, byte miracle(0/1),
+			// byte normalCount, byte advancedCount, byte previewCount, previewCount×{int itemId, byte grade}
 			if (recv.available() < 13) return;
 			const int64_t nx = recv.read_long();
 			const int32_t draws = recv.read_int();
 			const int32_t secs = recv.read_int();
 			const int8_t mrc = static_cast<int8_t>(recv.read_byte());
+			std::vector<int32_t> preview_ids;
+			std::vector<int8_t> preview_grades;
+			int32_t normal_count = 0, advanced_count = 0;
+			if (recv.available() >= 3) {
+				normal_count = recv.read_byte();
+				advanced_count = recv.read_byte();
+				const int32_t pcount = recv.read_byte();
+				for (int32_t i = 0; i < pcount && recv.available() >= 5; ++i) {
+					preview_ids.push_back(recv.read_int());
+					preview_grades.push_back(static_cast<int8_t>(recv.read_byte()));
+				}
+			}
 			ui->apply_state(nx, draws, secs, mrc);
-			LOG(LOG_DEBUG, "WITCH_FOREST state nx=" << nx << " draws=" << draws << " secs=" << secs << " miracle=" << (int)mrc);
+			ui->apply_preview(preview_ids, preview_grades, normal_count, advanced_count);
+			LOG(LOG_DEBUG, "WITCH_FOREST state nx=" << nx << " draws=" << draws << " secs=" << secs << " miracle=" << (int)mrc << " preview=" << preview_ids.size());
 		}
 		else if (resp == 1)
 		{
@@ -5405,21 +5416,55 @@ namespace ms
 		const uint8_t result = static_cast<uint8_t>(recv.read_byte());
 		const int16_t equip_slot = recv.read_short();
 
-		// 读剩余字段（即使暂不使用，也消费掉以保持包游标对齐）。
-		for (int i = 0; i < 5; ++i) recv.read_short();   // potential1/2/3 + bonus1/2
-		recv.read_short();                               // spark
-		recv.read_short();                               // soul
-		if (recv.available() >= 1) recv.read_byte();     // starForce
-		if (recv.available() >= 2) { recv.read_short(); recv.read_short(); } // vicious/slots
+		// 2026-11-25 预览落地：读 5 条潜能候选（0x371E 契约顺序），交给 UIEnhance 显示 Before→After。
+		// 执行模式下这些是服务端写回后的最终值（同样可用于刷新显示）；缺字段的旧服回退 0。
+		int16_t p1 = 0, p2 = 0, p3 = 0, bp1 = 0, bp2 = 0;
+		if (recv.available() >= 10)
+		{
+			p1 = recv.read_short();
+			p2 = recv.read_short();
+			p3 = recv.read_short();
+			bp1 = recv.read_short();
+			bp2 = recv.read_short();
+		}
+		if (recv.available() >= 4) { recv.read_short(); recv.read_short(); } // spark/soul
+		if (recv.available() >= 1) recv.read_byte();                         // starForce
+		if (recv.available() >= 4) { recv.read_short(); recv.read_short(); } // vicious/slots
 
 		if (auto ui = UI::get().get_element<UIEnhance>())
 		{
 			if (ui->get_action() == action || action == 0)
+			{
 				ui->apply_result(result);
+				// 仅魔方族(1..9)显示潜能候选，其它族忽略避免误显。
+				if (action >= 1 && action <= 9)
+					ui->set_preview(p1, p2, p3, bp1, bp2);
+			}
 		}
 
 		LOG(LOG_DEBUG, "[DBG-ENH] result action=" << static_cast<int>(action)
 			<< " result=" << static_cast<int>(result) << " eq=" << equip_slot);
+	}
+
+	// 魔女森林全服获奖广播（0x371F）：string name, int itemId, byte grade, byte advanced。
+	// 复用聊天框历史（自带滚动/裁剪/贴底），并把记录交给 UIWitchForest 内嵌历史列表。
+	void WitchForestBroadcastHandler::handle(InPacket& recv) const
+	{
+		if (recv.available() < 6) return;
+		const std::string name = recv.read_string();
+		const int32_t itemid = recv.read_int();
+		const int8_t grade = static_cast<int8_t>(recv.read_byte());
+		const bool advanced = recv.available() >= 1 ? (recv.read_byte() != 0) : false;
+
+		const std::string itemname = ItemData::get(itemid).get_name();
+		static const char* GRADES[] = { "A", "A+", "AA", "S", "SS" };
+		const char* gname = (grade >= 0 && grade <= 4) ? GRADES[grade] : "?";
+		std::string msg = "[" + name + "] 在魔女森林(" + (advanced ? "封印" : "普通") + ")获得了 [" + gname + "] " + itemname;
+		if (auto chatbar = UI::get().get_element<UIChatBar>())
+			chatbar->show_message(msg, UIChatBar::MessageType::YELLOW);
+		if (auto ui = UI::get().get_element<UIWitchForest>())
+			ui->add_history(msg);
+		LOG(LOG_DEBUG, "WITCH_FOREST broadcast " << msg);
 	}
 }
 

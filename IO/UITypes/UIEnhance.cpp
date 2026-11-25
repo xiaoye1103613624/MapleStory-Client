@@ -153,6 +153,7 @@ namespace ms
 		, has_assets(false)
 		, hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, hint_for(a))
 		, status(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "")
+		, preview_line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLUE, "")
 	{
 		// 坐标初值参考 UIViciousHammer；真正尺寸在拿到 backgrnd 后覆盖。
 		position = Point<int16_t>(320, 140);
@@ -240,6 +241,22 @@ namespace ms
 		status.change_text(msg);
 	}
 
+	void UIEnhance::set_preview(int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2)
+	{
+		// 预览候选潜能（黑/白魔方 Before→After）：用 option id 查 locale 文案；
+		// 缺键回退「潜能 N」。0 = 该行为空。服务端回包 0x371E 携带本次候选值。
+		auto line = [](const char* label, int16_t id) -> std::string {
+			if (id <= 0) return "";
+			std::string key = "equip.potline." + std::to_string(id);
+			return std::string(label) + Locale::text_or(key, "潜能 " + std::to_string(id));
+		};
+		std::string text = "预览:";
+		text += line(" ", p1) + line(" ", p2) + line(" ", p3);
+		text += line(" (B)", bp1) + line(" (B)", bp2);
+		preview_line.change_text(text);
+		has_preview = true;
+	}
+
 	bool UIEnhance::send_icon(const Icon& icon, Point<int16_t> cursor)
 	{
 		Rectangle<int16_t> win{ position, position + dimension };
@@ -301,6 +318,8 @@ namespace ms
 
 		hint.draw(position + Point<int16_t>(12, 12));
 		status.draw(position + Point<int16_t>(12, 30));
+		if (has_preview)
+			preview_line.draw(position + Point<int16_t>(12, 44));
 
 		if (equip_icon)
 			equip_icon.draw(position + Point<int16_t>(48, 58));

@@ -44,6 +44,10 @@ namespace ms
 
 		void set_status(const std::string& msg);
 
+		// 预览候选值呈现（黑/白魔方 Before→After）：由 0x371E 回包填入，画在 status 下方。
+		// 值语义 = 197 option id，文案走 locale equip.potline.<id>。
+		void set_preview(int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2);
+
 		// 子模式，对应契约请求包 mode：0=执行 / 1=预览 / 2=应用预览。默认 0。
 		void set_mode(uint8_t m) { mode = m; }
 
@@ -89,6 +93,8 @@ namespace ms
 		Texture mat_icon;     // 第二材料槽图标（铁砧外形件/协同第二材料）
 		Text hint;         // 族默认提示（元数据 locale key 解析后的文案）
 		Text status;       // 动态状态：装备槽 / 材料 / 发包 / 结果
+		Text preview_line; // 预览候选潜能（Before→After）
+		bool has_preview = false;
 
 		Rectangle<int16_t> drop_area() const;
 		void send_action();  // 统一构造并 dispatch EnhanceActionPacket
