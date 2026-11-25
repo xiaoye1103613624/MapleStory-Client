@@ -189,6 +189,11 @@ namespace ms
 			type = "HEART";
 			eqslot = EquipSlot::Id::HEART;
 			return;
+		case 1712:	// 神秘之力徽章 → -70..-75（Mb）；WZ 无 islot，号段兜底
+		case 1713:	// 奥术(真实)之力徽章 → Mb
+			type = "MYSTIC";
+			eqslot = EquipSlot::Id::MYSTIC1;
+			return;
 		default:
 			break;
 		}
