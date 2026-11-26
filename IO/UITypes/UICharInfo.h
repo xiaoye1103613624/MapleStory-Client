@@ -213,8 +213,10 @@ namespace ms
 		// 子窗数据文本（构造期建 Text，update_full 时 change_text）
 		std::vector<Text> pet_name_texts;
 		std::vector<Text> pet_level_texts;
-		Text mount_info_text;
-		Text mount_exinfo_text;
+		Text mount_info_text;     // 种类值
+		Text mount_exinfo_text;   // 等级值
+		Text mount_exp_text;      // 经验值值
+		Text mount_tired_text;    // 疲劳度值
 		std::vector<Text> wish_item_texts;
 		std::vector<Text> item_slot_texts;
 		Text book_info_text;

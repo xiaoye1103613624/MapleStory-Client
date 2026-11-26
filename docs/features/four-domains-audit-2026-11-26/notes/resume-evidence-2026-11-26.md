@@ -58,8 +58,22 @@
 - **SP_4419/4420**：全端 0 命中（近似命中均 ID 巧合）。
 - **跨端迁移硬门禁**：192 `TamingMob_000..005.wz`（零 IV `AAAAAA==`）→ xy（GMS `TSPHKw==`）必须 `batch_convert_key(verify:true)` + 本端 probe；本轮未迁任何资源、未宣称已入库可测。
 
+## 4b. 【翻案 C】Ride/疲劳条 UI 不是缺失，是布局 bug（已修）
+
+前序资源代理「Ride/疲劳条专用 UI 全端 0 命中、需 Photoshop 出图」结论**误判**：只搜字面 `BtRide`/`Fatigue` 节点，漏了原生实际命名。
+
+| 证据层 | 事实 | 位置 |
+|---|---|---|
+| orange-wz 实读 | live `UIWindow.img/UserInfo` 有 `BtTamingShow`/`BtTamingHide`（47×17，normal+pressed，贴图自带「骑宠▼/▲」）、`backgrnd5`（275×361） | `evidence/BtTamingShow_*_native.png`、`backgrnd5_native.png` |
+| 像素测量 | backgrnd5 底部烘焙标签：种类(6-53,y292-307)、等级(6-53,y310-325)、经验值(138-185,y292-307)、疲劳度(138-185,y310-325) | `evidence/backgrnd5_mount_bottom_4x.png` + PIL 逐行扫描 |
+| 代码 | `UICharInfo.cpp:96` 已加载 BtTamingShow 为 BtRide；`:444-448` 点击开 MOUNT 子窗 | 源码 |
+| 真 bug | 旧 `draw_mount_panel` 把「种类+等级」「经验+疲劳」各拼一行、都画 x=110（压标签），且 `update_full` 只填 2 个 Text | `UICharInfo.cpp:937-952/1037-1054`（改前） |
+
+**修复**：`UICharInfo.cpp/.h` 拆成四格 `mount_info_text`(种类)/`mount_exinfo_text`(等级)/`mount_exp_text`(经验)/`mount_tired_text`(疲劳)，按原生两列四格对齐：`(56,293)/(56,311)/(188,293)/(188,311)`。
+**结论**：不需 Photoshop 出图。Photoshop MCP 已连通（ping 成功），但此项原生资源齐备，生成新图反而是想象修复。
+
 ## 5. 验证
 
-- `tools/build_smoke.bat`：GATE OK，`EXITCODE=0`；`TamingMobLook.cpp` 实际编译（仅 USE_NX 重定义提示，无害）。
+- `tools/build_smoke.bat`：GATE OK，`EXITCODE=0`（中途因并发会话新增 INHERIT_ACTION/14231、INHERIT_RESULT/14232 opcode 触发一次 GATE FAIL，按提示 `python tools/gen_opcode_matrix.py` 重生成矩阵后恢复 OK）；`TamingMobLook.cpp`、`UICharInfo.cpp` 均实际编译，仅既有 USE_NX/转换 warning，无 error。
 - 真机点验（骑乘动画实际播放 / 家族 buff 图标）：**未做**，由用户自验。
 - live `E:\MXD\BeiDou-Client-xy\MapleStory.exe` 构建后 SHA256 实时变更（7c8b30…→bcb1dfa…），不沿用旧部署声明。

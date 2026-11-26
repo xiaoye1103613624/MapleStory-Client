@@ -109,7 +109,12 @@
 - **翻案 A — 宠物 uniqueId int64 全链是伪缺口（NO-FIX）**：wire 8B（`read_long()`）与三端原生/s9 `writeLong` 一致；但 s9 `Pet.uniqueid` 是 Java `int`、`CashIdGenerator.generateCashId()` 返回 int，值域恒 <2³¹，MinMS 全链本就 int32_t 强转。§3「add_pet uniqueid 形参仍 int32」不是缺口，已把误导注释改为证伪结论 + 「勿再 widening」。
 - **翻案 B — 坐骑外观不是数据缺失，是路径 bug（已修）**：外观真身在 live `Data/Character/TamingMob/01902xxx.img`（2807 个、8 位补零，`01902000.img` 含 walk1=4/stand1=6/tired/jump/rope/fly 完整帧）；旧会话只搜了 `Data/TamingMob/0001-0010.img` 属性桩。修复 `TamingMobLook.cpp:24-52` 改走 `nl::nx::Character["TamingMob"][extend_id(iid,8)+".img"]` 并补帧名兜底。
 - **家族 buff（真缺口但显式预留）**：三端原生确有 `CTemporaryStatView` nType=4 图标+倒计时，当前端只 LOG；但 s9 `buffnr` 是特权枚举（2–10）非技能 id，live `BuffIcon.img` 与 17 个客户端均无家族特权图标 —— 不可把枚举当 skillid 传 `add_buff`（想象修复，已回退）。需先补图标资源 + 落 nType=4 通道方可闭环。
-- **其余**：勋章窗/MapleTV/dcMark live 已有；Ride 按钮/疲劳条专用 UI、SP_4419/4420 全端 0 命中（Ride UI 用户选 Photoshop 出图，但本会话未暴露 Photoshop MCP，列为工具链阻塞）。
+- **翻案 C — Ride/疲劳条 UI 也不是缺失，是布局 bug（已修）**：先前「全端 0 命中、需 Photoshop 出图」为误判——资源代理只搜字面 `BtRide`/`Fatigue` 节点，漏了原生实际命名。orange-wz 实读 live `UIWindow.img/UserInfo`：
+  - `BtTamingShow`/`BtTamingHide`（47×17，normal+pressed，贴图自带「骑宠▼/▲」）即 Ride 按钮；`UICharInfo.cpp:96` 已加载。
+  - `backgrnd5`（275×361）底部已烘焙 种类/等级（x6-53）/经验值/疲劳度（x138-185）四标签。
+  - 真 bug：`UICharInfo.cpp` 旧代码把「种类+等级」「经验+疲劳」各拼一行、且都画在 x=110（压在标签/空白分界）。改为四格拆分并按原生列对齐：种类/等级值 x≈56、经验/疲劳值 x≈188（178-185 标签右缘）。原生 PNG 与 4x 放大对照见 `evidence/`。
+  - 结论：不需出图；Photoshop MCP 已连通（ping 成功）但本项无需使用。
+- **其余**：勋章窗/MapleTV/dcMark live 已有；SP_4419/4420 全端 0 命中；家族 buff 仍是真缺口（见上，需图标资产 + nType=4 通道）。
 
 ## 6. 验证与提交
 

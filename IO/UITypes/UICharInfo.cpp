@@ -232,6 +232,8 @@ namespace ms
 		}
 		mount_info_text = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
 		mount_exinfo_text = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
+		mount_exp_text = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
+		mount_tired_text = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
 		for (int i = 0; i < 6; i++)
 		{
 			wish_item_texts.emplace_back(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR);
@@ -932,21 +934,23 @@ namespace ms
 			}
 		}
 
-		// 坐骑（backgrnd5 下半：种类/等级/经验值/疲劳度 标签由资源烘焙，值画右侧）
-		// 旧代码 "Mount:.../EXP:/Tired:" 打印在背景上（用户图6 "Mount:" 裸字即此），改为纯值/空态。
+		// 坐骑（backgrnd5 下半：种类/等级/经验值/疲劳度 四个烘焙标签，两列两行）
+		// 原生四格（orange-wz 导 PNG 实测）：左列 种类/等级、右列 经验值/疲劳度。
+		// 旧代码把 种类+等级 拼一行、经验+疲劳 拼一行且都画 x=110（压标签），改为四格纯值/空态。
 		if (data.mount.id != 0)
 		{
 			const ItemData& mount_item = ItemData::get(data.mount.id);
-			mount_info_text.change_text(std::to_string(data.mount.id)
-				+ (mount_item ? (" " + mount_item.get_name()) : "")
-				+ "  Lv." + std::to_string(data.mount.level));
-			mount_exinfo_text.change_text(std::to_string(data.mount.exp)
-				+ " / " + std::to_string(data.mount.tiredness));
+			mount_info_text.change_text(mount_item ? mount_item.get_name() : std::to_string(data.mount.id)); // 种类
+			mount_exinfo_text.change_text(std::to_string(data.mount.level));   // 等级
+			mount_exp_text.change_text(std::to_string(data.mount.exp));        // 经验值
+			mount_tired_text.change_text(std::to_string(data.mount.tiredness)); // 疲劳度
 		}
 		else
 		{
 			mount_info_text.change_text("-");
 			mount_exinfo_text.change_text("-");
+			mount_exp_text.change_text("-");
+			mount_tired_text.change_text("-");
 		}
 
 		// 心愿单（backgrnd3 三空槽）：itemid → 道具名 + 图标；空槽显示占位。
@@ -1048,8 +1052,16 @@ namespace ms
 					icon.draw(DrawArgument(position + Point<int16_t>(40, 220)));
 			}
 		}
-		mount_info_text.draw(position + Point<int16_t>(110, 288));   // 种类 + Lv
-		mount_exinfo_text.draw(position + Point<int16_t>(110, 308)); // 经验 / 疲劳（左列下移避免压种类行）
+		// 原生 backgrnd5(275x361) 底部四个烘焙标签（orange-wz 导 PNG 实测，见
+		// ui/_ref/backgrnd5_native.png）：种类(6-53,y292-307) / 等级(6-53,y310-325)
+		// 在左列，经验值(138-185,y292-307) / 疲劳度(138-185,y310-325) 在右列。
+		// 值必须画在各标签右侧空栏：种类/等级 x≈56、经验/疲劳 x≈188；
+		// 旧代码把两行都画在 x=110（压在标签/空白分界），且把 种类+等级 并一行、
+		// 经验+疲劳 并一行 → 与四标签两列布局不符。按原生四格拆开对齐。
+		mount_info_text.draw(position + Point<int16_t>(56, 293));   // 种类（值）
+		mount_exinfo_text.draw(position + Point<int16_t>(56, 311)); // 等级（值）
+		mount_exp_text.draw(position + Point<int16_t>(188, 293));   // 经验值（值）
+		mount_tired_text.draw(position + Point<int16_t>(188, 311)); // 疲劳度（值）
 	}
 
 	void UICharInfo::draw_wish_panel(float inter) const
