@@ -244,35 +244,55 @@ namespace ms
 			const QuestLog& log = Stage::get().get_player().get_quests();
 			bool completeable = false;
 			bool inprogress = false;
-			// 三态判定（运行时 dump：QuestIcon/0·1·2 均为动画帧）：
-			//   0 = 可接、1 = 进行中、2 = 可交（done/quota met）。
-			// 优先判可交：已接 + 本 NPC 是发布/交付者 + mob 配额达标。
+			// 三态判定（orange-wz 实读 QuestIcon：0=可接灯泡 / 1=进行中气泡 / 2=可交书本）：
+			// 交付判定用 get_end_npc()（Check/<id>/1/npc），与可接用的发布 NPC 分开——
+			// 私服多数任务两者不同（实测 1000 发布=2101 / 交付=2100），旧代码只读
+			// 发布 NPC 导致交付点永远显示「可接灯泡」。
 			for (const auto& q : log.get_started())
 			{
 				const QuestData& qd = QuestData::get(static_cast<int32_t>(q.first));
-				if (qd && qd.get_npc() == npcid)
+				if (!qd)
+					continue;
+				const bool at_start = qd.get_npc() == npcid;
+				const bool at_end = qd.get_end_npc() == npcid;
+				if (!at_start && !at_end)
+					continue;
+				inprogress = true;
+				// 交付点 + 配额达标 → 可交书本；发布点（即使已接）仍按进行中气泡。
+				if (at_end && qd.meets_completion(q.second))
 				{
-					inprogress = true;
-					if (qd.meets_completion(q.second))
-					{
-						completeable = true;
-						break;
-					}
+					completeable = true;
+					break;
 				}
 			}
 			// 可接：本 NPC 在全局可接发布者集合中。
 			bool available = quest_mark_cache.available_npcs.count(npcid) > 0;
 			quest_mark_active = completeable || inprogress || available;
-			quest_mark_kind = completeable ? 2 : (inprogress ? 1 : 0); // 0=可接帧
+			// 优先级对齐 MinMS QuestNpcMarkers::raise：可交(2) > 可接(0) > 进行中(1)。
+			quest_mark_kind = completeable ? 2 : (available ? 0 : 1);
 		}
 		if (quest_mark_active)
 		{
-			// QuestIcon/<kind>/0 是标记动画（D3 orange-wz 实测节点在位）。
-			nl::node qnode = nl::nx::UI["UIWindow.img"]["QuestIcon"][std::to_string(quest_mark_kind)]["0"];
-			if (qnode)
+			// QuestIcon/<kind> 是整段帧列表（0=8帧灯泡/1=4帧气泡/2=8帧书本，orange-wz 实读）；
+			// 必须按帧列表构造并跨帧复用同一 Animation 才能推进帧序——旧代码取单帧
+			// QuestIcon/<kind>/0 且每帧 new 一个，永远停在首帧且无动画。
+			nl::node icon_root = nl::nx::UI["UIWindow.img"]["QuestIcon"];
+			if (!quest_marks_loaded && icon_root)
 			{
-				Animation mark(qnode);
-				mark.draw(DrawArgument(absp + Point<int16_t>(0, -70)), alpha);
+				quest_marks[0] = Animation(icon_root["0"]);
+				quest_marks[1] = Animation(icon_root["1"]);
+				quest_marks[2] = Animation(icon_root["2"]);
+				quest_marks_loaded = true;
+			}
+			if (quest_marks_loaded && quest_mark_kind >= 0 && quest_mark_kind < 3)
+			{
+				// 位置对齐 MinMS Npc::draw：标记悬于当前立绘顶端之上（-sprite_h-28），
+				// 不再硬编码 -70（不同 NPC 高度差异大，硬编码会把标记压在头顶/身上）。
+				// 立绘以脚底 absp 为锚点，dim.y() 即向下的高度。
+				int16_t sprite_h = animations.count(stance)
+					? animations.at(stance).get_dimensions().y() : 70;
+				Point<int16_t> head = absp + Point<int16_t>(0, static_cast<int16_t>(-sprite_h - 28));
+				quest_marks[quest_mark_kind].draw(DrawArgument(head), alpha);
 			}
 		}
 	}
@@ -286,6 +306,14 @@ namespace ms
 		// 不返回 true，这里不需要据返回值切下一组。
 		if (maple_tv)
 			tv_media.update();
+
+		// 头顶任务标记三态动画跨帧推进（缓存 Animation，MinMS QuestNpcMarkers::update 同款）。
+		if (quest_marks_loaded)
+		{
+			quest_marks[0].update();
+			quest_marks[1].update();
+			quest_marks[2].update();
+		}
 
 		if (control && movable)
 		{

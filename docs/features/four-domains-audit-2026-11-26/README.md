@@ -116,6 +116,17 @@
   - 结论：不需出图；Photoshop MCP 已连通（ping 成功）但本项无需使用。
 - **其余**：勋章窗/MapleTV/dcMark live 已有；SP_4419/4420 全端 0 命中；家族 buff 仍是真缺口（见上，需图标资产 + nType=4 通道）。
 
+## 5b. NPC 头顶任务标记「只有灯泡 + 位置过低」修复（2026-11-26 晚）
+
+用户反馈：NPC 头顶现在只有灯泡显示，且灯泡位置很低挡住 NPC。三端+MinMS+live 取证后定位为**两个独立 bug**，均非资源问题：
+
+- **「只有灯泡」根因 A — 交付 NPC 没解析**：当前端 `QuestData.cpp` 只读 `Check/<id>/0/npc`（发布 NPC），而私服多数任务**交付 NPC 不同**（orange-wz 实读 `Check.img/1000`：发布=2101 / 交付 `1/npc`=2100；1001 交付=2101）。已接任务在交付点走不到 `completeable`/`inprogress` 判定，只能落到 `available`→kind0 灯泡。修复：`QuestData` 新增 `end_npc`（`Check/<id>/1/npc`，缺省回退发布 NPC）+ `get_end_npc()`，`Npc.cpp` 用 `at_start=发布NPC`、`at_end=交付NPC` 分别判定；优先级对齐 MinMS `raise`：可交(2)>可接(0)>进行中(1)。
+- **「只有灯泡」根因 B — 动画只在首帧**：旧代码取单帧 `QuestIcon/<kind>/0` 且每帧 `new Animation`，永远停在第 0 帧。orange-wz 实读 `QuestIcon/0=8帧/1=4帧/2=8帧`。修复：`Npc` 缓存 3 个 `Animation`（传整段 `QuestIcon/<kind>` 帧列表），`update()` 跨帧推进（MinMS `QuestNpcMarkers::update` 同款）。
+- **「位置过低」根因 — 硬编码 -70**：旧代码 `draw(absp + (0,-70))` 固定偏移，不同高度 NPC 的立绘顶端差异大，标记被压在头顶/身上。orange-wz 实读三态帧 `origin=(21,22)`、44×44。修复：按 MinMS `Npc::draw` 用 `absp + (0, -sprite_h - 28)`（`sprite_h = 当前 stance 动画 get_dimensions().y()`），标记浮在立绘正上方。
+- 三态语义最终确认（导 PNG 肉眼判读）：`QuestIcon/0`=白灯泡(可接)、`1`=肉色气泡(进行中)、`2`=棕色书本(可交)。
+- 证据 PNG 见 `evidence/QuestIcon_0_0.png`、`QuestIcon_1_0.png`、`QuestIcon_2_0.png`。
+- 真机点测未做，由用户自验；不声称已实测。
+
 ## 6. 验证与提交
 
 - `tools/build_smoke.bat` EXITCODE=0、GATE OK、`TamingMobLook.cpp`/`MapObjectHandlers.cpp` 均实际编译、无 error；部署 exe 刷新（SHA 实时变更，不沿用旧声明）。

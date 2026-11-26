@@ -31,6 +31,9 @@ namespace ms
 		int16_t get_min_level() const;
 		int16_t get_max_level() const;
 		int32_t get_npc() const;
+		// Check/<id>/1/npc（交付 NPC）；缺省回退发布 NPC。NPC 头顶标记据此区分
+		// 「可接(发布NPC)」与「可交/进行中(交付NPC)」——MinMS build_index 同款口径。
+		int32_t get_end_npc() const;
 		int32_t get_area() const;
 		const std::vector<int16_t>& get_jobs() const;
 		const std::vector<int16_t>& get_prequests() const;
@@ -67,6 +70,7 @@ namespace ms
 		int16_t min_level;
 		int16_t max_level;
 		int32_t npc;
+		int32_t end_npc;
 		int32_t area;
 		std::vector<int16_t> jobs;
 		std::vector<int16_t> prequests;

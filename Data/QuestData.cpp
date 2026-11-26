@@ -132,6 +132,7 @@ namespace ms
 	min_level(0),
 	max_level(0),
 	npc(0),
+	end_npc(0),
 	area(0),
 	valid(false),
 	real_name(false)
@@ -211,6 +212,13 @@ namespace ms
 			// must match s9 MobRequirement registration order (progress is encoded
 			// as concatenated 3-digit counts in that order — QuestStatus.getProgressData).
 			nl::node check1 = qsrc["1"];
+			// 交付 NPC：Check/<id>/1/npc。私服多数任务交付 NPC != 发布 NPC（实测
+			// 1000: 0/npc=发布 / 1/npc=2100），旧代码只读 0/npc 导致交付 NPC 头顶
+			// 永远显示「可接灯泡」。缺省回退发布 NPC（MinMS build_index 同款）。
+			if (check1 && check1["npc"])
+				end_npc = static_cast<int32_t>(check1["npc"].get_integer());
+			if (end_npc <= 0)
+				end_npc = npc;
 			nl::node mobs = check1 ? check1["mob"] : nl::node();
 
 			if (mobs)
@@ -325,6 +333,11 @@ namespace ms
 	int32_t QuestData::get_npc() const
 	{
 		return npc;
+	}
+
+	int32_t QuestData::get_end_npc() const
+	{
+		return end_npc;
 	}
 
 	int32_t QuestData::get_area() const

@@ -81,13 +81,16 @@ namespace ms
 		bool scripted;
 		bool mouseonly;
 
-		// NPC 头顶任务标记（MinMS QuestNpcMarkers 的可靠子集）：
-		// 0=无 1=可接 2=进行中；"可交"需 Check.img 进度解析，暂不判定。
+		// NPC 头顶任务标记（对齐 MinMS QuestNpcMarkers）：
+		// QuestIcon/0=可接灯泡 / 1=进行中气泡 / 2=可交书本，0 是合法帧，
+		// 故用独立 active 标志区分「无标记」，不能再用 kind>0 判断。
 		mutable int8_t quest_mark_kind = 0;
-		// QuestIcon 三态编号 0=可接/1=进行中/2=可交；0 是合法帧，
-		// 故用独立标志区分「无标记」，不能再用 kind>0 判断。
 		mutable bool quest_mark_active = false;
 		mutable int32_t quest_mark_tick = 0;
+		// 三态动画缓存：必须传 QuestIcon/<kind> 整段帧列表（不是单帧 "/0"），
+		// 且跨帧复用同一 Animation 才会推进帧序；每帧 new 一个只会永远停在首帧。
+		mutable Animation quest_marks[3];
+		mutable bool quest_marks_loaded = false;
 
 		int32_t npcid;
 		bool flip;
