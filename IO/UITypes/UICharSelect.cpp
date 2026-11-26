@@ -1602,6 +1602,11 @@ namespace ms
 		}
 	}
 
+	int32_t UICharSelect::get_slots_remaining() const
+	{
+		return slots - static_cast<int32_t>(characters_count);
+	}
+
 	std::string UICharSelect::get_slot_text()
 	{
 		if (use_timestamp)

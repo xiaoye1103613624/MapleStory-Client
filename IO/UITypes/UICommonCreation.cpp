@@ -39,6 +39,7 @@
 #include "../../Net/Packets/CharCreationPackets.h"
 #include "../../Net/Packets/SelectCharPackets.h"
 #include "../../Util/LoginUiAssets.h"
+#include "../../Util/Locale.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -87,6 +88,51 @@ namespace ms
 			}
 			return count;
 		}
+
+		// D21: 客户端名字字符类必须与服务端 CreateCharHandler 的权威正则
+		// [a-zA-Z0-9\u4e00-\u9fa5]{2,12} 完全对齐。旧实现只查码点长度+禁词，
+		// set_accept_unicode(true) 会放过符号/emoji/日文假名等，客户端通过
+		// 查名后发包必被服务端 deleteCharResponse 拒绝。逐 UTF-8 码点校验：
+		// ASCII 字母数字，或 CJK 统一汉字 U+4E00..U+9FA5。
+		bool is_valid_char_name(const std::string& s)
+		{
+			size_t i = 0;
+			while (i < s.size())
+			{
+				unsigned char c0 = static_cast<unsigned char>(s[i]);
+				if (c0 < 0x80)
+				{
+					if (!((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z') || (c0 >= '0' && c0 <= '9')))
+						return false;
+					i += 1;
+					continue;
+				}
+				// 三字节 UTF-8 → 查 CJK 统一汉字区间
+				if ((c0 & 0xF0) == 0xE0 && i + 2 < s.size())
+				{
+					unsigned char c1 = static_cast<unsigned char>(s[i + 1]);
+					unsigned char c2 = static_cast<unsigned char>(s[i + 2]);
+					uint32_t cp = (static_cast<uint32_t>(c0 & 0x0F) << 12)
+						| (static_cast<uint32_t>(c1 & 0x3F) << 6)
+						| static_cast<uint32_t>(c2 & 0x3F);
+					if (cp < 0x4E00 || cp > 0x9FA5)
+						return false;
+					i += 3;
+					continue;
+				}
+				// 其它长度（2/4 字节）一律非法
+				return false;
+			}
+			return true;
+		}
+
+		// D13: 版本号文案走 locale version.prefix，缺键回退 "Ver. "。
+		std::string version_label(const std::string& version_text)
+		{
+			if (Locale::alive() && Locale::get().has("version.prefix"))
+				return Locale::format("version.prefix", version_text);
+			return std::string("Ver. ") + version_text;
+		}
 	}
 
 	UICommonCreation::UICommonCreation(const std::string& c) : UIElement(Point<int16_t>(0, 0), Point<int16_t>(800, 600)),
@@ -133,14 +179,21 @@ namespace ms
 	void UICommonCreation::init_modern(nl::node Login, nl::node Common)
 	{
 		std::string version_text = Configuration::get().get_version();
-		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
+		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, version_label(version_text));
 
 		version_pos = Common["version"]["pos"];
 		if (!version_pos.x() && !version_pos.y())
 			version_pos = Point<int16_t>(1061, 9);
 
 		nl::node createLimit = Login["NewChar"]["createLimit"];
-		nl::node CustomizeChar = Login["CustomizeChar"][classType];
+		// D17: 龙神(2001)/双刀(0004)常无独立 CustomizeChar 预设。旧实现仅对场景
+		// 对象(CustomizeCharObj)回落冒险家，UI 节点本身取空 → board/info 全空、
+		// 后续 get_origin/size 解引用崩页。这里对空节点统一回落 adventurer 板，
+		// 有原生节点时仍优先用原生（原生 restored 后自动生效）。
+		std::string customizeUiKey = classType;
+		nl::node CustomizeChar = Login["CustomizeChar"][customizeUiKey];
+		if (!CustomizeChar)
+			CustomizeChar = Login["CustomizeChar"]["adventurer"];
 		nl::node board = CustomizeChar["board"];
 		nl::node genderSelect = CustomizeChar["genderSelect"];
 		nl::node CustomizeCharInfo = CustomizeChar["info"];
@@ -524,7 +577,7 @@ namespace ms
 
 		// 左侧栏：创建角色步骤框（step/3）与选择的:世界信息框（selectWorld），与原生 UIWorldSelect 同位。
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK,
-					   std::string("Ver. ") + Configuration::get().get_version());
+					   version_label(Configuration::get().get_version()));
 		// 原生参考「Ver. 0.83」文字中心 y≈17；实测当前绘制中心 y≈25，上移 7px 对齐。
 		version_pos = Point<int16_t>(1061, 9);
 
@@ -998,9 +1051,20 @@ namespace ms
 			}
 		}
 
-		// TOOD: Get number of character able to create
+		// D14: 旧实现硬编码 "10" 并留 TODO。优先取 UICharSelect 服务端下发的
+		// slots（可创建总上限）减去已建角色数，作为可创建数量；无 UICharSelect
+		// 时回退 "10"（保持旧行为）。
 		if (!classic_mode)
-			createLimitNum.draw("10", 5, position - createLimitPos + Point<int16_t>(7, 0));
+		{
+			std::string limit_text = "10";
+			if (auto sel = UI::get().get_element<UICharSelect>())
+			{
+				int32_t remain = sel->get_slots_remaining();
+				if (remain >= 0)
+					limit_text = std::to_string(remain);
+			}
+			createLimitNum.draw(limit_text, 5, position - createLimitPos + Point<int16_t>(7, 0));
+		}
 
 		if (classic_mode)
 		{
@@ -1425,11 +1489,13 @@ namespace ms
 						// 空名静默返回；长度按 UTF-8 码点计 2~12，与服务端
 						// canCreateChar 的 2-12 字符正则对齐（原字节数 >=4 会
 						// 误拒 2~3 字符 ASCII 名并放宽中文名门槛）。
+						// D21: 再加字符类校验 [a-zA-Z0-9\u4e00-\u9fa5]，与 s9
+						// Character.java:1078 的权威正则逐码点对齐。
 						if (nameLen == 0)
 						{
 							return Button::State::NORMAL;
 						}
-						else if (nameLen >= 2 && nameLen <= 12)
+						else if (nameLen >= 2 && nameLen <= 12 && is_valid_char_name(name))
 						{
 							newCharNameDisabled = true;
 
@@ -1592,13 +1658,23 @@ namespace ms
 		}
 		else if (buttonid == Buttons::BtHairLeft)
 		{
+			// D20: hairStyles 为空时 size()-1 无符号下溢 → 索引越界。
+			if (hairStyles[female].empty())
+				return Button::State::NORMAL;
 			hairStyleIndex = (hairStyleIndex > 0) ? hairStyleIndex - 1 : hairStyles[female].size() - 1;
 
 			int64_t hairStyle = hairStyles[female][hairStyleIndex];
 			auto hairColors_ = hairColors[female][hairStyle];
+			// 新发型的色池可能比旧发型短：clamp 当前色索引，避免越界读取。
+			if (hairColorIndex >= hairColors_.size())
+				hairColorIndex = hairColors_.empty() ? 0 : hairColors_.size() - 1;
+			if (hairColors_.empty())
+				return Button::State::NORMAL;
 
 			newCharLook.set_hair(hairColors_[hairColorIndex]);
-			hairStyleName.change_text(newCharLook.get_hair()->get_name());
+			// set_hair 可能因缺资源失败，get_hair() 可能为空：判空后再取名字。
+			if (auto* hair = newCharLook.get_hair())
+				hairStyleName.change_text(hair->get_name());
 
 			check_names();
 
@@ -1606,13 +1682,20 @@ namespace ms
 		}
 		else if (buttonid == Buttons::BtHairRight)
 		{
+			if (hairStyles[female].empty())
+				return Button::State::NORMAL;
 			hairStyleIndex = (hairStyleIndex < hairStyles[female].size() - 1) ? hairStyleIndex + 1 : 0;
 
 			int64_t hairStyle = hairStyles[female][hairStyleIndex];
 			auto hairColors_ = hairColors[female][hairStyle];
+			if (hairColorIndex >= hairColors_.size())
+				hairColorIndex = hairColors_.empty() ? 0 : hairColors_.size() - 1;
+			if (hairColors_.empty())
+				return Button::State::NORMAL;
 
 			newCharLook.set_hair(hairColors_[hairColorIndex]);
-			hairStyleName.change_text(newCharLook.get_hair()->get_name());
+			if (auto* hair = newCharLook.get_hair())
+				hairStyleName.change_text(hair->get_name());
 
 			check_names();
 

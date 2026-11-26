@@ -55,6 +55,9 @@ namespace ms
 
 		const CharEntry& get_character(int32_t id);
 
+		// D14: 服务端下发的可创建角色剩余槽位（slots - characters_count），供创建页显示。
+		int32_t get_slots_remaining() const;
+
 	protected:
 		Button::State button_pressed(uint16_t buttonid) override;
 

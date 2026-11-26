@@ -29,6 +29,7 @@
 #include "../../Constants.h"
 #include "../../Audio/Audio.h"
 #include "../../Util/LoginUiAssets.h"
+#include "../../Util/Locale.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -42,6 +43,14 @@ namespace ms
 		constexpr int16_t kClassicWndW = 700;
 		constexpr int16_t kClassicWndH = 460;
 		constexpr Point<int16_t> kClassicMapOrigin(-372, -2128);
+
+		// D13: 版本号文案走 locale version.prefix（如 "Ver. {}"），缺键回退 "Ver. {}"。
+		std::string version_label(const std::string& version_text)
+		{
+			if (Locale::alive() && Locale::get().has("version.prefix"))
+				return Locale::format("version.prefix", version_text);
+			return std::string("Ver. ") + version_text;
+		}
 	}
 
 	UIRaceSelect::UIRaceSelect() : UIElement(Point<int16_t>(0, 0), Point<int16_t>(800, 600)),
@@ -83,7 +92,7 @@ namespace ms
 	void UIRaceSelect::init_classic()
 	{
 		std::string version_text = Configuration::get().get_version();
-		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
+		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, version_label(version_text));
 		version_pos = Point<int16_t>(1061, 9);
 
 		nl::node Login = nl::nx::UI["Login.img"];
@@ -275,8 +284,12 @@ namespace ms
 		if (!try_maple_btn(buttons, Buttons::BtMake, RaceSelect["BtSelect"],
 			classic_select_pos, "RaceSelect/classic/BtSelect"))
 		{
-			LoginUiAssets::log_error("[RaceSelect] BtSelect asset missing; fallback without origin compensation");
-			buttons[Buttons::BtMake] = std::make_unique<MapleButton>(RaceSelect["BtSelect"], classic_select_pos);
+			// D22: 旧回退用空节点造 MapleButton → origin 补偿丢失、白槽裸露且点击无效。
+			// 资产缺失时改用透明 AreaButton 作点击热区（约 80x36，白槽区域），
+			// 保证「选择」仍可点击，同时不再绘制错位按钮。
+			LoginUiAssets::log_error("[RaceSelect] BtSelect asset missing; using transparent AreaButton fallback");
+			buttons[Buttons::BtMake] = std::make_unique<AreaButton>(
+				classic_select_pos - Point<int16_t>(36, 14), Point<int16_t>(80, 36));
 		}
 
 		// Default highlight: explorer (middle), matching ctor field init pattern.
@@ -286,21 +299,27 @@ namespace ms
 		class_count = CLASSIC_CLASS_COUNT;
 		class_isdisabled = std::vector<bool>(class_count, false);
 
-		// 卡面文字：骑士团 / 冒险家 / 战神 / 龙神 / 双刀（后两者卡图回落 aran/normal，靠标签区分）
-		static const char* kClassicLabels[CLASSIC_CLASS_COUNT] = {
+		// D12: 卡面文字走 locale（createchar.classic_label.0..4），缺键回退中文。
+		// 后两者卡图回落 aran/normal，靠标签区分。
+		static const char* kClassicLabelKeys[CLASSIC_CLASS_COUNT] = {
+			"createchar.classic_label.0", "createchar.classic_label.1",
+			"createchar.classic_label.2", "createchar.classic_label.3",
+			"createchar.classic_label.4"
+		};
+		static const char* kClassicLabelsFallback[CLASSIC_CLASS_COUNT] = {
 			"骑士团", "冒险家", "战神", "龙神", "双刀"
 		};
 		for (uint16_t i = 0; i < CLASSIC_CLASS_COUNT; i++)
 		{
 			classic_card_label[i] = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::WHITE);
-			classic_card_label[i].change_text(kClassicLabels[i]);
+			classic_card_label[i].change_text(Locale::text_or(kClassicLabelKeys[i], kClassicLabelsFallback[i]));
 		}
 	}
 
 	void UIRaceSelect::init_modern()
 	{
 		std::string version_text = Configuration::get().get_version();
-		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
+		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, version_label(version_text));
 		version_pos = nl::nx::UI["Login.img"]["Common"]["version"]["pos"];
 		if (!version_pos.x() && !version_pos.y())
 			version_pos = Point<int16_t>(1061, 9);
@@ -369,14 +388,18 @@ namespace ms
 		class_title = std::vector<Texture>(class_count);
 		class_map = std::vector<uint16_t>(class_count);
 
-		class_isdisabled[Classes::EXPLORERS] = false;
-		class_isdisabled[Classes::CYGNUSKNIGHTS] = false;
-		class_isdisabled[Classes::ARAN] = false;
-		// Modern book UI fallback: expose Dual/Evan if their slots exist in order.
-		if (Classes::EVAN < class_isdisabled.size())
-			class_isdisabled[Classes::EVAN] = false;
-		if (Classes::DUALBLADE < class_isdisabled.size())
-			class_isdisabled[Classes::DUALBLADE] = false;
+		// D16: modern 书架只放行本端已闭环的五职业（冒险家/骑士团/战神/龙神/双刀），
+		// 不假开 192 的 30 职业。所有写入必须带边界守卫，class_count 可能小于枚举值。
+		auto enable_if_slot = [&](uint16_t cls)
+		{
+			if (cls < class_isdisabled.size())
+				class_isdisabled[cls] = false;
+		};
+		enable_if_slot(Classes::EXPLORERS);
+		enable_if_slot(Classes::CYGNUSKNIGHTS);
+		enable_if_slot(Classes::ARAN);
+		enable_if_slot(Classes::EVAN);
+		enable_if_slot(Classes::DUALBLADE);
 
 		back = RaceSelect["Back"]["1"]["0"];
 		backZero = RaceSelect["Back"]["2"]["0"];
@@ -1027,7 +1050,10 @@ namespace ms
 			if (index == class_map[i])
 				return i;
 
-		LOG(LOG_DEBUG, "Failed to find corrected class index");
-		return index;
+		// D18: 旧实现未命中时返回原始 class id（如 1000/2001），调用方按它索引
+		// class_background/class_details/Back2/class_isdisabled（大小 INDEX_COUNT=6）
+		// 会越界读脏内存甚至崩溃。未命中一律回退到合法槽位 0。
+		LOG(LOG_DEBUG, "Failed to find corrected class index, fallback to 0 (was " << index << ")");
+		return 0;
 	}
 }
