@@ -190,10 +190,12 @@ namespace ms
 			break;
 		case Buttons::YES:
 		{
-			// 回登录界面时恢复"配置里的分辨率"（默认 1280x720），
-			// 避免把登录界面固定回 1024x768 导致书框被拉伸/裁切。
-			Constants::Constants::get().set_viewwidth(Setting<Width>::get().load());
-			Constants::Constants::get().set_viewheight(Setting<Height>::get().load());
+			// 回登录界面时恢复登录链分辨率：083 用配置里的 1280x720，
+			// 192 模式用 1024x768（与 Configuration::load 的 skin 决策保持一致，
+			// 否则退出到登录时把 192 视口重置回 1280x720 导致书框拉伸/裁切）。
+			const bool skin192 = Configuration::get().get_login_skin() == "192";
+			Constants::Constants::get().set_viewwidth(skin192 ? 1024 : Setting<Width>::get().load());
+			Constants::Constants::get().set_viewheight(skin192 ? 768 : Setting<Height>::get().load());
 
 			float fadestep = 0.025f;
 
