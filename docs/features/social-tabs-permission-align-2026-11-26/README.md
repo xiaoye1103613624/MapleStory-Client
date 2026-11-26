@@ -34,11 +34,36 @@
 - 好友底栏 y=337/358、组队 y=344/361、公会/联盟 grid 4×3（x=6/77/156/226、y=316/333/360）、拒绝 y=356、Btnotice(287,78)、五页签 TAB_POS —— 均为前序 oracle 逐像素校准（注释带 mae≈0/agree=1.000），最大右/下沿均在底图内，无越界或跨页签重叠。
 - 结论：**无新增布局缺口**，本轮只改按钮态规则，不动任何坐标/资源。
 
-## 4. 验证
+## 4. 第二轮补齐：成员行显示 + 选中成员职位约束（用户"补齐五窗所有逻辑"）
 
-- `tools/build_smoke.bat`：EXITCODE=0，`GATE OK: opcode matrix matches both sources`，`UIUserList.cpp` / `GuildHandlers.cpp` 均实际编译（build_log.txt），无 error；部署 `E:/MXD/BeiDou-Client-xy/MapleStory.exe` 时间戳刷新。
-- 未跑：真机点验（服务端 8484 需用户启动，且需要含公会/联盟数据的测试号）。**本轮为源码级服务端权威对齐 + 构建验证，不宣称真机闭环。**
+### 4.1 成员行 UI 显示复核（均已在位，NO-FIX）
+| 页签 | 行内容 | 位置 |
+|---|---|---|
+| 好友 | 名字 + [分组] + 频道/离线；选中蓝 | `draw_friend_tab:2263` |
+| 组队 | 名字 + `*`队长标记 + Lv + 频道/离线 + 血条开关 | `draw_party_tab:2314` |
+| 公会 | 名字/职业/等级/`rankTitles[rank-1]` 四列；选中橙红 | `draw_guild_tab:740` |
+| 联盟 | 名字/职业/等级/`rank_titles[alliance_rank-1]` 四列 | `draw_union_tab:2436` |
+| 拒绝 | 名字 + 序号 | `draw_blacklist_tab` |
 
-## 5. 定性
+### 4.2 选中不同职位成员后的约束（本轮新补，按钮态 + 点击层双校验）
+| 操作 | 服务端权威 | 客户端补齐 |
+|---|---|---|
+| 公会踢人 | `Guild.expelMember`: `initiator.rank < target.rank`（只能踢更低职位）；不可踢自己 | 按钮态 + 点击层均校验 `my_rank < m.rank && m.id != self` |
+| 公会升/降职 | `GuildOperationHandler:213`: newRank∈[2,5] 且 rank<=2 仅会长可设 | 按 `m.rank±1` 推导目标合法性，按钮态 + 点击层双校验 |
+| 联盟踢公会 | `Alliance.removeGuildFromAlliance`: 盟主所在公会不可踢 | `sel->guild_id != 自身公会id && sel->id != self` 双校验 |
+| 联盟转让盟主 | `Alliance.changeLeader`: 目标 allianceRank==2 且 guildRank==1 | 按钮态 + 点击层双校验 |
+| 联盟升/降职 | `changePlayerAllianceRank`: newRank 限 3..5（盟主/副盟主不可动） | `alliance_rank∈[3,5] && sel->id != self` 双校验 |
+| 组队踢人/换队长 | 队长专属 + 目标在队其他成员 | 点击层二次校验 `is_leader && target && target->id != self` |
+
+### 4.3 服务端逻辑核对结论
+- 三端（s9/S10/SoloMapling）`PartyOperationHandler case 6` 换队长**均无** leader 校验，属 OdinMS 系原生行为 —— 客户端按队长灰显即正确对齐，**不改服务端**（改则偏离服务端权威与三端一致性）。
+- 公会 `expelMember`/`changeRank`、联盟 `changeLeader`/`removeGuildFromAlliance`/`changePlayerAllianceRank` 的服务端权限校验已完备，无需改动。
+
+## 5. 验证
+
+- `tools/build_smoke.bat`：EXITCODE=0，`GATE OK`，`UIUserList.cpp` / `GuildHandlers.cpp` 实际编译，无 error；部署 exe 时间戳刷新。
+- 未跑：真机点验（用户自行验证；需服务端 8484 + 含公会/联盟数据的测试号）。**源码级服务端权威对齐 + 构建验证，不宣称真机闭环。**
+
+## 6. 定性
 
 延续 turn 38 结论：rank/队长灰显属"服务端权限对齐增强"，非 Angel v83 原样（Angel `CUIUserList::SetButton@0x91e073` 只按页签整组 enable）。用户已明确选择保留该增强（"结果不会错"）。

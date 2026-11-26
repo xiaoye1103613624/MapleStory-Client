@@ -502,44 +502,46 @@ namespace ms
 				it->second->set_state(on ? Button::State::NORMAL : Button::State::DISABLED);
 		}
 
+		auto st_guild = [&](uint16_t id, bool enabled)
+		{
+			auto it = buttons.find(id);
+			if (it != buttons.end() && it->second)
+				it->second->set_state(enabled
+					? Button::State::NORMAL : Button::State::DISABLED);
+		};
+
 		// 功能前置（s9 GuildOperationHandler 权威）：管理类按钮仅 rank<=2
 		// （会长/副会长）可操作，普通成员灰掉，避免"点了被服务端拒"。
 		// 邀请/踢人/升降职/公告属管理；退出/位置/悄悄话/对话/留言板/组队邀请/资料
 		// 对所有成员开放。
 		if (on)
 		{
-			const bool can_manage = self_guild_rank() <= 2;
-			static const uint16_t manage_btns[] = {
-				Buttons::BT_GUILD_INVITE, Buttons::BT_GUILD_KICK,
-				Buttons::BT_GUILD_RANKUP, Buttons::BT_GUILD_RANKDOWN
-			};
-			for (uint16_t id : manage_btns)
-			{
-				auto it = buttons.find(id);
-				if (it != buttons.end() && it->second)
-					it->second->set_state(can_manage ? Button::State::NORMAL : Button::State::DISABLED);
-			}
+			const int32_t my_rank = self_guild_rank();
+			const bool can_manage = my_rank <= 2;
+			const int32_t self = Stage::get().get_player().get_oid();
+			const GuildMember* m = guild_selected_cid > 0
+				? GuildModel::get().find(guild_selected_cid) : nullptr;
 
-			// s9 GuildOperationHandler:213 case 0x0E：newRank<=2 时仅会长(rank==1)可设。
-			// 客户端发 newRank = 选中成员.rank ± 1（夹到 2..5）；副会长(rank==2)若目标
-			// newRank<=2 该包必被服务端拒 → 按选中行收窄升/降职钮。
-			if (self_guild_rank() == 2)
-			{
-				const GuildMember* m = GuildModel::get().find(guild_selected_cid);
-				if (m)
-				{
-					auto deny = [&](uint16_t id)
-					{
-						auto it = buttons.find(id);
-						if (it != buttons.end() && it->second)
-							it->second->set_state(Button::State::DISABLED);
-					};
-					if (m->rank <= 3)	// 升职 → newRank<=2
-						deny(Buttons::BT_GUILD_RANKUP);
-					if (m->rank <= 1)	// 降职 → newRank<=2
-						deny(Buttons::BT_GUILD_RANKDOWN);
-				}
-			}
+			// 邀请不依赖行选中，管理权内常亮。
+			st_guild(BT_GUILD_INVITE, can_manage);
+
+			// 踢人：s9 Guild.expelMember 要求 initiator.rank < target.rank
+			// （rank 数字越小职位越高），且不可踢自己 → 只能踢比自己低职位的成员。
+			const bool target_kickable = m && m->id > 0 && m->id != self
+				&& my_rank < m->rank;
+			st_guild(BT_GUILD_KICK, can_manage && target_kickable);
+
+			// 升降职：s9 GuildOperationHandler:213 case 0x0E —— newRank 必须 2..5，
+			// 且 newRank<=2 时仅会长(rank==1)可设；客户端发 m.rank ± 1（夹到 2..5）。
+			// 结合目标当前职位推导该方向是否会被服务端接受：
+			//   升职 newRank = m.rank-1：m.rank>=2 才有意义，m.rank==2 需会长(新 rank=1→夹 2)；
+			//   降职 newRank = m.rank+1：m.rank<=4 才有意义，m.rank==1 降为 2 需会长。
+			const bool target_up = m && m->id > 0 && m->id != self
+				&& m->rank >= 2 && (m->rank - 1 > 2 || my_rank == 1);
+			const bool target_down = m && m->id > 0 && m->id != self
+				&& m->rank <= 4 && (m->rank + 1 > 2 || my_rank == 1);
+			st_guild(BT_GUILD_RANKUP, can_manage && target_up);
+			st_guild(BT_GUILD_RANKDOWN, can_manage && target_down);
 		}
 
 		// Btnotice 笔形钮：会长/副会长可改公告（s9 case 0x10），普通成员灰掉。
@@ -1184,10 +1186,15 @@ namespace ms
 					break;
 				}
 
+				const int32_t self = Stage::get().get_player().get_oid();
+				const int32_t my_rank = self_guild_rank();
+
 				switch (buttonid)
 				{
 					case Buttons::BT_GUILD_KICK:
-						GuildExpelPacket(m->id, m->name).dispatch();
+						// s9 Guild.expelMember：只能踢比自己低职位（rank 数字更大）的成员。
+						if (m->id != self && my_rank < m->rank)
+							GuildExpelPacket(m->id, m->name).dispatch();
 						break;
 					case Buttons::BT_GUILD_WHO:
 						FindPlayerPacket(m->name).dispatch();
@@ -1207,8 +1214,14 @@ namespace ms
 					{
 						// s9 case 0x0E：newRank 是绝对职位 (2..5]，不是增减量；
 						// rank<=2 只有会长可设，这里按当前职位 ±1 后夹到合法区间。
-						int32_t rank = m->rank + (buttonid == Buttons::BT_GUILD_RANKUP ? -1 : 1);
+						const bool up = buttonid == Buttons::BT_GUILD_RANKUP;
+						const bool valid = m->id != self
+							&& (up ? (m->rank >= 2 && (m->rank - 1 > 2 || my_rank == 1))
+							       : (m->rank <= 4 && (m->rank + 1 > 2 || my_rank == 1)));
+						if (!valid)
+							break;
 
+						int32_t rank = m->rank + (up ? -1 : 1);
 						if (rank < 2)
 							rank = 2;
 						if (rank > 5)
@@ -1377,16 +1390,22 @@ namespace ms
 			case Buttons::BT_PARTY_KICK:
 			case Buttons::BT_PARTY_CHANGE_BOSS:
 			{
-				const bool leader = buttonid == Buttons::BT_PARTY_CHANGE_BOSS;
-				if (party_selected_cid > 0)
+				// 点击层二次校验（按钮态已灰时 UIElement 不派发，此处防数据时序竞态）：
+				// 仅队长可踢人/转让，且目标必须是队内其他成员。
+				const Party& p = PartyModel::get().data();
+				const int32_t self = Stage::get().get_player().get_oid();
+				const bool is_leader = p.in_party() && p.leader == self;
+				const PartyMember* target = party_selected_cid > 0
+					? PartyModel::get().find(party_selected_cid) : nullptr;
+				if (!is_leader || !target || target->id == self)
 				{
-					if (leader)
-						PartyChangeLeaderPacket(party_selected_cid).dispatch();
-					else
-						PartyExpelPacket(party_selected_cid).dispatch();
+					guild_hint("guild.need_select");
 					break;
 				}
-				guild_hint("guild.need_select");
+				if (buttonid == Buttons::BT_PARTY_CHANGE_BOSS)
+					PartyChangeLeaderPacket(party_selected_cid).dispatch();
+				else
+					PartyExpelPacket(party_selected_cid).dispatch();
 				break;
 			}
 			case Buttons::BT_PARTY_SEARCH2:
@@ -1488,7 +1507,10 @@ namespace ms
 					guild_hint("guild.need_select");
 					break;
 				}
-				if (m->id == Stage::get().get_player().get_oid())
+				const int32_t self = Stage::get().get_player().get_oid();
+				const int32_t self_guild = GuildModel::get().data().id;
+				// s9 Alliance.removeGuildFromAlliance：盟主所在公会不可被踢。
+				if (m->id == self || m->guild_id == self_guild)
 				{
 					guild_hint("userlist.need_data");
 					break;
@@ -1507,7 +1529,9 @@ namespace ms
 					guild_hint("guild.need_select");
 					break;
 				}
-				if (m->id == Stage::get().get_player().get_oid())
+				const int32_t self = Stage::get().get_player().get_oid();
+				// s9 Alliance.changeLeader：目标必须 allianceRank==2 且其公会 guildRank==1。
+				if (m->id == self || m->alliance_rank != 2 || m->guild_rank != 1)
 				{
 					guild_hint("userlist.need_data");
 					break;
@@ -1526,7 +1550,9 @@ namespace ms
 					guild_hint("guild.need_select");
 					break;
 				}
-				if (m->id == Stage::get().get_player().get_oid())
+				const int32_t self = Stage::get().get_player().get_oid();
+				// s9 changePlayerAllianceRank：newRank 限 3..5 → 目标必须普通成员(3..5)。
+				if (m->id == self || m->alliance_rank < 3 || m->alliance_rank > 5)
 				{
 					guild_hint("userlist.need_data");
 					break;
@@ -2157,9 +2183,12 @@ namespace ms
 		// 未入盟：操作钮 DISABLED，笔形 Btnotice 常亮。
 		// 入盟：Invite/Withdraw/Chat/Notice 常亮；Kick/Change/Up/Down 随选中亮
 		// （Angel sub_914EB4/915983/91505B + s9 0x06/0x07/0x09 字段已对拍）。
-		const bool in_all = AllianceModel::get().data().in_alliance();
-		const bool has_sel = in_all && union_selected_cid > 0
-			&& AllianceModel::get().find(union_selected_cid) != nullptr;
+		const AllianceData& a = AllianceModel::get().data();
+		const bool in_all = a.in_alliance();
+		const AllianceMember* sel = in_all && union_selected_cid > 0
+			? AllianceModel::get().find(union_selected_cid) : nullptr;
+		const bool has_sel = sel != nullptr;
+		const int32_t self = Stage::get().get_player().get_oid();
 
 		auto st = [&](uint16_t id, Button::State s)
 		{
@@ -2185,10 +2214,29 @@ namespace ms
 		// s9 AllianceOperationHandler:151 / :178：踢出公会(0x06) 与 转让盟主(0x07)
 		// 硬性要求 allianceRank==1（盟主）；副盟主(rank=2)点了同样被拒 → 仅盟主亮。
 		const bool is_chief = in_all && self_alliance_rank() == 1;
-		st(BT_UNION_KICK, (has_sel && is_chief) ? Button::State::NORMAL : Button::State::DISABLED);
-		st(BT_UNION_CHANGE, (has_sel && is_chief) ? Button::State::NORMAL : Button::State::DISABLED);
-		st(BT_UNION_UP, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
-		st(BT_UNION_DOWN, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
+		// 目标成员所属公会 id（盟主所在公会不可被踢：s9 Alliance.removeGuildFromAlliance
+		// 命中 leaderGuildId 直接返 LEADER_GUILD；盟主公会 id 由自身成员 guild_id 取得）。
+		const int32_t self_guild = GuildModel::get().data().id;
+		const bool target_kickable = has_sel && sel->guild_id > 0
+			&& sel->guild_id != self_guild && sel->id != self;
+		st(BT_UNION_KICK, (target_kickable && is_chief)
+			? Button::State::NORMAL : Button::State::DISABLED);
+
+		// 转让盟主：s9 AllianceOperationHandler:184 + Alliance.changeLeader 要求
+		// 目标 allianceRank==2（Jr.Master）且其公会 guildRank==1，否则返回 false。
+		const bool target_next_leader = has_sel && sel->id != self
+			&& sel->alliance_rank == 2 && sel->guild_rank == 1;
+		st(BT_UNION_CHANGE, (target_next_leader && is_chief)
+			? Button::State::NORMAL : Button::State::DISABLED);
+
+		// 升降职：s9 AllianceOperationHandler:234 changePlayerAllianceRank
+		// 把 newRank 限在 3..5 → 盟主(1)/副盟主(2) 行不可升降；自身亦不可升降。
+		const bool target_rank_editable = has_sel && sel->id != self
+			&& sel->alliance_rank >= 3 && sel->alliance_rank <= 5;
+		st(BT_UNION_UP, (target_rank_editable && can_manage)
+			? Button::State::NORMAL : Button::State::DISABLED);
+		st(BT_UNION_DOWN, (target_rank_editable && can_manage)
+			? Button::State::NORMAL : Button::State::DISABLED);
 		// 邀请新公会进盟也需管理权。
 		st(BT_UNION_INVITE, can_manage ? Button::State::NORMAL : Button::State::DISABLED);
 
