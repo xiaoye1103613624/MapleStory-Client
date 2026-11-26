@@ -73,7 +73,9 @@ namespace ms
 
 		// ���ƾ��У��û� 2026-11-16 ָ�������������֣�ͼ2 ʵ�⣩��
 		name = Text(Text::Font::A14B, Text::Alignment::CENTER, Color::Name::WHITE, idata.get_name(), FRAME_W);
-		desc = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE, idata.get_desc(), 185);
+		// 2026-11-26 修复：描述宽度写死 185 > 可用正文宽(FRAME_W-DESC_DX=180)，长说明会顶破右框。
+		// 改为 FRAME_W-DESC_DX-8=172，右侧留 8px 边距。
+		desc = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE, idata.get_desc(), FRAME_W - DESC_DX - 8);
 		qual = Text(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::ORANGE, quality, FRAME_W);
 
 		fillwidth = FRAME_W;
@@ -126,7 +128,9 @@ namespace ms
 		int16_t adj_x = cur_width - max_width;
 		int16_t adj_y = cur_height - max_height;
 
-		int16_t adj_d = descdelta > 0 ? descdelta : 0;
+		// 2026-11-26 修复：descdelta 已在 set_item 里计入 fillheight(:84)，
+		// 这里再作为 adj_d 加一次会让 desc>80 时底部多出一个 descdelta 的空白。改为 0。
+		int16_t adj_d = 0;
 		int16_t adj_t = (untradable || unique) ? 19 : 0;
 
 		if (adj_x > 0)

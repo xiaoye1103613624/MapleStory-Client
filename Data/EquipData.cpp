@@ -124,6 +124,27 @@ namespace ms
 		//   · 109 盾牌不走这里（既有 index 9 = SHIELD 分支已正确覆盖），避免动原始链路。
 		const int32_t prefix = id / 10000;
 
+		// 2026-11-25 一次性全修：高版本号段**强制走 prefix**，与服务端
+		// ItemInformationProvider.java:619-638 的 getEquipmentSlot() prefix override
+		// 逐项对齐（服务端注释明确「高版本 WZ islot 常常是错的，按 prefix 强制覆盖」）。
+		// 服务端对这些 prefix 无条件覆盖 islot 并写入 equipmentSlotCache，
+		// 客户端若仍 islot 优先，119xxxx(islot=Si)→盾、120xxxx(islot=Hd)→帽，
+		// 双击穿戴发出的 wire 槽与服务端期望不一致 → canWearEquipment:1978 拒绝。
+		// 这不是改玩法，而是把客户端判定追平服务端既有权威口径（用户「一次性全修」）。
+		switch (prefix)
+		{
+		case 115: eqslot = EquipSlot::Id::SHOULDER; type = "SHOULDER"; return;
+		case 116: eqslot = EquipSlot::Id::POCKET;   type = "POCKET";   return;
+		case 118: eqslot = EquipSlot::Id::BADGE;    type = "BADGE";    return;
+		case 119: eqslot = EquipSlot::Id::EMBLEM;   type = "EMBLEM";   return;
+		case 120: eqslot = EquipSlot::Id::TOTEM1;   type = "TOTEM";    return;
+		case 166: eqslot = EquipSlot::Id::ANDROID1; type = "ANDROID";  return;
+		case 167: eqslot = EquipSlot::Id::HEART;    type = "HEART";    return;
+		case 1712:
+		case 1713: eqslot = EquipSlot::Id::MYSTIC1; type = "MYSTIC";  return;
+		default: break;
+		}
+
 		// Round 7：**islot 优先**。号段只做兜底。
 		// 依据：实测 119xxxx 混有 islot=Si（盾/副武器）、120xxxx 混有 islot=Hd（帽），
 		// 按号段一刀切会把它们判错槽（穿不上或穿错位）。

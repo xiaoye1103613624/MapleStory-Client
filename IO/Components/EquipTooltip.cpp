@@ -1127,11 +1127,11 @@ namespace ms
 						int16_t scroll = static_cast<int16_t>(equipped_value) - equipdata.get_defstat(es);
 						std::string statstr = std::to_string(equipped_value);
 
-						if (scroll != 0)
+						// 2026-11-26：卷轴差值只在正向时显示「 (+N)」，负差值（数据低于WZ默认）不显示。
+						if (scroll > 0)
 						{
-							statstr.append(" (");
-							statstr.append((scroll < 0) ? "-" : "+");
-							statstr.append(std::to_string(abs(scroll)) + ")");
+							statstr.append(" (+");
+							statstr.append(std::to_string(scroll) + ")");
 						}
 
 						statlabels_preview[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true);
@@ -1500,11 +1500,13 @@ namespace ms
 				int16_t scroll = static_cast<int16_t>(shown) - equipdata.get_defstat(es);
 				std::string statstr = std::to_string(shown);
 
-				if (scroll != 0)
+				// 2026-11-26 修复：卷轴差值只在正向强化时显示「 (+N)」。
+				// 原生卷轴只会给装备加属性，不会出现负差值；负值（shown < WZ 默认）
+				// 是数据不一致（如戒指/图腾 DB 属性低于 WZ 默认），显示为 (-2) 会误导。
+				if (scroll > 0)
 				{
-					statstr.append(" (");
-					statstr.append((scroll < 0) ? "-" : "+");
-					statstr.append(std::to_string(abs(scroll)) + ")");
+					statstr.append(" (+");
+					statstr.append(std::to_string(scroll) + ")");
 				}
 
 				statlabels[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true);
