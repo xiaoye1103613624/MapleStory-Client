@@ -23,6 +23,7 @@
 #include "../../IO/UITypes/UIChatBar.h"
 #include "../../IO/UITypes/UIGuild.h"
 #include "../../IO/UITypes/UIStatusMessenger.h"
+#include "../../IO/UITypes/UIUserList.h"
 
 #include "../../IO/UITypes/UINotice.h"
 #include "../../Net/Packets/GuildPackets.h"
@@ -31,6 +32,17 @@
 
 namespace ms
 {
+	namespace
+	{
+		// 公会数据落地后重算共用窗按钮态（与 AllianceHandlers.cpp:23 / PartyHandlers 同款）。
+		// 缺此调用时入会/退会/职位变更后家族页按钮态停留在旧值。
+		void refresh_userlist()
+		{
+			if (auto ui = UI::get().get_element<UIUserList>())
+				ui->refresh_from_models();
+		}
+	}
+
 	void GuildHandler::handle(InPacket& recv) const
 	{
 		auto ensure_sm = [](Color::Name color, const std::string& tip) {
@@ -61,6 +73,7 @@ namespace ms
 				if (inGuild == 0)
 				{
 					GuildModel::get().clear();
+					refresh_userlist();
 					while (recv.available())
 						recv.skip_byte();
 					break;
@@ -97,6 +110,7 @@ namespace ms
 				g.gp = recv.read_int();
 				g.allianceId = recv.read_int();
 				GuildModel::get().set(g);
+				refresh_userlist();
 				while (recv.available())
 					recv.skip_byte();
 				LOG(LOG_DEBUG, "GuildHandler: model set name=" << g.name
@@ -150,6 +164,7 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				GuildModel::get().add_member(m);
+				refresh_userlist();
 				if (!guild_ui_active() && !m.name.empty())
 					ensure_sm(Color::Name::WHITE, m.name + " joined guild");
 				break;
@@ -163,6 +178,7 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				GuildModel::get().remove_member(id);
+				refresh_userlist();
 				if (!name.empty())
 					ensure_sm(Color::Name::WHITE,
 						name + (mode == 0x2f ? " expelled" : " left guild"));
@@ -176,6 +192,7 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				GuildModel::get().set_member_rank(id, rank);
+				refresh_userlist();
 				if (!guild_ui_active())
 					ensure_sm(Color::Name::WHITE,
 						"Guild rank #" + std::to_string(id) + " -> " + std::to_string(rank));
@@ -200,6 +217,7 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				GuildModel::get().set_member_online(id, online);
+				refresh_userlist();
 				// 上线状态过密不 tip
 				(void)id; (void)online;
 				break;
@@ -228,7 +246,10 @@ namespace ms
 					recv.skip_byte();
 				// 0x03 解散：清模型（原生此时窗随 serverNotice 关闭）。
 				if (mode == 0x03)
+				{
 					GuildModel::get().clear();
+					refresh_userlist();
+				}
 				if (mode != 0)
 					ensure_sm(Color::Name::YELLOW, tip);
 				else

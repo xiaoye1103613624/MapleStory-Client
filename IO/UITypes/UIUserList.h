@@ -72,7 +72,6 @@ namespace ms
 	private:
 		void change_party_tab(uint8_t tabid);
 		void change_friend_tab(uint8_t tabid);
-		void change_blacklist_tab(uint8_t tabid);
 		std::string get_cur_location();
 		// 家族页（2026-11-07）：绘制 / 行命中 / 行操作路由
 		void draw_guild_tab(float alpha) const;
@@ -110,8 +109,6 @@ namespace ms
 			BT_TAB_PARTY_SEARCH,
 			BT_TAB_FRIEND_ALL,
 			BT_TAB_FRIEND_ONLINE,
-			BT_TAB_BLACKLIST_INDIVIDUAL,
-			BT_TAB_BLACKLIST_GUILD,
 			BT_CLOSE,
 			BT_PARTY_CREATE,
 			BT_PARTY_INVITE,
@@ -190,8 +187,7 @@ namespace ms
 		Text friends_group_name;
 		Slider friends_slider;
 
-		// Blacklist tab
-		uint16_t blacklist_tab;
+		// Blacklist tab（083 无个人/公会子页签，仅单一列表）
 		Texture blacklist_title;
 		Texture blacklist_grid[3];
 		Text blacklist_name;

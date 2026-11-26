@@ -43,6 +43,7 @@
 
 #include <algorithm>
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 #include "../../Util/Misc.h"
 
 #ifdef USE_NX
@@ -257,12 +258,10 @@ namespace ms
 
 		try_btn(Buttons::BT_BLACKLIST_ADD, BlackList["BtAdd"]);
 		try_btn(Buttons::BT_BLACKLIST_DELETE, BlackList["BtDelete"]);
-		try_btn(Buttons::BT_TAB_BLACKLIST_INDIVIDUAL, BlackList["TapShowIndividual"]);
-		try_btn(Buttons::BT_TAB_BLACKLIST_GUILD, BlackList["TapShowGuild"]);
+		// 083 原生拒绝列表只有 BtAdd/BtDelete 两钮，无「个人/公会」子页签
+		// （正确端截图 + MinMS UIUserList.h:28-34 五 Tab 佐证）；旧自造 TapShow* 死绑定已删。
 		deactivate(Buttons::BT_BLACKLIST_ADD);
 		deactivate(Buttons::BT_BLACKLIST_DELETE);
-		deactivate(Buttons::BT_TAB_BLACKLIST_INDIVIDUAL);
-		deactivate(Buttons::BT_TAB_BLACKLIST_GUILD);
 
 		// Guild Tab（家族页 = 共用窗第 3 页签，2026-11-07 续作）。
 		// 资源节点与坐标来自运行时 UI.nx 的 UIWindow.img/UserList/Guild/GuildInfo
@@ -312,6 +311,7 @@ namespace ms
 				dimension = d;
 		}
 
+		center_if_position_unset(dimension);
 	}
 
 	void UIUserList::draw(float alpha) const
@@ -519,9 +519,30 @@ namespace ms
 				if (it != buttons.end() && it->second)
 					it->second->set_state(can_manage ? Button::State::NORMAL : Button::State::DISABLED);
 			}
+
+			// s9 GuildOperationHandler:213 case 0x0E：newRank<=2 时仅会长(rank==1)可设。
+			// 客户端发 newRank = 选中成员.rank ± 1（夹到 2..5）；副会长(rank==2)若目标
+			// newRank<=2 该包必被服务端拒 → 按选中行收窄升/降职钮。
+			if (self_guild_rank() == 2)
+			{
+				const GuildMember* m = GuildModel::get().find(guild_selected_cid);
+				if (m)
+				{
+					auto deny = [&](uint16_t id)
+					{
+						auto it = buttons.find(id);
+						if (it != buttons.end() && it->second)
+							it->second->set_state(Button::State::DISABLED);
+					};
+					if (m->rank <= 3)	// 升职 → newRank<=2
+						deny(Buttons::BT_GUILD_RANKUP);
+					if (m->rank <= 1)	// 降职 → newRank<=2
+						deny(Buttons::BT_GUILD_RANKDOWN);
+				}
+			}
 		}
 
-		// Btnotice 笔形钮：会长/副会长可改公告（s9 case 0x0D），普通成员灰掉。
+		// Btnotice 笔形钮：会长/副会长可改公告（s9 case 0x10），普通成员灰掉。
 		if (auto it = buttons.find(Buttons::BT_GUILD_NOTICE); it != buttons.end() && it->second)
 			it->second->set_state(on && self_guild_rank() <= 2 ? Button::State::NORMAL : Button::State::DISABLED);
 	}
@@ -662,7 +683,11 @@ namespace ms
 			if (tab == Tab::GUILD)
 			{
 				if (int32_t cid = guild_row_at(cursorpos))
+				{
 					guild_selected_cid = cid;
+					// 行选中变化 → 重算管理钮（升职前提随选中成员职位变化）。
+					refresh_from_models();
+				}
 			}
 			else if (tab == Tab::FRIEND)
 			{
@@ -684,6 +709,8 @@ namespace ms
 				{
 					party_selected_cid = cid;
 					page_selected_row = cid;
+					// 行选中变化 → 重算队长专属钮（好友/联盟/黑名单均有同款联动）。
+					update_party_button_states();
 					LOG(LOG_DEBUG, "UIUserList: party select cid=" << cid);
 				}
 			}
@@ -921,14 +948,12 @@ namespace ms
 			case Buttons::BT_TAB_PARTY_SEARCH:
 				change_party_tab(Tab::PARTY_SEARCH);
 				// 顶层 UIWindow.img/PartySearch 独立壳（与页内嵌网格并存）
-				if (UiAssetResolve::usable(UiAssetResolve::window("PartySearch")))
-					UI::get().emplace<UIPartySearch>();
+				open_window_gated<UIPartySearch>("PartySearch", "PartySearch");
 				return Button::State::PRESSED;
 			case Buttons::BT_PARTY_SEARCH_LEVEL:
 			case Buttons::BT_PARTY_SEARCH_INVITE:
 				LOG(LOG_DEBUG, "UIUserList: PartySearch entry → toggle UIPartySearch");
-				if (UiAssetResolve::usable(UiAssetResolve::window("PartySearch")))
-					UI::get().emplace<UIPartySearch>();
+				open_window_gated<UIPartySearch>("PartySearch", "PartySearch");
 				break;
 			case Buttons::BT_TAB_FRIEND_ALL:
 				change_friend_tab(Tab::FRIEND_ALL);
@@ -936,17 +961,14 @@ namespace ms
 			case Buttons::BT_TAB_FRIEND_ONLINE:
 				change_friend_tab(Tab::FRIEND_ONLINE);
 				return Button::State::PRESSED;
-			case Buttons::BT_TAB_BLACKLIST_INDIVIDUAL:
-			case Buttons::BT_TAB_BLACKLIST_GUILD:
-				change_blacklist_tab(buttonid == Buttons::BT_TAB_BLACKLIST_INDIVIDUAL ? 0 : 1);
-				return Button::State::PRESSED;
 			case Buttons::BT_FRIEND_MESSENGER:
 			{
 				LOG(LOG_DEBUG, "UIUserList: Friend → toggle UIMessenger");
-				UI::get().emplace<UIMessenger>();
-
-				if (auto m = UI::get().get_element<UIMessenger>())
-					m->try_create_room();
+				if (open_window_gated<UIMessenger>("Messenger", "Messenger"))
+				{
+					if (auto m = UI::get().get_element<UIMessenger>())
+						m->try_create_room();
+				}
 
 				break;
 			}
@@ -1368,8 +1390,7 @@ namespace ms
 				break;
 			}
 			case Buttons::BT_PARTY_SEARCH2:
-				if (UiAssetResolve::usable(UiAssetResolve::window("PartySearch")))
-					UI::get().emplace<UIPartySearch>();
+				open_window_gated<UIPartySearch>("PartySearch", "PartySearch");
 				break;
 			case Buttons::BT_PARTY_CHAT:
 			case Buttons::BT_UNION_CHAT:
@@ -1616,15 +1637,11 @@ namespace ms
 		{
 			set_act(Buttons::BT_BLACKLIST_ADD, true);
 			set_act(Buttons::BT_BLACKLIST_DELETE, true);
-			set_act(Buttons::BT_TAB_BLACKLIST_INDIVIDUAL, true);
-			set_act(Buttons::BT_TAB_BLACKLIST_GUILD, true);
 		}
 		else
 		{
 			set_act(Buttons::BT_BLACKLIST_ADD, false);
 			set_act(Buttons::BT_BLACKLIST_DELETE, false);
-			set_act(Buttons::BT_TAB_BLACKLIST_INDIVIDUAL, false);
-			set_act(Buttons::BT_TAB_BLACKLIST_GUILD, false);
 		}
 
 		// 每个页签只激活自己的按钮集；家族页 12 按钮沿用上一轮的 set_guild_buttons。
@@ -1690,30 +1707,6 @@ namespace ms
 			set_st(friend_sub_btn(oldtab), Button::State::NORMAL);
 
 		set_st(friend_sub_btn(friend_tab), Button::State::PRESSED);
-	}
-
-	void UIUserList::change_blacklist_tab(uint8_t tabid)
-	{
-		uint8_t oldtab = blacklist_tab;
-		blacklist_tab = tabid;
-
-		auto set_st = [&](uint16_t id, Button::State st)
-		{
-			auto it = buttons.find(id);
-			if (it != buttons.end() && it->second)
-				it->second->set_state(st);
-		};
-		auto bl_sub_btn = [](uint8_t t) -> uint16_t
-		{
-			return (t == 1)
-				? Buttons::BT_TAB_BLACKLIST_GUILD
-				: Buttons::BT_TAB_BLACKLIST_INDIVIDUAL;
-		};
-
-		if (oldtab != blacklist_tab)
-			set_st(bl_sub_btn(oldtab), Button::State::NORMAL);
-
-		set_st(bl_sub_btn(blacklist_tab), Button::State::PRESSED);
 	}
 
 	void UIUserList::bind_runtime_assets()
@@ -2124,23 +2117,38 @@ namespace ms
 
 	void UIUserList::update_party_button_states()
 	{
-		// Angel 组员页无行级规则（CTabParty 无 SetButton 更新函数）→ 整组亮。
-		// BtCreate 在已有队伍时置灰（创建无意义），其余保持可点（服务端校验权限）。
-		const Party& p = PartyModel::get().data();
+		// Angel 组员页无行级规则（CTabParty 无 SetButton 更新函数）→ 通用钮整组亮。
+		// 服务端权威前提收窄（s9/197 PartyOperationHandler + Party.expelFromParty@Party.java:431）：
+		//   case 2 leave  : party==null 时直接 return → 未在队不可退；
+		//   case 5 expel  : 仅 party.getLeader() 本人踢人生效；
+		//   case 6 change : 原生语义为队长转让，非队长操作无效。
+		const PartyModel& model = PartyModel::get();
+		const Party& p = model.data();
+		const int32_t self = Stage::get().get_player().get_oid();
+		const bool in_party = p.in_party();
+		const bool is_leader = in_party && p.leader > 0 && p.leader == self;
+		const bool has_sel = in_party && party_selected_cid > 0
+			&& model.find(party_selected_cid) != nullptr;
 
-		static const uint16_t all[] = {
-			BT_PARTY_INVITE2, BT_PARTY_WITHDRAW, BT_PARTY_KICK, BT_PARTY_CHANGE_BOSS,
-			BT_PARTY_SEARCH2, BT_PARTY_HP, BT_PARTY_WHISPER, BT_PARTY_CHAT
-		};
-		for (uint16_t id : all)
+		auto st = [&](uint16_t id, bool on)
 		{
 			auto it = buttons.find(id);
 			if (it != buttons.end() && it->second)
-				it->second->set_state(Button::State::NORMAL);
-		}
+				it->second->set_state(on ? Button::State::NORMAL : Button::State::DISABLED);
+		};
 
-		if (auto it = buttons.find(BT_PARTY_CREATE2); it != buttons.end() && it->second)
-			it->second->set_state(p.in_party() ? Button::State::DISABLED : Button::State::NORMAL);
+		// 无权限门槛的通用钮：邀请/搜索/血条开关/密语/队伍聊天（本地或服务端不查权限）。
+		static const uint16_t plain[] = {
+			BT_PARTY_INVITE2, BT_PARTY_SEARCH2, BT_PARTY_HP, BT_PARTY_WHISPER, BT_PARTY_CHAT
+		};
+		for (uint16_t id : plain)
+			st(id, true);
+
+		st(BT_PARTY_CREATE2, !in_party);
+		st(BT_PARTY_WITHDRAW, in_party);
+		// 踢人/换队长：队长专属，且需选中在队成员（button_pressed 按选中 cid 发包）。
+		st(BT_PARTY_KICK, is_leader && has_sel);
+		st(BT_PARTY_CHANGE_BOSS, is_leader && has_sel);
 	}
 
 	void UIUserList::update_union_button_states()
@@ -2161,7 +2169,10 @@ namespace ms
 		};
 
 		st(BT_UNION_INVITE, in_all ? Button::State::NORMAL : Button::State::DISABLED);
-		st(BT_UNION_WITHDRAW, in_all ? Button::State::NORMAL : Button::State::DISABLED);
+		// s9 AllianceOperationHandler:80 退盟(0x02)要求自身为公会会长（guildRank==1）；
+		// 普通公会成员代表不了公会 → 灰掉，避免点了被服务端静默丢弃。
+		st(BT_UNION_WITHDRAW, (in_all && self_guild_rank() == 1)
+			? Button::State::NORMAL : Button::State::DISABLED);
 		st(BT_UNION_CHAT, in_all ? Button::State::NORMAL : Button::State::DISABLED);
 		st(BT_UNION_WHERE, has_sel ? Button::State::NORMAL : Button::State::DISABLED);
 		st(BT_UNION_WHISPER, has_sel ? Button::State::NORMAL : Button::State::DISABLED);
@@ -2171,8 +2182,11 @@ namespace ms
 		// 功能前置（s9 AllianceOperationHandler:68/151）：管理类按钮需
 		// allianceRank<=2（盟主/副盟主），否则即便选中行也灰掉。
 		const bool can_manage = in_all && self_alliance_rank() <= 2;
-		st(BT_UNION_KICK, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
-		st(BT_UNION_CHANGE, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
+		// s9 AllianceOperationHandler:151 / :178：踢出公会(0x06) 与 转让盟主(0x07)
+		// 硬性要求 allianceRank==1（盟主）；副盟主(rank=2)点了同样被拒 → 仅盟主亮。
+		const bool is_chief = in_all && self_alliance_rank() == 1;
+		st(BT_UNION_KICK, (has_sel && is_chief) ? Button::State::NORMAL : Button::State::DISABLED);
+		st(BT_UNION_CHANGE, (has_sel && is_chief) ? Button::State::NORMAL : Button::State::DISABLED);
 		st(BT_UNION_UP, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
 		st(BT_UNION_DOWN, (has_sel && can_manage) ? Button::State::NORMAL : Button::State::DISABLED);
 		// 邀请新公会进盟也需管理权。
