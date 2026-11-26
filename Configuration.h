@@ -130,6 +130,10 @@ namespace ms
 		// HUD ThemePack（ui.theme）：auto / classic / modern。
 		std::string get_hud_theme() const;
 		void set_hud_theme(const std::string& theme);
+		// 创角页模式（ui.create_char）：auto / classic / modern。
+		// auto=沿用资源探测（旧行为）；classic/modic 强制对应页面。
+		// 必须同时作用于页1(UIRaceSelect)与页2(UICommonCreation)，否则混合模式。
+		std::string get_create_char_mode() const;
 		// HTTP 补丁：是否启用（patch.enabled）。
 		bool get_patch_enabled() const;
 		// HTTP 补丁：manifest URL（patch.url）。
@@ -580,6 +584,16 @@ namespace ms
 	struct HudTheme : public Configuration::StringEntry
 	{
 		HudTheme() : StringEntry("ui.theme", "auto") {}
+	};
+
+	// 创角页模式（ui.create_char）：auto | classic | modern
+	// auto  = 沿用旧行为：探测 Login.img/RaceSelect 与 CustomizeChar（classic/modern）
+	// classic = 强制 classic 五卡页（含 step4 外观），即使 Login.img 同时有现代节点
+	// modern  = 强制 modern 书架页（RaceSelect_new/CustomizeChar）
+	// 两个页面共用同一开关，避免页1/页2 分裂成混合模式。
+	struct CreateCharMode : public Configuration::StringEntry
+	{
+		CreateCharMode() : StringEntry("ui.create_char", "auto") {}
 	};
 
 	// Left-side icon dock (ui.side_icons): show UISideIconBar when true.

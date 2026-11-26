@@ -6,6 +6,8 @@
 
 #include "LoginUiAssets.h"
 
+#include "../Configuration.h"
+
 #include <chrono>
 #include <fstream>
 #include <mutex>
@@ -55,11 +57,27 @@ namespace ms
 #endif
 		}
 
+		std::string configured_create_char_mode()
+		{
+			std::string mode = Configuration::get().get_create_char_mode();
+			if (mode != "classic" && mode != "modern")
+				return "auto";
+			return mode;
+		}
+
 		bool use_classic_race_select()
 		{
-			// Prefer classic RaceSelect (5-card: 骑士团/冒险家/战神/龙神/双刀) whenever
-			// Login.img/RaceSelect exists. RaceSelect_new book UI leaves Dual/Evan disabled
-			// and was the reason they did not appear beside the three race cards.
+			// 配置开关 ui.create_char 优先：classic/modern 强制，auto 沿用资源探测。
+			// 页1/页2 共用 configured_create_char_mode()，避免混合模式。
+			const std::string mode = configured_create_char_mode();
+			if (mode == "classic")
+				return true;
+			if (mode == "modern")
+				return false;
+
+			// auto（旧行为）：Prefer classic RaceSelect (5-card: 骑士团/冒险家/战神/龙神/双刀)
+			// whenever Login.img/RaceSelect exists. RaceSelect_new book UI leaves Dual/Evan
+			// disabled and was the reason they did not appear beside the three race cards.
 #ifdef USE_NX
 			nl::node classic = nl::nx::UI["Login.img"]["RaceSelect"];
 			if (static_cast<bool>(classic) && classic.size() > 0)
@@ -70,6 +88,11 @@ namespace ms
 
 		bool use_classic_creation()
 		{
+			const std::string mode = configured_create_char_mode();
+			if (mode == "classic")
+				return true;
+			if (mode == "modern")
+				return false;
 			return !has_customize_char();
 		}
 

@@ -1086,11 +1086,8 @@ namespace ms
 			{
 				button_pressed(Buttons::BtYes);
 			}
-			else if (keycode == 'G' || keycode == 'g')
-			{
-				female = !female;
-				LOG(LOG_DEBUG, "UICommonCreation: SoftKey gender female=" << female);
-			}
+			// D23: 删除 G 键直接翻转 female 的调试后门——它不重算外观池/行状态，
+			// 会让性别与可选项脱节（pool/row desync）。性别只经正式性别按钮切换。
 		}
 	}
 

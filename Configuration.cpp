@@ -144,6 +144,7 @@ namespace ms
 		{ "config.section.14",	"ui.damage_skin",			"config.comment.ui.damage_skin" },
 		{ "config.section.14",	"ui.language",			"config.comment.ui.language" },
 		{ "config.section.14",	"ui.theme",			"config.comment.ui.theme" },
+		{ "config.section.14",	"ui.create_char",		"config.comment.ui.create_char" },
 		{ "config.section.14",	"ui.side_icons",			"config.comment.ui.side_icons" },
 		{ "config.section.14",	"ui.maplepoints.local",			"config.comment.ui.maplepoints.local" },
 
@@ -243,6 +244,7 @@ namespace ms
 		settings.emplace<EquipCompare>();
 		settings.emplace<UiLanguage>();
 		settings.emplace<HudTheme>();
+		settings.emplace<CreateCharMode>();
 		settings.emplace<SideIconsEnabled>();
 		settings.emplace<FontPathNormal>();
 		settings.emplace<FontPathBold>();
@@ -987,6 +989,12 @@ namespace ms
 	void Configuration::set_hud_theme(const std::string& theme)
 	{
 		Setting<HudTheme>::get().save(theme.empty() ? "auto" : theme);
+	}
+
+	std::string Configuration::get_create_char_mode() const
+	{
+		std::string mode = Setting<CreateCharMode>::get().load();
+		return mode.empty() ? std::string("auto") : mode;
 	}
 
 	bool Configuration::get_patch_enabled() const

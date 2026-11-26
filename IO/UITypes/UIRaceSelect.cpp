@@ -705,11 +705,8 @@ namespace ms
 		{
 			button_pressed(Buttons::BtMake);
 		}
-		else if (keycode == 'C' || keycode == 'c')
-		{
-			classic_mode = !classic_mode;
-			LOG(LOG_DEBUG, "UIRaceSelect: SoftKey classic=" << classic_mode);
-		}
+		// D23: 删除 C 键运行时翻转 classic_mode 的调试后门——它与 ui.create_char
+		// 配置开关冲突，仅翻标志不重建控件会让页1/页2 状态分裂。模式只由配置决定。
 	}
 
 	UIElement::Type UIRaceSelect::get_type() const

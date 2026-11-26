@@ -18,10 +18,14 @@ namespace ms
 		/// True when Login.img/CustomizeChar exists (modern creation board).
 		bool has_customize_char();
 
-		/// Classic path when modern race-select assets are missing.
+		/// 配置开关 ui.create_char 的归一化值：auto | classic | modern。
+		/// auto 以外的值强制覆盖资源探测，且页1/页2 共用同一结果。
+		std::string configured_create_char_mode();
+
+		/// Classic path when modern race-select assets are missing (or forced classic).
 		bool use_classic_race_select();
 
-		/// Classic creation when CustomizeChar is missing.
+		/// Classic creation when CustomizeChar is missing (or forced classic).
 		bool use_classic_creation();
 
 		/// NewChar / NewCharKnight / NewCharAran root for classType "000"/"1000"/"2000".
