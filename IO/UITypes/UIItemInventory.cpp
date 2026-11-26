@@ -527,8 +527,14 @@ namespace ms
 
 		int16_t bulletslot = inventory.get_bulletslot();
 
+		// 与 newslot 同一类 bug：bulletslot 是服务端绝对槽，展开态 get_slotpos 只认
+		// 页内相对格。不换算则翻到第 2 页时投射物标记画到最右一页。
 		if (tab == InventoryType::Id::USE && is_visible(bulletslot))
-			projectile.draw(position + get_slotpos(bulletslot));
+		{
+			int16_t bulletrel = full_enabled ? static_cast<int16_t>(bulletslot - full_page_offset) : bulletslot;
+			if (bulletrel >= 1 && bulletrel <= max_full_slots)
+				projectile.draw(position + get_slotpos(bulletrel));
+		}
 
 		UIElement::draw_buttons(alpha);
 
@@ -538,8 +544,12 @@ namespace ms
 			{
 				newitemtaben.draw(position + get_tabpos(newtab), alpha);
 
-				if (is_visible(newslot))
-					newitemslot.draw(position + get_slotpos(newslot) + Point<int16_t>(1, 1), alpha);
+				// newslot 是服务端绝对槽（展开上限 192 可到 97..192），get_slotpos 在
+				// 展开态把入参当**页内相对格** 1..96。必须先减本页首格偏移，否则第 2 页
+				// abs=97 会经 /24 算成 page=4→钳到 3，边框画到最右一页同格位置。
+				int16_t newrel = full_enabled ? static_cast<int16_t>(newslot - full_page_offset) : newslot;
+				if (is_visible(newslot) && newrel >= 1 && newrel <= max_full_slots)
+					newitemslot.draw(position + get_slotpos(newrel) + Point<int16_t>(1, 1), alpha);
 			}
 			else
 			{
@@ -584,6 +594,15 @@ namespace ms
 			else
 				count = inventory.get_item_count(tab, slot);
 
+			// 拖拽中的 Icon 由 UIStateGame 以裸指针持有（Optional<Icon> 非拥有）。
+			// 翻页/切页/整理结果都会走到这里；同一槽位物品没变时必须复用原 Icon 实例，
+			// 否则重建 unique_ptr 会析构正在拖的 Icon → 预览变成"另一件装备"且松手崩溃。
+			auto existing = icons.find(slot);
+			if (existing != icons.end() && existing->second
+				&& existing->second->get_item_id() == item_id
+				&& existing->second->get_count() == count)
+				return;
+
 			const bool untradable = ItemData::get(item_id).is_untradable();
 			const bool cashitem = ItemData::get(item_id).is_cashitem();
 			const Texture& texture = ItemData::get(item_id).get_icon(item_id / 10000 == 238);
@@ -602,14 +621,23 @@ namespace ms
 
 	void UIItemInventory::load_icons()
 	{
-		icons.clear();
-
-		uint8_t numslots = inventory.get_slotmax(tab);
+		// 不能整体 clear()：拖拽图标是裸指针，clear 会让 UIStateGame::draggedicon 悬空。
+		// 用增量 reconcile：逐个绝对槽同步，物品未变的槽位保留原 Icon 实例；
+		// 清掉超出当前上限的残留（扩槽/缩槽时）。
+		uint16_t numslots = inventory.get_slotmax(tab);
 
 		// 上限×2 后必须加载全部绝对槽 1..numslots（可到 192），
 		// 否则翻到第 2 页 (abs 97..192) 无图标可画。
 		for (size_t i = 0; i <= numslots; i++)
-			update_slot(i);
+			update_slot(static_cast<int16_t>(i));
+
+		for (auto it = icons.begin(); it != icons.end();)
+		{
+			if (it->first < 1 || it->first > numslots)
+				it = icons.erase(it);
+			else
+				++it;
+		}
 	}
 
 	Button::State UIItemInventory::button_pressed(uint16_t buttonid)
@@ -949,10 +977,22 @@ namespace ms
 						int32_t prefix = item_id / 10000;
 						// UI_004 强化族：双击魔方/印章/石净化等道具 → 通用强化壳 UIEnhance。
 						// 映射依据 CONTRACT.md 族 id 表；锤(557)/维加(561)/保护(559)走各自既有壳。
-						// UI_004 药剂罐(18)：5820000(永久)/5820001(7天) 双击开罐。
+						// UI_004 药剂罐(18)：5820000(永久)/5820001(7天) 双击开罐；
+						// 5821000 罐子扩容器用同族 action18 + 原生 PotEmbiggener 面板节点
+						// （UIWindow2.img/PotEmbiggener，orange-wz 取证存在）。
+						// 2026-11-26：5821000 原 :1011 只设了 enh_node 却无 action 分支，
+						// enh_action=0 → 不开窗、落 generic USE_CASH。此处与罐同族显式开壳。
+						// 注：服务端 ITEM_POT(18) 仅实现喝药回血，扩容容量字段 s9 预留（EnhanceHandler:505），
+						// 双击只开窗不发协议，材料/容量由壳内交互决定，不臆造逻辑。
 						if (item_id == 5820000 || item_id == 5820001) {
 							UI::get().remove(UIElement::Type::ENHANCE);
 							UI::get().emplace<UIEnhance>(18);
+							break;
+						}
+						if (item_id == 5821000) {
+							UI::get().remove(UIElement::Type::ENHANCE);
+							UI::get().emplace<UIEnhance>(18, "PotEmbiggener");
+							LOG(LOG_DEBUG, "[DBG-ENH] open pot-expand action=18 id=5821000 node=PotEmbiggener");
 							break;
 						}
 						// 2026-11-25 缺口1：族20装魂客户端入口。原映射把所有 5062xxx 一律落到
@@ -1042,7 +1082,12 @@ namespace ms
 							// 545* 远程雇佣商人：开 EntrustedShop + OPEN_STORE
 							if (open_window_gated<UIEntrustedShop>("EntrustedShop", "EntrustedShop"))
 								HiredMerchantOpenPacket().dispatch();
-						} else if (prefix == 506) {
+						} else if (item_id == 5060002) {
+							// 2026-11-26：原 `prefix == 506` 笼统把所有 506xxxx 现金道具都开孵化窗，
+							// 导致 5064000 防爆卷轴（Cash.u8.txt:252）误开 UIIncubator。
+							// 一手证据（197 UseCashItemHandler.java:657 / ItemConstants.java:1299）：
+							// 真正需要孵化窗的只有 5060002 孵化器；防爆卷轴是拖到装备上加 flag 的道具，
+							// 其余 5062xxx/5064xxx 已在上方 action 链或各自专用分支处理。收紧为精确 id。
 							open_window_gated<UIIncubator>("Incubator", "Incubator");
 						} else if (prefix == 522) {
 							open_window_gated<UICashGachapon>("CashGachapon", "CashGachapon");
@@ -1672,6 +1717,18 @@ namespace ms
 		newslot = 0;
 	}
 
+	void UIItemInventory::refresh_after_sort()
+	{
+		// 整理/合并结果把所有槽位重排到 1..N；展开态回到第 1 页，
+		// 再按服务端最终槽位增量重建图标（ID 变化才换 Icon，拖拽指针不悬空）。
+		if (full_enabled)
+			apply_page(1);
+		else
+			load_icons();
+
+		clear_new();
+	}
+
 	void UIItemInventory::toggle_active()
 	{
 		UIElement::toggle_active();
@@ -1755,7 +1812,12 @@ namespace ms
 			case 0:
 			{
 				if (female)
+				{
+					// 2026-11-25：性别不符此前静默 return false，双击毫无反馈。
+					// 补 i18n 弹窗，与职业/属性弹窗同一入口（用户一次性全修）。
+					UI::get().emplace<UIOk>(Locale::text("uiiteminventory.gender"), [](bool) {});
 					return false;
+				}
 
 				break;
 			}
@@ -1763,7 +1825,10 @@ namespace ms
 			case 1:
 			{
 				if (!female)
+				{
+					UI::get().emplace<UIOk>(Locale::text("uiiteminventory.gender"), [](bool) {});
 					return false;
+				}
 
 				break;
 			}
@@ -1843,7 +1908,8 @@ namespace ms
 
 		if (!can_wear)
 		{
-			UI::get().emplace<UIOk>("Your current job\\ncannot equip the selected item.", [](bool) {});
+			// 2026-11-25：硬编码英文文案改走 i18n（zh-CN 有对应词条）。
+			UI::get().emplace<UIOk>(Locale::text("uiiteminventory.stats"), [](bool) {});
 			return false;
 		}
 		// End of TODO
@@ -1872,7 +1938,7 @@ namespace ms
 
 		if (i > 0)
 		{
-			UI::get().emplace<UIOk>("Your stats are too low to equip this item\\nor you do not meet the job requirement.", [](bool) {});
+			UI::get().emplace<UIOk>(Locale::text("uiiteminventory.stats"), [](bool) {});
 			return false;
 		}
 
