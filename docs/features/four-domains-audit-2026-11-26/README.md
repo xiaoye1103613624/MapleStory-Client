@@ -59,7 +59,36 @@
 - `MapNpcs::send_cursor` TODO「先找对话」—— 现有点击已能开对话，属优先级优化。
 - 服务端 `NPCTalkHandler` "not coded" + `enableActions()` 是无脚本无商店 NPC 的正确降级，非缺口。
 
-## 4. 验证与提交
+## 4. 第二轮深入排查（用户"全部都需要深入排查并解决"）
 
-- `tools/build_smoke.bat` EXITCODE=0、GATE OK、`UIShop.cpp` 实际编译、无 error。
+### 4.1 已修复：NPC 头顶任务标记三态编号错位（提交 a76eaf7a）
+- **根因**：运行时 dump `UIWindow.img/QuestIcon/0·1·2` **均为动画帧**（0=8帧/1=4帧/2=8帧，3–9 为静态标签）；原 `Npc.cpp` 用 `quest_mark_kind=0` 表示"无标记"（`if(kind>0)` 才画），导致合法的可接帧 0 被跳过，可接错用 1、进行中错用 2、可交态完全缺失。
+- **修复**：
+  - `Npc.h` 增 `quest_mark_active` 独立标志，`kind=0` 现为合法"可接"帧；三态映射 0=可接/1=进行中/2=可交。
+  - `QuestData` 新增 `Check.img/<id>/1/mob/<mobid>/count` 配额解析 + `meets_completion(progress)`：progress 按 s9 `QuestStatus.getProgressData()` 每相关 mob 3 位零填充拼接（权威依据 `MobRequirement.java:57/71`）。
+  - `Npc.cpp` 判定优先级：可交（已接+本NPC发布+配额达标）> 进行中 > 可接。
+- **局限**：物品收集类完成条件（ItemRequirement 需查 Inventory）未纳入 `meets_completion`，纯物品任务的可交标记会晚一拍（真机点 NPC 时才由服务端判定）；已在代码注释标注。
+
+### 4.2 取证瓶颈（为何剩余项不能盲目"修"）
+按你的 R1–R6 红线，涉及 img/原生的改动必须有运行时证据。本轮实测：
+- orange-wz（128B GMS key）对 `E:\MXD\BeiDou-Client-xy\Data\**\*.img` **内部节点仍报 Index 越界**（私服改版 img 已知 bug），无法导出 QuestIcon/TamingMob/Pet 等 PNG 判读。
+- `tools/nx_inspect.py` 只吃 `.nx` 不吃 `.img`，对部署 `UIWindow.img` 直接崩。
+- Angel IDA（13339）`search_text` 大范围模式 60s 超时；`QuestIcon` 路径字符串未命中原生（原生走 `CQuestMan::GetPartyQuestIconPath` 动态拼路径），无法静态拿到 kind 语义表。
+- 结论：**非代码层的视觉/动画/资源项**（宠物名牌气泡 act、坐骑 TamingMobLook 帧锚点、家族 buff icon、MapleTV 贴图）必须真机或可解析的 img PNG 才能安全落地，盲改会引入渲染 bug。这些项保持预留，等可用的 im.g PNG 来源或真机截图。
+
+### 4.3 逐域剩余项最终定性
+| 域 | 剩余项 | 定性 |
+|---|---|---|
+| NPC | 可交态标记 | ✅ 本轮已修（mob 配额；物品类留一拍） |
+| NPC | 勋章任务窗 / 多节插值 / MapleTV 贴图 / NPC脚本更多 | 需服务端数据或 img PNG，预留 |
+| 宠物 | 名牌(nameTag)/气泡(balloon) act | 需 img act PNG + 专用 UI，预留 |
+| 宠物 | uniqueId int64 形参链 | s9 pid 高位是否超 2^31 未真机证实，预留 |
+| 宠物 | 套装特效/召唤兽龙状态机/Beholder aura | 需 IDA 完整 CActionMan，预留 |
+| 坐骑 | TamingMobLook 帧锚点 | 需 TamingMob img PNG，预留 |
+| 坐骑 | 等级/疲劳 UI + BtRide | 无现成 UI 落点设计，预留 |
+| 学院 | 家族树分页/buff视觉/铭牌ARGB | 需 >11 成员协议 + buff icon + WZ字体UOL，预留 |
+
+## 5. 验证与提交
+
+- `tools/build_smoke.bat` EXITCODE=0、GATE OK、`UIShop.cpp`/`QuestData.cpp`/`Npc.cpp` 均实际编译、无 error；部署 exe 刷新。
 - 真机点验由用户自行完成（四域多含环境/数据依赖）。
