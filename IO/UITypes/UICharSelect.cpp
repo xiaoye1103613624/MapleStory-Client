@@ -36,6 +36,7 @@
 #include "../Components/MapleButton.h"
 
 #include "../../Configuration.h"
+#include "../../Util/LoginSkinAssets.h"
 #include "../../Util/Resource/ResourceService.h"
 
 #include "../../Audio/Audio.h"
@@ -159,7 +160,7 @@ namespace ms
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
 
-		nl::node Login = nl::nx::UI["Login.img"];
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		nl::node Common = Login["Common"];
 		version_pos = Common["version"]["pos"];
 		if (!version_pos.x() && !version_pos.y())
@@ -260,7 +261,7 @@ namespace ms
 			// 兼容数据命名：BeiDou 的登录背景图名为 Back/login.img 而非 UI_login.img
 			nl::node map = nl::nx::Map001["Back"]["UI_login.img"];
 			if (!map)
-				map = nl::nx::Map001["Back"]["login.img"];
+				map = LoginSkinAssets::map_back_node("login.img");
 			nl::node back = map["back"];
 
 			sprites.emplace_back(back["1"], Point<int16_t>(512, 384));
@@ -356,7 +357,7 @@ namespace ms
 		if (bg_managed)
 		{
 			Point<int16_t> viewpos = LoginBackground::get().get_target_viewpos();
-			Texture sign_tex(nl::nx::Map["Obj"]["login.img"]["CharSelect"]["signboard"]["0"]["0"]);
+			Texture sign_tex(LoginSkinAssets::map_obj_node("login.img")["CharSelect"]["signboard"]["0"]["0"]);
 			Point<int16_t> sign_tl = CS_SIGN_MAP_POS + viewpos - sign_tex.get_origin();
 
 			auto plank_btn = [&](nl::node btn_node, int plank) -> Point<int16_t>

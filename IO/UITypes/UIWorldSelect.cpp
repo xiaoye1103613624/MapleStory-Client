@@ -23,6 +23,7 @@
 #include "UISoftKey.h"
 
 #include "../../Util/Locale.h"
+#include "../../Util/LoginSkinAssets.h"
 #include "UILoginWait.h"
 #include "UIRegion.h"
 #include "UIRecommendWorld.h"
@@ -252,7 +253,7 @@ namespace ms
 	{
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
-		version_pos = nl::nx::UI["Login.img"]["Common"]["version"]["pos"];
+		version_pos = LoginSkinAssets::ui_node("Login.img")["Common"]["version"]["pos"];
 		if (!version_pos.x() && !version_pos.y())
 			version_pos = Point<int16_t>(1061, 9);
 
@@ -298,7 +299,7 @@ namespace ms
 		worldid = Setting<DefaultWorld>::get().load();
 		channelid = Setting<DefaultChannel>::get().load();
 
-		nl::node Login = nl::nx::UI["Login.img"];
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		nl::node Common = Login["Common"];
 		nl::node WorldSelect = Login["WorldSelect"];
 
@@ -1536,7 +1537,7 @@ namespace ms
 			// Angel 0x629348：Login.img/WorldSelect/scroll/0 四帧展开，锚在频道窗
 			// 局部 (-38,-141)；播完由 update() 置 scroll_playing=false 转交
 			// scroll/0/3 打开态常驻（m08208 ③④，不再切回 chBackgrn 平板）。
-			if (nl::node open = nl::nx::UI["Login.img"]["WorldSelect"]["scroll"]["0"])
+			if (nl::node open = LoginSkinAssets::ui_node("Login.img")["WorldSelect"]["scroll"]["0"])
 			{
 				scroll_open = Animation(open);
 				scroll_open.reset();

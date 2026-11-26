@@ -19,6 +19,7 @@
 
 #include "../Constants.h"
 #include "../Graphics/Texture.h"
+#include "../Util/LoginSkinAssets.h"
 
 #include <cmath>
 
@@ -137,7 +138,7 @@ namespace ms
 	// and only one frame (never stack).
 	static nl::node pick_login_frame(int16_t vieww, int16_t viewh)
 	{
-		nl::node official = nl::nx::UI["Login.img"]["Common"]["frame"];
+		nl::node official = LoginSkinAssets::ui_node("Login.img")["Common"]["frame"];
 
 		if (official)
 			return official;
@@ -175,13 +176,13 @@ namespace ms
 	void LoginBackground::init()
 	{
 #ifdef USE_NX
-		nl::node loginFrame = nl::nx::UI["Login.img"]["Common"]["frame"];
+		nl::node loginFrame = LoginSkinAssets::ui_node("Login.img")["Common"]["frame"];
 		nl::node mapNode = nl::nx::UI["MapLogin.img"];
 
-		nl::node titleNew = nl::nx::UI["Login.img"]["Title_new"];
+		nl::node titleNew = LoginSkinAssets::ui_node("Login.img")["Title_new"];
 
 		if (!titleNew)
-			titleNew = nl::nx::UI["Login.img"]["Title"];
+			titleNew = LoginSkinAssets::ui_node("Login.img")["Title"];
 
 		// BeiDou: Title has no backgrd, and login frame + MapLogin exist.
 		bool bei = !titleNew["backgrd"] && loginFrame && mapNode;
@@ -193,7 +194,7 @@ namespace ms
 		int16_t viewh = Constants::Constants::get().get_viewheight();
 
 		// Forest far layers (Map001/Back/login.img/back/11..13) as fallback.
-		nl::node backSet = nl::nx::Map001["Back"]["login.img"]["back"];
+		nl::node backSet = LoginSkinAssets::map_back_node("login.img")["back"];
 		if (backSet)
 		{
 			for (int16_t no = 11; no <= 13; no++)

@@ -39,6 +39,7 @@
 #include "../../Net/Packets/CharCreationPackets.h"
 #include "../../Net/Packets/SelectCharPackets.h"
 #include "../../Util/LoginUiAssets.h"
+#include "../../Util/LoginSkinAssets.h"
 #include "../../Util/Locale.h"
 
 #ifdef USE_NX
@@ -145,7 +146,7 @@ namespace ms
 		topIndex(0), capeEnabled(false), capeIndex(0), bottomEnabled(false), bottomIndex(0),
 		shoeIndex(0), weaponIndex(0)
 	{
-		nl::node Login = nl::nx::UI["Login.img"];
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		nl::node Common = Login["Common"];
 
 		// 四源对照 A4：把建角职业（s9 job id 0..4）告知 LoginBackground，供
@@ -225,7 +226,7 @@ namespace ms
 		std::string customizeKey = class_map[classType];
 		if (customizeKey == "evan" || customizeKey == "dualBlade")
 			customizeKey = "adventurer";
-		nl::node CustomizeCharObj = nl::nx::Map["Obj"]["login.img"]["CustomizeChar"][customizeKey];
+		nl::node CustomizeCharObj = LoginSkinAssets::map_obj_node("login.img")["CustomizeChar"][customizeKey];
 
 		int16_t genderHeight = board["genderHeight"];
 		int16_t avatarHeight = board["avatarHeight"];
@@ -656,7 +657,7 @@ namespace ms
 			// 真位图在 Map001/Back/login.img/back/<no>：16=蘑菇村(冒险家)、
 			// 30=凉亭(骑士团)、33=雪原(战神)；编号对应关系由
 			// MapLogin.img/back/41|45|39 的 no 字段确认。
-			nl::node scene = nl::nx::Map001["Back"]["login.img"]["back"][scene_no];
+			nl::node scene = LoginSkinAssets::map_back_node("login.img")["back"][scene_no];
 
 			if (!scene)
 				scene = nl::nx::Map["Back"]["login.img"]["back"][scene_no];

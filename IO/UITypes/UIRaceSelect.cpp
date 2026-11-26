@@ -29,6 +29,7 @@
 #include "../../Constants.h"
 #include "../../Audio/Audio.h"
 #include "../../Util/LoginUiAssets.h"
+#include "../../Util/LoginSkinAssets.h"
 #include "../../Util/Locale.h"
 
 #ifdef USE_NX
@@ -95,7 +96,7 @@ namespace ms
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, version_label(version_text));
 		version_pos = Point<int16_t>(1061, 9);
 
-		nl::node Login = nl::nx::UI["Login.img"];
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		nl::node Common = Login["Common"];
 		nl::node RaceSelect = Login["RaceSelect"];
 
@@ -320,11 +321,11 @@ namespace ms
 	{
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, version_label(version_text));
-		version_pos = nl::nx::UI["Login.img"]["Common"]["version"]["pos"];
+		version_pos = LoginSkinAssets::ui_node("Login.img")["Common"]["version"]["pos"];
 		if (!version_pos.x() && !version_pos.y())
 			version_pos = Point<int16_t>(1061, 9);
 
-		nl::node Login = nl::nx::UI["Login.img"];
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		nl::node Common = Login["Common"];
 		nl::node RaceSelect = Login["RaceSelect_new"];
 

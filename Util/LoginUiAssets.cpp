@@ -7,6 +7,7 @@
 #include "LoginUiAssets.h"
 
 #include "../Configuration.h"
+#include "LoginSkinAssets.h"
 
 #include <chrono>
 #include <fstream>
@@ -40,7 +41,7 @@ namespace ms
 		bool has_race_select_new()
 		{
 #ifdef USE_NX
-			nl::node order = nl::nx::UI["Login.img"]["RaceSelect_new"]["order"];
+			nl::node order = LoginSkinAssets::ui_node("Login.img")["RaceSelect_new"]["order"];
 			return static_cast<bool>(order) && order.size() > 0;
 #else
 			return false;
@@ -50,7 +51,7 @@ namespace ms
 		bool has_customize_char()
 		{
 #ifdef USE_NX
-			nl::node node = nl::nx::UI["Login.img"]["CustomizeChar"];
+			nl::node node = LoginSkinAssets::ui_node("Login.img")["CustomizeChar"];
 			return static_cast<bool>(node) && node.size() > 0;
 #else
 			return false;
@@ -79,7 +80,7 @@ namespace ms
 			// whenever Login.img/RaceSelect exists. RaceSelect_new book UI leaves Dual/Evan
 			// disabled and was the reason they did not appear beside the three race cards.
 #ifdef USE_NX
-			nl::node classic = nl::nx::UI["Login.img"]["RaceSelect"];
+			nl::node classic = LoginSkinAssets::ui_node("Login.img")["RaceSelect"];
 			if (static_cast<bool>(classic) && classic.size() > 0)
 				return true;
 #endif

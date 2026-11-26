@@ -64,9 +64,22 @@ namespace ms
 			}
 			return nl::nx::Map001["Back"][base];
 		}
+
+		nl::node map_obj_node(const std::string& base)
+		{
+			// nl::nx::Map["Obj"][<base>] (login.img scene boards).
+			if (use_192())
+			{
+				nl::node alias = nl::nx::Map["Obj"][back_img(base)];
+				if (alias)
+					return alias;
+			}
+			return nl::nx::Map["Obj"][base];
+		}
 #else
 		nl::node ui_node(const std::string&) { return nl::node(); }
 		nl::node map_back_node(const std::string&) { return nl::node(); }
+		nl::node map_obj_node(const std::string&) { return nl::node(); }
 #endif
 	}
 }

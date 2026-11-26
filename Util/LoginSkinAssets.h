@@ -34,5 +34,9 @@ namespace ms
 
 		/// Fetch a Map/Back node with 192->083 fallback.
 		nl::node map_back_node(const std::string& base);
+
+		/// Fetch nl::nx::Map["Obj"][<base>] with 192->083 fallback
+		/// (create-char / login signboard scenes: Map["Obj"]["login.img"]).
+		nl::node map_obj_node(const std::string& base);
 	}
 }

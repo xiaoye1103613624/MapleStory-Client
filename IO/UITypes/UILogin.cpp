@@ -35,6 +35,7 @@
 #include "../../Audio/Audio.h"
 
 #include "../../Configuration.h"
+#include "../../Util/LoginSkinAssets.h"
 #include "../../Net/Packets/LoginPackets.h"
 
 #include <cstring>
@@ -73,7 +74,9 @@ namespace ms
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
 
-		nl::node Login = nl::nx::UI["Login.img"];
+		// Login-skin facade: 192 mode resolves Login192.img (aliased), with automatic
+		// 083 fallback. Title_new/Title node fallback below already handles both versions.
+		nl::node Login = LoginSkinAssets::ui_node("Login.img");
 		version_pos = Login["Common"]["version"]["pos"];
 		// BeiDou live 端缺 Common/version 节点；正确端「Ver. 0.83」是屏幕右上角固定 HUD。
 		if (!version_pos.x() && !version_pos.y())
@@ -100,9 +103,9 @@ namespace ms
 		// 优先级：Login.img/Common/frame (BeiDou) -> Map001/Back/UI_login.img -> Map001/Back/login.img
 		nl::node backgrd = Login["Common"]["frame"];
 		if (!backgrd)
-			backgrd = nl::nx::Map001["Back"]["UI_login.img"];
+			backgrd = LoginSkinAssets::map_back_node("UI_login.img");
 		if (!backgrd)
-			backgrd = nl::nx::Map001["Back"]["login.img"];
+			backgrd = LoginSkinAssets::map_back_node("login.img");
 
 		nl::node backgrd_src = backgrd["back"] ? backgrd["back"]["0"] : backgrd;
 
@@ -144,7 +147,7 @@ namespace ms
 
 			// 告示牌屏幕左上角作为基准（与地图中 signboard 的绘制锚点完全一致：
 			// screen_topleft = map_pos + viewpos - origin）。
-			Texture sign_tex(nl::nx::Map["Obj"]["login.img"]["Title"]["signboard"]["0"]["0"]);
+			Texture sign_tex(LoginSkinAssets::map_obj_node("login.img")["Title"]["signboard"]["0"]["0"]);
 			Point<int16_t> sign_origin = sign_tex.get_origin();
 			Point<int16_t> signboard_map_pos(137, 21);
 			// 构造期只能用端点视角（r08：用插值起点会让窗口落在半途），并记住该
