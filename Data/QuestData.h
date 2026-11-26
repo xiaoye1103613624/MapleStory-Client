@@ -44,6 +44,12 @@ namespace ms
 		// True when player level/job/prequests allow accepting (ignores started/completed).
 		bool meets_requirements(int16_t level, uint16_t job, const QuestLog& log) const;
 
+		// True when all Check.img/<id>/1/mob kill quotas are met in the server-encoded
+		// progress string (each relevant mob contributes a 3-digit zero-padded count,
+		// in Check.img child order — matches s9 QuestStatus.getProgressData()).
+		// Used for the NPC head "completeable" quest mark (QuestIcon/2).
+		bool meets_completion(const std::string& progress) const;
+
 		// Scan Quest/Check.img for quests the player can accept right now.
 		static std::vector<int16_t> list_available(int16_t level, uint16_t job, const QuestLog& log);
 
@@ -64,6 +70,8 @@ namespace ms
 		int32_t area;
 		std::vector<int16_t> jobs;
 		std::vector<int16_t> prequests;
+		// Check.img/<id>/1/mob/<mobid>/count — kill quotas in child order.
+		std::vector<int16_t> mob_quotas;
 		bool valid;
 		bool real_name; // QuestInfo/String 是否真的给了名字（false = "Quest <id>" 兜底）
 	};

@@ -242,22 +242,30 @@ namespace ms
 		{
 			quest_mark_tick = 0;
 			const QuestLog& log = Stage::get().get_player().get_quests();
+			bool completeable = false;
 			bool inprogress = false;
-			// 1) 进行中：已接且本 NPC 是任务发布者。
+			// 三态判定（运行时 dump：QuestIcon/0·1·2 均为动画帧）：
+			//   0 = 可接、1 = 进行中、2 = 可交（done/quota met）。
+			// 优先判可交：已接 + 本 NPC 是发布/交付者 + mob 配额达标。
 			for (const auto& q : log.get_started())
 			{
 				const QuestData& qd = QuestData::get(static_cast<int32_t>(q.first));
 				if (qd && qd.get_npc() == npcid)
 				{
 					inprogress = true;
-					break;
+					if (qd.meets_completion(q.second))
+					{
+						completeable = true;
+						break;
+					}
 				}
 			}
-			// 2) 可接：本 NPC 在全局可接发布者集合中。
+			// 可接：本 NPC 在全局可接发布者集合中。
 			bool available = quest_mark_cache.available_npcs.count(npcid) > 0;
-			quest_mark_kind = inprogress ? 2 : (available ? 1 : 0);
+			quest_mark_active = completeable || inprogress || available;
+			quest_mark_kind = completeable ? 2 : (inprogress ? 1 : 0); // 0=可接帧
 		}
-		if (quest_mark_kind > 0)
+		if (quest_mark_active)
 		{
 			// QuestIcon/<kind>/0 是标记动画（D3 orange-wz 实测节点在位）。
 			nl::node qnode = nl::nx::UI["UIWindow.img"]["QuestIcon"][std::to_string(quest_mark_kind)]["0"];

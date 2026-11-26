@@ -206,6 +206,22 @@ namespace ms
 			// Some packs store start checks at root
 			if (min_level == 0 && max_level == 0 && jobs.empty() && prequests.empty())
 				load_check0(qsrc, min_level, max_level, npc, jobs, prequests);
+
+			// Completion quotas: Check.img/<id>/1/mob/<mobid>/count. Child order
+			// must match s9 MobRequirement registration order (progress is encoded
+			// as concatenated 3-digit counts in that order — QuestStatus.getProgressData).
+			nl::node check1 = qsrc["1"];
+			nl::node mobs = check1 ? check1["mob"] : nl::node();
+
+			if (mobs)
+			{
+				for (const auto& m : mobs)
+				{
+					nl::node cnt = m["count"];
+					if (cnt)
+						mob_quotas.push_back(static_cast<int16_t>(cnt.get_integer()));
+				}
+			}
 		}
 
 		if (!valid && (info || qsrc))
@@ -357,6 +373,29 @@ namespace ms
 		for (int16_t pq : prequests)
 		{
 			if (pq > 0 && !log.is_completed(pq))
+				return false;
+		}
+
+		return true;
+	}
+
+	bool QuestData::meets_completion(const std::string& progress) const
+	{
+		// 无 mob 配额的纯对话/收集任务：接了即可交（物品配额需 Inventory，
+		// 此处保守按服务端 autoComplete 之外仍常见的情况处理，见文档预留）。
+		if (mob_quotas.empty())
+			return true;
+
+		// progress = 每个相关 mob 3 位零填充计数按 Check.img 顺序拼接。
+		// 位数不足视为未完成（服务端还未发该 mob 的进度）。
+		if (progress.size() < mob_quotas.size() * 3)
+			return false;
+
+		for (size_t i = 0; i < mob_quotas.size(); ++i)
+		{
+			const std::string seg = progress.substr(i * 3, 3);
+			const int val = std::atoi(seg.c_str());
+			if (val < mob_quotas[i])
 				return false;
 		}
 
