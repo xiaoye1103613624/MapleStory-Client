@@ -1295,6 +1295,10 @@ namespace ms
 			return false;
 
 		Rectangle<int16_t> bounds = animations.at(stance).get_bounds();
+		// 对齐 MinMS Mob::is_in_range（Mob.cpp:8329-8335）：缺帧/刚进场动画 yielding
+		// 空 bounds 时保留一个身体大小兜底盒，否则冻结/新刷新的怪永远打不到。
+		if (bounds.empty())
+			bounds = Rectangle<int16_t>(-35, 35, -70, 0);
 		bounds.shift(get_position());
 
 		return range.overlaps(bounds);

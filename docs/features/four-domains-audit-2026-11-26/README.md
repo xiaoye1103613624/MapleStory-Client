@@ -127,6 +127,15 @@
 - 证据 PNG 见 `evidence/QuestIcon_0_0.png`、`QuestIcon_1_0.png`、`QuestIcon_2_0.png`。
 - 真机点测未做，由用户自验；不声称已实测。
 
+## 5c. 双击 NPC 延迟 / 灯泡无任务 / 普攻打不到怪（2026-11-26 晚）
+
+完整取证见 `notes/npc-dialog-and-attack-2026-11-26.md`，结论摘要：
+
+- **双击 NPC 半天才弹对话（已修）**：`Window.cpp:363` 每次 mousedown 发一包 TalkToNPC，双击两包；s9 `NPCTalkHandler.java:69` 见 `getCM()!=null` 直接 `enableActions()` 取消第一包刚开的对话。修复 `MapNpcs::send_cursor` 加 press 沿 + 对话框/商店占用门闩 + 600ms 去抖（对齐 MinMS `begin_talk`，>= 服务端 500ms 竞态窗）。
+- **灯泡有但点击没任务 ≠ 等级 350 太高**：orange-wz 实读 live `Check.img` 样本任务无 lvmin/lvmax；`Player::get_level()` 是 uint16_t，350 无溢出。灯泡是本地 `Check.img` 标记，任务菜单由服务端 NPC 脚本决定；当前端无 MinMS `open_quest_menu` 本地菜单。属服务端脚本域，本次未改，若要本地菜单闭环需另立范围。
+- **普攻打不到怪（已修两处兜底）**：① `RegularAttack::apply_stats` 近战 `afterimage.get_range()` 空盒（高 reqLv 武器 `Afterimage/<name>/<lv/10>` 不存在）→ 加 `{-80,80,-60,40}` 兜底；② `Mob::is_in_range` 缺帧空 bounds → 按 MinMS `{-35,35,-70,0}` 兜底。
+- 真机点测未做，由用户自验。
+
 ## 6. 验证与提交
 
 - `tools/build_smoke.bat` EXITCODE=0、GATE OK、`TamingMobLook.cpp`/`MapObjectHandlers.cpp` 均实际编译、无 error；部署 exe 刷新（SHA 实时变更，不沿用旧声明）。

@@ -20,9 +20,26 @@
 #include "Npc.h"
 
 #include "../../Net/Packets/NpcInteractionPackets.h"
+#include "../../IO/UI.h"
+#include "../../IO/UITypes/UINpcTalk.h"
+#include "../../IO/UITypes/UIShop.h"
+
+#include <chrono>
 
 namespace ms
 {
+	namespace
+	{
+		// NPC 对话防连发：对齐 MinMS MapNpcs::begin_talk 的门闩。
+		// Window.cpp:363 每次 mousedown 都 send_cursor(true)→本处发一包 TalkToNPC；
+		// 用户习惯「双击」时两次 mousedown 会发两包，s9 NPCTalkHandler.java:69
+		// 见 getCM()!=null 直接 enableActions() 退回 → 第一包刚开的对话被第二包取消，
+		// 表现为「双击半天才弹出/打不开」。加会话占用 + 去抖（>= 服务端 500ms 竞态窗）。
+		bool s_npc_press_held = false;
+		std::chrono::steady_clock::time_point s_last_npc_talk{};
+		constexpr int64_t k_npc_talk_debounce_ms = 600; // >= s9 block_npc_race_condition(500ms)
+	}
+
 	void MapNpcs::draw(Layer::Id layer, double viewx, double viewy, float alpha) const
 	{
 		npcs.draw(layer, viewx, viewy, alpha);
@@ -119,6 +136,10 @@ namespace ms
 
 	Cursor::State MapNpcs::send_cursor(bool pressed, Point<int16_t> position, Point<int16_t> viewpos)
 	{
+		// 松手清 press 沿锁存；按住/双击序列的每一帧只认第一次按下。
+		if (!pressed)
+			s_npc_press_held = false;
+
 		for (auto& map_object : npcs)
 		{
 			Npc* npc = static_cast<Npc*>(map_object.second.get());
@@ -127,9 +148,28 @@ namespace ms
 			{
 				if (pressed)
 				{
-					// TODO: Try finding dialog first
-					// TalkToNPCPacket 构造内已顺带派发 NPC_ACTION 对话姿态。
-					TalkToNPCPacket(npc->get_oid()).dispatch();
+					// 只在「按下沿」发一次：双击的两次 mousedown 之间若未松手则被
+					// s_npc_press_held 挡掉；正常点两次则由 600ms 去抖挡掉第二次包，
+					// 避免服务端 getCM()!=null 分支 enableActions() 取消刚开的对话。
+					if (!s_npc_press_held)
+					{
+						s_npc_press_held = true;
+
+						// 会话占用门闩：对话框/商店已开时不再发 TalkToNPC（MinMS begin_talk 同款）。
+						auto talk = UI::get().get_element<UINpcTalk>();
+						auto shop = UI::get().get_element<UIShop>();
+						const bool dialog_busy = (talk && talk->is_active()) || (shop && shop->is_active());
+
+						auto now = std::chrono::steady_clock::now();
+						auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+							now - s_last_npc_talk).count();
+
+						if (!dialog_busy && elapsed >= k_npc_talk_debounce_ms)
+						{
+							s_last_npc_talk = now;
+							TalkToNPCPacket(npc->get_oid()).dispatch();
+						}
+					}
 
 					return Cursor::State::IDLE;
 				}

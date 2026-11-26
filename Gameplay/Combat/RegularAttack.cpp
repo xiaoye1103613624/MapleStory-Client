@@ -35,7 +35,14 @@ namespace ms
 		attack.stance = user.get_look().get_stance();
 
 		if (attack.type == Attack::CLOSE)
+		{
 			attack.range = user.get_afterimage().get_range();
+			// 高需求等级武器 Afterimage/<img>/<reqLv/10> 可能不存在（live axe.img 仅 0-10），
+			// 空 range 会让 find_closest 一个怪都选不中 →「普攻打不到怪」。缺节点时用
+			// 一个身体大小的近战兜底盒，保证近身攻击至少能命中（MinMS 靠动画兜底，本端补此洞）。
+			if (attack.range.empty())
+				attack.range = Rectangle<int16_t>(-80, 80, -60, 40);
+		}
 	}
 
 	void RegularAttack::apply_hiteffects(const AttackUser&, Mob&) const {}
