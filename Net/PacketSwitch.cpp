@@ -49,6 +49,7 @@
 #include "Handlers/ForceHandlers.h"
 #include "Handlers/GuildSkillHandlers.h"
 #include "Handlers/ScrollQualityHandlers.h"
+#include "Handlers/InheritHandlers.h"
 
 #include "../Configuration.h"
 
@@ -503,7 +504,12 @@ namespace ms
 		///   int successRate, int need, int mask, int valuesCount, int[] values}
 		/// SCROLL_QUALITY_RESULT 0x3796：int mode + int code + int equipSlot
 		SCROLL_QUALITY_LIST = 0x3795,
-		SCROLL_QUALITY_RESULT = 0x3796
+		SCROLL_QUALITY_RESULT = 0x3796,
+		/// 2026-11-26 装备继承 S→C（服务端代理同步实现）：
+		/// INHERIT_RESULT 0x3798：int mode + int code
+		///   mode0=开窗校验回应(code0 可开窗) / mode1=结果(0成功/1无卷轴/2无源/3无目标/4错误)
+		/// 依据 192 UI_004.wz / UIWindow3.img/Inheritance；与 C→S 0x3797 分属两张表。
+		INHERIT_RESULT = 0x3798
 	};
 
 	PacketSwitch::PacketSwitch()
@@ -936,6 +942,9 @@ namespace ms
 		// 197 强化卷品质 S→C 两连包（0x3795/0x3796）
 		emplace<SCROLL_QUALITY_LIST, ScrollQualityListHandler>();
 		emplace<SCROLL_QUALITY_RESULT, ScrollQualityResultHandler>();
+
+		// 2026-11-26 装备继承 S→C（0x3798）
+		emplace<INHERIT_RESULT, InheritResultHandler>();
 	}
 
 	void PacketSwitch::forward(const int8_t* bytes, size_t length) const
@@ -1341,6 +1350,7 @@ namespace ms
 			case 0x3792: opcode_msg = "GUILD_SKILL_RESULT"; break;
 			case 0x3795: opcode_msg = "SCROLL_QUALITY_LIST"; break;
 			case 0x3796: opcode_msg = "SCROLL_QUALITY_RESULT"; break;
+			case 0x3798: opcode_msg = "INHERIT_RESULT"; break;
 			default: break;
 		}
 

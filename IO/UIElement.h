@@ -315,6 +315,10 @@ namespace ms
 			/// @scrollquality 入口，C→S 0x3794 / S→C 0x3795..0x3796）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			SCROLLQUALITY,
+			/// 2026-11-26 装备继承窗（UIInheritance；192 原生壳 UIWindow3.img/Inheritance，
+			/// 双击传承卷轴 2538000 入口，C→S 0x3797 / S→C 0x3798）。
+			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
+			INHERITANCE,
 			NUM_TYPES
 		};
 

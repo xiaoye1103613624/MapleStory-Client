@@ -16,6 +16,7 @@
 #include "../IO/UITypes/UIForce.h"
 #include "../IO/UITypes/UIGuildSkill.h"
 #include "../IO/UITypes/UIScrollQuality.h"
+#include "../IO/UITypes/UIInheritance.h"
 #include "../IO/UITypes/UIDamageSkinPicker.h"
 #include "../IO/UITypes/UIBeautySalon.h"
 #include "../IO/UITypes/UIAnvilDialog.h"
@@ -134,6 +135,9 @@ namespace ms
 			// 197 强化卷品质：仅注册 builtin id（@scrollquality / open_ui），
 			// 按需求不挂侧栏图标（原生由强化窗/道具入口打开，入口由 lead 后续接）。
 			add("scrollquality", u8"强化卷品质", "ScrollQuality", [] { UI::get().emplace<UIScrollQuality>(); });
+			// 2026-11-26 装备继承：仅注册 builtin id（@inherit / open_ui），
+			// 原生入口为 USE 背包双击传承卷轴 2538000（见 UIItemInventory.cpp）。
+			add("inherit", u8"装备继承", "Inheritance", [] { UI::get().emplace<UIInheritance>(2538000); });
 
 				return t;
 			}

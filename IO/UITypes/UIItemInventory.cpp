@@ -59,6 +59,8 @@
 #include "../../Net/Packets/InventoryPackets.h"
 #include "../../Net/Packets/PetPackets.h"
 #include "../../Net/Packets/ItemAClassPackets.h"
+#include "../../Net/Packets/InheritPackets.h"
+#include "InheritState.h"
 #include "../../Net/Packets/MapInteractPackets.h"
 #include "../../Gameplay/MapleMap/Mob.h"
 #include "../../Net/Packets/PlayerPackets.h"
@@ -935,6 +937,17 @@ namespace ms
 							auto ui = UI::get().get_element<UIEnchantSkill>();
 							if (!ui) ui = UI::get().emplace<UIEnchantSkill>();
 							else if (!ui->is_active()) ui->makeactive();
+							break;
+						}
+						// 2026-11-26 装备继承（传承卷轴）：方案A 双击 2538000「额外属性传承卷轴」
+						// 先发 mode0(open, scrollSlot) 开窗校验；回包 0x3798 mode0 code0 时
+						// InheritHandlers 才 emplace<UIInheritance>(scrollSlot)。本分支只发校验包、
+						// 不直接开窗、不消费道具；192 原生壳依据 UI_004.wz/UIWindow3.img/Inheritance。
+						if (item_id == 2538000) {
+							InheritState::get().pending_scroll_slot = slot;
+							InheritState::get().awaiting_open = true;
+							InheritActionPacket::open(slot).dispatch();
+							LOG(LOG_DEBUG, "[DBG-INHERIT] dblclick scroll id=" << item_id << " slot=" << slot);
 							break;
 						}
 						// W3：捕捉球 227* → USE_CATCH_ITEM + 最近怪 oid

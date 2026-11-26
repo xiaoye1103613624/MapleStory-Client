@@ -381,7 +381,14 @@ namespace ms
 			/// 包体 = int mode(0查列表/1应用) + mode0: int equipSlot /
 			///        mode1: int scrollIndex + int equipSlot。
 			/// 详见 Net/Packets/ScrollQualityPackets.h；与 S→C 0x3795/0x3796 分属两张表。
-			SCROLL_QUALITY_ACTION = 14228
+			SCROLL_QUALITY_ACTION = 14228,
+			/// 2026-11-26 装备继承（传承卷轴 2538000）C→S
+			/// （RecvOpcode.INHERIT_ACTION = 0x3797 = 14231，已确认空闲）：
+			/// 包体 = int mode(0开窗校验/1执行继承)
+			///        mode0: int scrollSlot / mode1: int scrollSlot, int srcSlot, int decSlot。
+			/// 详见 Net/Packets/InheritPackets.h；与 S→C 0x3798 分属两张表。
+			/// 依据 192 UI_004.wz / UIWindow3.img/Inheritance + 197 语义（源装备消失）。
+			INHERIT_ACTION = 14231
 		};
 
 	protected:
