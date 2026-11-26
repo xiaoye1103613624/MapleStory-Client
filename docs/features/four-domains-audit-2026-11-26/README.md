@@ -76,6 +76,18 @@
 - **三个默认密钥真相**（`WzKeyStorage.initialFile`）：1=国际低版本(GMS IV)、2=亚洲低版本(CMS IV)、3=新版本(LATEST IV 全0)，三者**共用同一 128B DEFAULT_KEY**，只 IV 不同。部署 083 img 用完整 GMS key 可解；192/095 客户端 UI.wz（75MB）三默认 key 加载后 children 全空 → 私服自定义 key，DEFAULT_KEY 不匹配。
 - **影响**：此前列为"需 img PNG 证据"的预留项现在**可以取证**了（宠物名牌/气泡 act、坐骑 TamingMobLook 帧锚点、家族 buff icon、MapleTV 贴图）。`tools/nx_inspect.py` 仍只吃 .nx 不吃 .img，但 orange-wz 已能导出这些 PNG。下一轮用 `includePng=true` 逐项取证落地。
 
+### 4.2b 本轮 PNG 实证落地（orange-wz 完整 key）
+用 `wz_export_nodes.ps1` + 128B GMS key 导出部署 img 的实际 PNG 判读：
+- **QuestIcon 三态**（`UIWindow.img/QuestIcon/0·1·2`）导 PNG 肉眼判读：
+  - `0` = 白色问号对话气泡 → 可接任务
+  - `1` = 粉/肉色对话气泡（4 帧轻微动画）→ 普通对话/进行中
+  - `2` = 棕色书本/卷轴气泡 → 任务相关
+  - `3..9` = 奖励类型标签（如 `8`=红字"经验值"+剑图标），**非状态标记**。
+  - 印证修复方向正确（0 是合法帧，原代码 `kind>0` 判断使其被跳过）；1/2 的精确语义仍需真机点验（PNG 本身不足以区分"进行中"与"可交"）。
+- **宠物名牌/气泡**：`NameTag.img` 是通用玩家/勋章名牌（按 itemid 分 w/c/e 九切片 + clr），`PetLook` 已有 `namelabel.draw()`（NAMETAG 底）；`ChatBalloon.img` 已由 `Char::chatballoon` 使用。**真正的缺口是宠物说话画在主人头上** → 本轮落地（提交 a5c4a80a）：`PetLook` 加 `ChatBalloon` + `speak()`，`Char::pet_speak(index,line)` 转发，`PetChatHandler` 按 index 定位宠物画气泡。服务端 `petChat(playerId,index,0,act,text,balloon)` 字段序已核对无误。
+- **坐骑外观**：实测 `Data/TamingMob/` **只有 0001–0010.img 且仅含 `info/{speed,jump,fs,swim,fatigue}` 能力参数，无任何 190xxxx 坐骑外观动画帧**。→ `TamingMobLook` 的 stand/walk 动画在这批部署数据里根本无资源可画，"坐骑渲染占位"是**数据缺失**而非代码缺陷，无法靠客户端补齐（除非补入 190xxxx.img 资源）。
+- **家族 buff**：`FamilySetPrivilegeHandler` 解析正确（s9 familyBuff 真身），buffnr 是技能 id；客户端 buff 系统按 `Buffstat::Id` 驱动、实际数值由服务端 STAT_CHANGED 下发，此包只负责 UI 图标倒计时 → 家族 buff 图标栏无现成落点，需 UI 设计，不硬造。
+
 ### 4.3 逐域剩余项最终定性
 | 域 | 剩余项 | 定性 |
 |---|---|---|
