@@ -69,12 +69,12 @@
   - `Npc.cpp` 判定优先级：可交（已接+本NPC发布+配额达标）> 进行中 > 可接。
 - **局限**：物品收集类完成条件（ItemRequirement 需查 Inventory）未纳入 `meets_completion`，纯物品任务的可交标记会晚一拍（真机点 NPC 时才由服务端判定）；已在代码注释标注。
 
-### 4.2 取证瓶颈（为何剩余项不能盲目"修"）
-按你的 R1–R6 红线，涉及 img/原生的改动必须有运行时证据。本轮实测：
-- orange-wz（128B GMS key）对 `E:\MXD\BeiDou-Client-xy\Data\**\*.img` **内部节点仍报 Index 越界**（私服改版 img 已知 bug），无法导出 QuestIcon/TamingMob/Pet 等 PNG 判读。
-- `tools/nx_inspect.py` 只吃 `.nx` 不吃 `.img`，对部署 `UIWindow.img` 直接崩。
-- Angel IDA（13339）`search_text` 大范围模式 60s 超时；`QuestIcon` 路径字符串未命中原生（原生走 `CQuestMan::GetPartyQuestIconPath` 动态拼路径），无法静态拿到 kind 语义表。
-- 结论：**非代码层的视觉/动画/资源项**（宠物名牌气泡 act、坐骑 TamingMobLook 帧锚点、家族 buff icon、MapleTV 贴图）必须真机或可解析的 img PNG 才能安全落地，盲改会引入渲染 bug。这些项保持预留，等可用的 im.g PNG 来源或真机截图。
+### 4.2 【重大纠正】orange-wz 解析"bug"实为密钥传错
+按 R1–R6 红线复核取证工具链，推翻此前"orange-wz 对私服 img 内部节点有 bug"的结论：
+- **根因**：之前用 `none` key（`ivBase64=userKeyBase64='AAAAAA=='`，解出仅 3–4 字节）加载部署 img。`WzMutableKey.getTrimmedUserKey()` 硬循环 `i=0..112` 取 `userKey[i]`，4 字节数组在 i=16 越界 → "Index 16 out of bounds for length 4"。**不是解析器 bug，是 key 太短**。
+- **正确做法**：传完整 128B GMS key（IV `4D 23 C7 2B` + `WzAESConstant.DEFAULT_KEY`，base64 172 字符）。实测 `wz_probe_questicon2.ps1`：加载 `BeiDou-Client-xy\Data\UI` 后 `get_node_tree_json('UIWindow.img/QuestIcon')` **完全成功**，0/1/2 三态帧、3–9 静态标签全读出，`pngFormat=ARGB8888`，`includePng=true` 可导出 PNG。（`list_children(img)` 仍返回空属工具实现，但 tree/detail 正常。）
+- **三个默认密钥真相**（`WzKeyStorage.initialFile`）：1=国际低版本(GMS IV)、2=亚洲低版本(CMS IV)、3=新版本(LATEST IV 全0)，三者**共用同一 128B DEFAULT_KEY**，只 IV 不同。部署 083 img 用完整 GMS key 可解；192/095 客户端 UI.wz（75MB）三默认 key 加载后 children 全空 → 私服自定义 key，DEFAULT_KEY 不匹配。
+- **影响**：此前列为"需 img PNG 证据"的预留项现在**可以取证**了（宠物名牌/气泡 act、坐骑 TamingMobLook 帧锚点、家族 buff icon、MapleTV 贴图）。`tools/nx_inspect.py` 仍只吃 .nx 不吃 .img，但 orange-wz 已能导出这些 PNG。下一轮用 `includePng=true` 逐项取证落地。
 
 ### 4.3 逐域剩余项最终定性
 | 域 | 剩余项 | 定性 |
