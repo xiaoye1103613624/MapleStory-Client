@@ -149,6 +149,7 @@ namespace ms
 		active = false;
 		dimension = bg_dimensions;
 		dragarea = Point<int16_t>(bg_dimensions.x(), 10);
+		center_if_position_unset(dimension);
 	}
 
 	void UIShop::draw(float alpha) const
@@ -433,21 +434,14 @@ namespace ms
 		}
 		if (keycode == 'B' || keycode == 'b')
 		{
-			if (buystate.selection >= 0 && buystate.selection < buystate.lastslot) {
-				int16_t slot = buystate.selection;
-				
-			} else {
-				
-			}
+			// 原生商店快捷键 B = 购买当前选中商品：buy() 自带 selection/lastslot
+			// 守卫与「数量输入 / 二次确认」两条原生交互路径。
+			buystate.buy();
 		}
 		else if (keycode == 'S' || keycode == 's')
 		{
-			if (sellstate.selection >= 0 && sellstate.selection < sellstate.lastslot) {
-				int16_t idx = sellstate.selection;
-				
-			} else {
-				
-			}
+			// S = 出售当前选中物品；sell(false) 走原生确认框。
+			sellstate.sell(false);
 		}
 		else if (keycode == 'R' || keycode == 'r')
 		{
