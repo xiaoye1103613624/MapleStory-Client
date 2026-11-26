@@ -530,6 +530,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="Util\MobElemAttr.cpp" />
     <ClCompile Include="Util\BootSplash.cpp" />
     <ClCompile Include="Util\Locale.cpp" />
+    <ClCompile Include="Util\LoginSkinAssets.cpp" />
     <ClCompile Include="Util\LoginUiAssets.cpp" />
     <ClCompile Include="Util\NxFiles.cpp" />
     <ClCompile Include="Util\QuestTextFormatter.cpp" />
@@ -995,6 +996,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="Util\HardwareInfo.h" />
     <ClInclude Include="Util\Lerp.h" />
     <ClInclude Include="Util\Misc.h" />
+    <ClInclude Include="Util\LoginSkinAssets.h" />
     <ClInclude Include="Util\LoginUiAssets.h" />
     <ClInclude Include="Util\NxFiles.h" />
     <ClInclude Include="Util\QuestTextFormatter.h" />

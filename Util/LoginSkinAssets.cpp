@@ -1,0 +1,72 @@
+//////////////////////////////////////////////////////////////////////////////////
+// Login-chain skin facade implementation. See header for the aliased-img rationale.
+//////////////////////////////////////////////////////////////////////////////////
+#include "LoginSkinAssets.h"
+
+#include "../Configuration.h"
+
+#ifdef USE_NX
+#include <nlnx/nx.hpp>
+#endif
+
+namespace ms
+{
+	namespace LoginSkinAssets
+	{
+		bool use_192()
+		{
+			return Configuration::get().get_login_skin() == "192";
+		}
+
+		std::string ui_img(const std::string& base)
+		{
+			if (!use_192())
+				return base;
+
+			// Login.img -> Login192.img (only the leading component is aliased).
+			const size_t dot = base.find('.');
+			if (dot == std::string::npos)
+				return base + "192";
+			return base.substr(0, dot) + "192" + base.substr(dot);
+		}
+
+		std::string back_img(const std::string& base)
+		{
+			if (!use_192())
+				return base;
+
+			const size_t dot = base.find('.');
+			if (dot == std::string::npos)
+				return base + "192";
+			return base.substr(0, dot) + "192" + base.substr(dot);
+		}
+
+#ifdef USE_NX
+		nl::node ui_node(const std::string& base)
+		{
+			if (use_192())
+			{
+				nl::node alias = nl::nx::UI[ui_img(base)];
+				if (alias)
+					return alias;
+			}
+			return nl::nx::UI[base];
+		}
+
+		nl::node map_back_node(const std::string& base)
+		{
+			// Map001/Back/<base> and Map/Back/<base> both exist; probe alias first.
+			if (use_192())
+			{
+				nl::node alias = nl::nx::Map001["Back"][back_img(base)];
+				if (alias)
+					return alias;
+			}
+			return nl::nx::Map001["Back"][base];
+		}
+#else
+		nl::node ui_node(const std::string&) { return nl::node(); }
+		nl::node map_back_node(const std::string&) { return nl::node(); }
+#endif
+	}
+}

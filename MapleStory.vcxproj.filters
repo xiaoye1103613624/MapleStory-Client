@@ -854,6 +854,9 @@
     <ClCompile Include="Util\Locale.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Util\LoginSkinAssets.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Util\LoginUiAssets.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1948,6 +1951,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Util\BootSplash.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Util\LoginSkinAssets.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Util\LoginUiAssets.h">

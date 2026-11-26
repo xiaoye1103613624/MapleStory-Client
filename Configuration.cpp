@@ -145,6 +145,7 @@ namespace ms
 		{ "config.section.14",	"ui.language",			"config.comment.ui.language" },
 		{ "config.section.14",	"ui.theme",			"config.comment.ui.theme" },
 		{ "config.section.14",	"ui.create_char",		"config.comment.ui.create_char" },
+		{ "config.section.14",	"ui.login_skin",		"config.comment.ui.login_skin" },
 		{ "config.section.14",	"ui.side_icons",			"config.comment.ui.side_icons" },
 		{ "config.section.14",	"ui.maplepoints.local",			"config.comment.ui.maplepoints.local" },
 
@@ -245,6 +246,7 @@ namespace ms
 		settings.emplace<UiLanguage>();
 		settings.emplace<HudTheme>();
 		settings.emplace<CreateCharMode>();
+		settings.emplace<LoginSkin>();
 		settings.emplace<SideIconsEnabled>();
 		settings.emplace<FontPathNormal>();
 		settings.emplace<FontPathBold>();
@@ -995,6 +997,12 @@ namespace ms
 	{
 		std::string mode = Setting<CreateCharMode>::get().load();
 		return mode.empty() ? std::string("auto") : mode;
+	}
+
+	std::string Configuration::get_login_skin() const
+	{
+		std::string skin = Setting<LoginSkin>::get().load();
+		return (skin == "192") ? skin : std::string("083");
 	}
 
 	bool Configuration::get_patch_enabled() const

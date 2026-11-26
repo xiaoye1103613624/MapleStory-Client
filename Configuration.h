@@ -134,6 +134,8 @@ namespace ms
 		// auto=沿用资源探测（旧行为）；classic/modic 强制对应页面。
 		// 必须同时作用于页1(UIRaceSelect)与页2(UICommonCreation)，否则混合模式。
 		std::string get_create_char_mode() const;
+		// 登录链 UI 皮肤（ui.login_skin）：083 | 192（启动时一次性决定分辨率与资源）。
+		std::string get_login_skin() const;
 		// HTTP 补丁：是否启用（patch.enabled）。
 		bool get_patch_enabled() const;
 		// HTTP 补丁：manifest URL（patch.url）。
@@ -594,6 +596,15 @@ namespace ms
 	struct CreateCharMode : public Configuration::StringEntry
 	{
 		CreateCharMode() : StringEntry("ui.create_char", "auto") {}
+	};
+
+	// 登录链 UI 皮肤（ui.login_skin）：083 | 192
+	// 083 = 现链路（1280x720，Login.img/Login192 不用）；
+	// 192 = 整链 192 异名资源（1024x768，Login192.img/Gateway192.img/...），启动时一次性决定。
+	// nlnx 只有单组全局根，故以异名 img 共存实现（同 HUD 的 UIWindow2.img 范式）。
+	struct LoginSkin : public Configuration::StringEntry
+	{
+		LoginSkin() : StringEntry("ui.login_skin", "083") {}
 	};
 
 	// Left-side icon dock (ui.side_icons): show UISideIconBar when true.
