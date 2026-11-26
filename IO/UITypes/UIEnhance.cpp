@@ -70,9 +70,12 @@ namespace ms
 			{ 19, "MasterPiece",               "ench.hint.masterpiece" },
 			{ 20, "SoulCollector",             "ench.hint.soul_collector" },
 			// 21 星之力（197 MapStarForceUI：本端用 toolTip StarForce 节点回退，无独立面板时优雅降级）。
+			// 21 星之力：192 实节点在 UI_005.wz/UIWindow4.img/MapStarForceUI（169×37 仪表），
+			// window_enh 已扩展搜索 UIWindow4.img（2026-11-26）。
 			{ 21, "MapStarForceUI",            "ench.hint.star_force" },
-			// 22 涅槃火焰/火花（197 无独立 UI，走通用壳 + 装备 tooltip 显示）。
-			{ 22, "MiracleCube",               "ench.hint.flame" }
+			// 22 涅槃火焰/火花：192 实节点 UI_006.wz/UIWindow8.img/FlameResurrection（196×315），
+			// 按钮名带 "button:" 前缀；原错误占用 MiracleCube 魔方面板。window_enh 已扩展 UIWindow8.img。
+			{ 22, "FlameResurrection",         "ench.hint.flame" }
 		};
 
 		// 按 action 查表；找不到（越界/0）时退到族 1，保证 UI 永远有背景可画。
@@ -185,8 +188,13 @@ namespace ms
 		}
 		has_assets = true;
 
-		if (root["backgrnd"]) {
-			backgrnd = Texture(root["backgrnd"]);
+		// 2026-11-26：部分 192 面板无 backgrnd，用 backgrnd0/backgrnd2 作底
+		// （取证：SoulCollector=backgrnd0/backgrnd2；PotEmbiggener 无背景仅按钮）。
+		nl::node bg_node = root["backgrnd"];
+		if (!bg_node) bg_node = root["backgrnd0"];
+		if (!bg_node) bg_node = root["backgrnd2"];
+		if (bg_node) {
+			backgrnd = Texture(bg_node);
 			Point<int16_t> o = backgrnd.get_origin();
 
 			// 与 UIViciousHammer 一致：有非零原点就 shift 回 (0,0)，
@@ -203,11 +211,21 @@ namespace ms
 		const int16_t by = static_cast<int16_t>(dimension.y() - 34);
 		int16_t bx = 12;
 		const int16_t gap = 6;
+		// 2026-11-26 按 192 面板实际按钮名扩充候选（orange-wz 取证 UI_004.wz/UIWindow2.img）：
+		// 原 6 个 + BtUse(MasterPiece)/BtReset(itemPot)/BtExit(stonePurify)/BtClose(SoulCollector,PotEmbiggener)/BtOK(PotionPot)。
 		const char* candidates[] = {
-			"BtOk", "BtStart", "BtConfirm", "BtCancel", "BtOnemore", "BtPurify"
+			"BtOk", "BtStart", "BtConfirm", "BtCancel", "BtOnemore", "BtPurify",
+			"BtUse", "BtReset", "BtExit", "BtClose", "BtOK",
+			// 涅槃火焰面板（UIWindow8.img/FlameResurrection）按钮名带 "button:" 前缀。
+			"button:btOk", "button:btOnemore", "button:btResult",
+			// 灵魂提取面板（UIWindow6.img/soulExtractor）按钮名。
+			"bt_extract"
 		};
 		const uint16_t ids[] = {
-			BtOk, BtStart, BtConfirm, BtCancel, BtOnemore, BtPurify
+			BtOk, BtStart, BtConfirm, BtCancel, BtOnemore, BtPurify,
+			BtUse, BtReset, BtExit, BtClose, BtOK,
+			BtOk, BtOnemore, BtConfirm,
+			BtOk
 		};
 
 		for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
@@ -219,6 +237,11 @@ namespace ms
 			if (bx + 64 > dimension.x())
 				bx = 12;   // 超出右边界就换行/回到左侧，保证按钮始终在窗口内
 		}
+
+		// 2026-11-26 修复：窗口居中（照 UIFamiliar.cpp:87-89 的 LayoutPolicy::Center + center_on_screen）。
+		// 原来硬编码 position=(320,140)，不同尺寸面板/分辨率下都偏左上。
+		layout_policy = LayoutPolicy::Center;
+		center_on_screen();
 
 		LOG(LOG_DEBUG, "[DBG-ENH] UIEnhance: open action=" << static_cast<int>(a)
 			<< " node=" << resolved_node
@@ -402,6 +425,8 @@ namespace ms
 	{
 		switch (buttonid) {
 			case BtCancel:
+			case BtExit:
+			case BtClose:
 				deactivate();
 				break;
 			case BtOk:
@@ -409,6 +434,9 @@ namespace ms
 			case BtConfirm:
 			case BtOnemore:
 			case BtPurify:
+			case BtUse:
+			case BtReset:
+			case BtOK:
 				send_action();
 				break;
 			default:

@@ -69,7 +69,15 @@ namespace ms
 			BtConfirm,
 			BtCancel,
 			BtOnemore,
-			BtPurify
+			BtPurify,
+			// 2026-11-26 补齐 192 面板实际使用的按钮名（取证 UI_004.wz/UIWindow2.img）：
+			// NewHexaCube=BtConfirm 已有；MasterPiece=BtUse、itemPot=BtReset、
+			// stonePurify=BtExit、PotEmbiggener/SoulCollector=BtClose、PotionPot=BtOK。
+			BtUse,
+			BtReset,
+			BtExit,
+			BtClose,
+			BtOK
 		};
 
 		// 族元数据在 cpp 里以 static 数组给出；这两个小函数只是把内部表的查询

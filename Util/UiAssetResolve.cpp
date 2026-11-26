@@ -72,6 +72,19 @@ namespace ms
 			if (win)
 				return win;
 
+			// 2026-11-26 扩展：197/192 取证（UI_005/006/007.wz）表明部分强化面板不在
+			// UIWindow2，而在 UIWindow4(星之力)/UIWindow6(灵魂)/UIWindow8(火焰)/UIWindowPL(火焰变体)。
+			// 不扩展这些根，action21/22 永远落到空壳。
+			static const char* extra_roots[] = {
+				"UIWindow4.img", "UIWindow6.img", "UIWindow8.img", "UIWindowPL.img"
+			};
+			for (const char* root : extra_roots)
+			{
+				nl::node n = nl::nx::UI[root][name];
+				if (n)
+					return n;
+			}
+
 			return nl::nx::UI["UIWindow.img"][name];
 		}
 
