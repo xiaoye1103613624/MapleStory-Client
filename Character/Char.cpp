@@ -488,6 +488,15 @@ namespace ms
 		pets[index].set_name(name);
 	}
 
+	void Char::pet_speak(uint8_t index, const std::string& line)
+	{
+		if (index > 2)
+			return;
+		if (pets[index].get_itemid() == 0)
+			return;
+		pets[index].speak(line);
+	}
+
 	bool Char::is_invincible() const
 	{
 		return invincible == true;

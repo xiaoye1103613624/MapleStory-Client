@@ -147,6 +147,8 @@ namespace ms
 		void move_pet(uint8_t index, Point<int16_t> pos, uint8_t stance);
 		// Rename pet nametag from PET_NAME_CHANGE
 		void rename_pet(uint8_t index, const std::string& name);
+		// Pet chat balloon from PET_CHAT (bubble over the pet, not the owner).
+		void pet_speak(uint8_t index, const std::string& line);
 
 		// Return if the character is facing left
 		bool getflip() const;

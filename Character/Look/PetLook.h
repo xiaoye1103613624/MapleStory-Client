@@ -19,6 +19,7 @@
 
 #include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
+#include "../../IO/Components/ChatBalloon.h"
 #include "../../Template/EnumMap.h"
 
 #include "../../Gameplay/Physics/Physics.h"
@@ -58,6 +59,9 @@ namespace ms
 		void set_stance(Stance stance);
 		void set_stance(uint8_t stancebyte);
 		void set_name(const std::string& nm);
+		// 宠物说话：s9 PetChatHandler 广播 (cid, index, 0, act, text, balloon)；
+		// 气泡画在宠物自身上方而非主人（原生行为），act 仅作动作预留。
+		void speak(const std::string& line);
 
 		int32_t get_itemid() const;
 		int32_t get_uniqueid() const;
@@ -76,5 +80,6 @@ namespace ms
 		EnumMap<Stance, Animation> animations;
 		PhysicsObject phobj;
 		Text namelabel;
+		ChatBalloon chatballoon;
 	};
 }

@@ -1234,7 +1234,11 @@ namespace ms
 		if (!text.empty())
 		{
 			if (auto character = Stage::get().get_character(cid))
-				character->speak(text);
+			{
+				// s9 petChat(playerId, index, 0, act, text, balloon)：气泡在宠物旁，
+				// 不是主人头上；act(0..9) 为宠物表情动作，当前仅气泡落地。
+				character->pet_speak(static_cast<uint8_t>(index), text);
+			}
 		}
 		(void)act;
 	}

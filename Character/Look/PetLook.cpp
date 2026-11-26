@@ -64,10 +64,14 @@ namespace ms
 
 		animations[stance].draw(DrawArgument(absp, flip), alpha);
 		namelabel.draw(absp);
+		// 说话气泡画在宠物上方（与主人 chatballoon 分离）。
+		chatballoon.draw(absp - Point<int16_t>(0, 52));
 	}
 
 	void PetLook::update(const Physics& physics, Point<int16_t> charpos)
 	{
+		chatballoon.update();
+
 		static const double PETWALKFORCE = 0.35;
 		static const double PETFLYFORCE = 0.2;
 
@@ -177,6 +181,11 @@ namespace ms
 	{
 		name = nm;
 		namelabel.change_text(name);
+	}
+
+	void PetLook::speak(const std::string& line)
+	{
+		chatballoon.change_text(line);
 	}
 
 	int32_t PetLook::get_itemid() const
