@@ -100,7 +100,19 @@
 | 坐骑 | 等级/疲劳 UI + BtRide | 无现成 UI 落点设计，预留 |
 | 学院 | 家族树分页/buff视觉/铭牌ARGB | 需 >11 成员协议 + buff icon + WZ字体UOL，预留 |
 
-## 5. 验证与提交
+## 5. 接续续作：CodeBuddy 会话取证翻案（2026-11-26）
 
-- `tools/build_smoke.bat` EXITCODE=0、GATE OK、`UIShop.cpp`/`QuestData.cpp`/`Npc.cpp` 均实际编译、无 error；部署 exe 刷新。
-- 真机点验由用户自行完成（四域多含环境/数据依赖）。
+> 承接 CodeBuddy 会话 `ce9cf29f9cd94d3da60fd51d85b4c189`（「切换dsh会话权限」）。
+> 按用户要求用三端（Angel v83 / 192 / 095）IDA + orange-wz IMG + MinMS + s9 源码取证，
+> **推翻本文档 §3/§4 的两项旧结论**。完整证据见 `notes/resume-evidence-2026-11-26.md`。
+
+- **翻案 A — 宠物 uniqueId int64 全链是伪缺口（NO-FIX）**：wire 8B（`read_long()`）与三端原生/s9 `writeLong` 一致；但 s9 `Pet.uniqueid` 是 Java `int`、`CashIdGenerator.generateCashId()` 返回 int，值域恒 <2³¹，MinMS 全链本就 int32_t 强转。§3「add_pet uniqueid 形参仍 int32」不是缺口，已把误导注释改为证伪结论 + 「勿再 widening」。
+- **翻案 B — 坐骑外观不是数据缺失，是路径 bug（已修）**：外观真身在 live `Data/Character/TamingMob/01902xxx.img`（2807 个、8 位补零，`01902000.img` 含 walk1=4/stand1=6/tired/jump/rope/fly 完整帧）；旧会话只搜了 `Data/TamingMob/0001-0010.img` 属性桩。修复 `TamingMobLook.cpp:24-52` 改走 `nl::nx::Character["TamingMob"][extend_id(iid,8)+".img"]` 并补帧名兜底。
+- **家族 buff（真缺口但显式预留）**：三端原生确有 `CTemporaryStatView` nType=4 图标+倒计时，当前端只 LOG；但 s9 `buffnr` 是特权枚举（2–10）非技能 id，live `BuffIcon.img` 与 17 个客户端均无家族特权图标 —— 不可把枚举当 skillid 传 `add_buff`（想象修复，已回退）。需先补图标资源 + 落 nType=4 通道方可闭环。
+- **其余**：勋章窗/MapleTV/dcMark live 已有；Ride 按钮/疲劳条专用 UI、SP_4419/4420 全端 0 命中（Ride UI 用户选 Photoshop 出图，但本会话未暴露 Photoshop MCP，列为工具链阻塞）。
+
+## 6. 验证与提交
+
+- `tools/build_smoke.bat` EXITCODE=0、GATE OK、`TamingMobLook.cpp`/`MapObjectHandlers.cpp` 均实际编译、无 error；部署 exe 刷新（SHA 实时变更，不沿用旧声明）。
+- 真机点验由用户自行完成（骑乘动画播放 / 家族 buff 图标 / 四域环境数据依赖），**本轮未实测**。
+- 原子提交仅含本轮 3 个文件（2 源码 + 1 证据文档 + 本 README）；worktree 既有 186 个改动不纳入。

@@ -490,12 +490,16 @@ namespace ms
 
 		if (mode == 1)
 		{
-			// addPetInfo(showpet=true)（s9 PacketCreator:4455-4468 via showPet:4480）：
+			// addPetInfo(showpet=true)（s9 PacketCreator.addPetInfo:4991-4998）：
 			// byte(1) byte(0) int itemId str name **long uniqueId** pos byte stance
 			// **short fh** bool nameTag bool balloon。
-			// 修前 uniqueId 用 int+skip(4) 凑宽度、fh 用 int 吞掉 nameTag：
-			// 总长对齐不漂移，但 pid 高 32 位丢失（宠物 pid 会过 2^31）、
-			// nameTag/balloon 被并进 fhid。按原类型读。
+			// wire uniqueId 读 8 字节（long）与三端原生一致：Angel CPet::Init
+			// DecodeBuffer(+160,8)@0x7033c0、192/095 m_liPetLockerSN(LARGE_INTEGER)。
+			// 【勿再 widening】内部 static_cast<int32_t>(uniqueid) 见下方 add_pet 是
+			// 有意为之、对齐 MinMS（PetLook.h:149 / Char.h:223 均 int32_t）：s9
+			// Pet.uniqueid 本身是 Java int、CashIdGenerator.generateCashId():64 返回
+			// int，实际 pid 值域恒在 int32 内，不存在“高 32 位丢失”。此前把它列为
+			// uniqueId int64 全链缺口属误判（2026-11-26 三端 IDA + s9 源码证伪）。
 			recv.skip(1); // byte(1) available
 
 			int32_t itemid = recv.read_int();
