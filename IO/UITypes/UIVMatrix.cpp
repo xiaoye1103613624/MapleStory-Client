@@ -92,6 +92,10 @@ namespace ms
 
         last_seq = 0;
         last_result_seq = VCoreState::get().result_seq;
+
+        // W3：打开 V 矩阵时主动请求一次核心列表（action=3 → VCORE_LIST 0x3771）。
+        // 避免依赖登录初始同步时序；服务端 VCoreHandler 已支持 action=3。
+        VCoreActionPacket::request_list().dispatch();
     }
 
     void UIVMatrix::rebuild_rows()

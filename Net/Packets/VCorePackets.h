@@ -22,6 +22,13 @@ namespace ms
     class VCoreActionPacket : public OutPacket
     {
     public:
+        // action=3 查询核心列表：仅写 action，服务端回 VCORE_LIST(0x3771)。
+        // 客户端打开 V 矩阵时主动拉取，避免依赖登录时序。
+        static VCoreActionPacket request_list()
+        {
+            return VCoreActionPacket(3);
+        }
+
         // action=0 装备：vcoreOid 装到 index 槽；usedOid 为被替换/占用的核心 oid
         // （0 = 空槽装备；当前列表 0x3771 无该字段，UI 单击装备只能填 0）。
         static VCoreActionPacket equip(int32_t vcore_id, int32_t used_oid, int32_t index)
