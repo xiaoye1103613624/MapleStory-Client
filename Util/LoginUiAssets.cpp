@@ -68,6 +68,12 @@ namespace ms
 
 		bool use_classic_race_select()
 		{
+			// [192 整链] 192 模式强制 modern 书架（30 职业）：Login192.img 无 classic
+			// RaceSelect 节点，classic 只剩 5 卡 LocalPng 兜底，无法选 30 职业。
+			// 放在配置判断之前，确保 create_char=classic 时 192 仍走书架。083 不受影响。
+			if (LoginSkinAssets::use_192())
+				return false;
+
 			// 配置开关 ui.create_char 优先：classic/modern 强制，auto 沿用资源探测。
 			// 页1/页2 共用 configured_create_char_mode()，避免混合模式。
 			const std::string mode = configured_create_char_mode();
@@ -89,6 +95,10 @@ namespace ms
 
 		bool use_classic_creation()
 		{
+			// [192 整链] 192 模式创角页2 必须走 modern（CustomizeChar 节点），与页1书架一致。
+			if (LoginSkinAssets::use_192())
+				return false;
+
 			const std::string mode = configured_create_char_mode();
 			if (mode == "classic")
 				return true;
