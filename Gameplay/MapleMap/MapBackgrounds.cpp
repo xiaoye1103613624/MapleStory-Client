@@ -18,6 +18,7 @@
 #include "MapBackgrounds.h"
 
 #include "../../Graphics/GraphicsGL.h"
+#include "../../Util/LoginSkinAssets.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -40,7 +41,14 @@ namespace ms
 		animated = src["ani"].get_bool();
 		nl::node bS = src["bS"];
 		std::string bs_name = bS.get_string();
-		nl::node sheet = backsrc[bs_name + ".img"];
+		// 192 登录皮肤：MapLogin192.img/back/0/bS="UI_login"，位图以异名
+		// UI_login192.img 导入（083 原件不覆盖）。仅登录背景解析走异名，
+		// 游戏内地图背景 bS 名不变，零回归。
+		nl::node sheet;
+		if (LoginSkinAssets::use_192() && bs_name == "UI_login")
+			sheet = backsrc["UI_login192.img"];
+		if (!sheet)
+			sheet = backsrc[bs_name + ".img"];
 
 		if (!sheet)
 			sheet = backsrc[bs_name];
