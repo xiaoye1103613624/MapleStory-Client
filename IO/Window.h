@@ -46,6 +46,10 @@ namespace ms
 		Error init();
 		Error initwindow();
 
+		/// 将 SDL 物理窗口尺寸同步到 Constants 的 viewsize（登录态 skin 切换用）。
+		/// 若尺寸未变则空操作；不等同于游戏内切档，不改 fullscreen/档位。
+		void sync_viewsize();
+
 		/// 按 window.vsync 落一次 SDL_GL_SetSwapInterval。「系统设置 · 画质调整」
 		/// 改档后立刻生效用的就是它，不必等下一次建窗（B4-2）。
 		void apply_vsync() const;

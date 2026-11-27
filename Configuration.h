@@ -375,6 +375,10 @@ namespace ms
 			const char* filename, const std::unordered_set<std::string>& leaf_keys) const;
 		// 重新解析 xy-config.yaml 并更新记录的文件修改时间。
 		void reload_xy_config();
+		// 按 ui.login_skin 应用登录态视口（083=配置宽高 / 192=1024x768）到 Constants。
+		// load() 与 reload_xy_config() 都调用：Windows 构造期 cwd 未就绪会读到默认 083，
+		// 之后 reload_if_changed() 才读到 192，必须重新应用视口。
+		void apply_login_viewsize();
 		// 按层级键名取当前取值；不存在时返回 nullptr。
 		const std::string* find_value(const std::string& key) const;
 		// 读取嵌套/扁平 URL 配置，缺失时回退到硬编码默认值。

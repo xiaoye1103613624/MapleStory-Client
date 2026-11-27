@@ -519,6 +519,20 @@ namespace ms
 		SDL_GL_SetSwapInterval(Setting<VSync>::get().load() ? 1 : 0);
 	}
 
+	void Window::sync_viewsize()
+	{
+		const int16_t new_width = Constants::Constants::get().get_viewwidth();
+		const int16_t new_height = Constants::Constants::get().get_viewheight();
+
+		if (width != new_width || height != new_height)
+		{
+			width = new_width;
+			height = new_height;
+			initwindow();
+			LOG(LOG_INFO, "[SKIN] window synced to view " << width << "x" << height);
+		}
+	}
+
 	Error Window::initwindow()
 	{
 		if (!glwnd)
@@ -983,14 +997,21 @@ namespace ms
 	{
 		// SysOpt 排队的视口必须在这里落 Constants：本函数早于 UI::update，
 		// 这样 initwindow/reinit（清 atlas）发生在 StatusBar 重建之前。
-		if (ResolutionTiers::apply_deferred_viewsize())
+		// 登录 / 全屏商城态禁止落地：只持久化 game_*，等进图或退出商城再恢复。
+		if (UI::get().allows_realtime_resolution()
+			&& ResolutionTiers::apply_deferred_viewsize())
 		{
-			// 游戏内切档：同步刷新背景平铺（A+C 方案）。此时 Stage 可能尚未 ACTIVE
-			// （登录态），on_viewport_changed 只碰背景对象，安全。
+			// 游戏内切档：同步刷新背景平铺（A+C 方案）。
 			Stage::get().on_viewport_changed();
 			LOG(LOG_INFO, "[MR] Window applied deferred viewport "
 				<< Constants::Constants::get().get_viewwidth() << "x"
 				<< Constants::Constants::get().get_viewheight());
+		}
+		else if (!UI::get().allows_realtime_resolution()
+			&& ResolutionTiers::deferred_pending)
+		{
+			ResolutionTiers::clear_deferred_viewsize();
+			LOG(LOG_INFO, "[MR] dropped deferred viewport (state not GAME)");
 		}
 
 		const int16_t new_width = Constants::Constants::get().get_viewwidth();

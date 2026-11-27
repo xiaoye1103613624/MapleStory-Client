@@ -444,17 +444,11 @@ namespace ms
 				setting.second->value = rsiter->second;
 		}
 
-		// 登录态基准：随 ui.login_skin 决定——083 用 window.width/height（1280×720），
-		// 192 用 1024×768（192 Login.img/Common/frame origin(512,384) 实测基准）。
-		// 不写回 Setting<Width/Height>，避免污染用户配置；不随游戏档位变化。
-		const bool skin192 = get_login_skin() == "192";
-		const int16_t login_width = skin192
-			? static_cast<int16_t>(1024)
-			: static_cast<int16_t>(Setting<Width>::get().load());
-		const int16_t login_height = skin192
-			? static_cast<int16_t>(768)
-			: static_cast<int16_t>(Setting<Height>::get().load());
-		Constants::Constants::get().set_viewsize(login_width, login_height);
+		apply_login_viewsize();
+		// 局部登录尺寸（供下方 game 回落与日志用；与 apply_login_viewsize 同口径）。
+		const bool skin192_local = get_login_skin() == "192";
+		const int16_t login_width = skin192_local ? 1024 : static_cast<int16_t>(Setting<Width>::get().load());
+		const int16_t login_height = skin192_local ? 768 : static_cast<int16_t>(Setting<Height>::get().load());
 
 		// 旧配置没有 window.game_* 时，游戏档位回落到登录尺寸（零回归）。
 		// game_tier 合法时以档位表为准，避免配置里宽高与档位不一致；否则用显式宽高。
@@ -613,6 +607,21 @@ namespace ms
 		return true;
 	}
 
+	void Configuration::apply_login_viewsize()
+	{
+		// 登录态基准：随 ui.login_skin 决定——083 用 window.width/height（1280×720），
+		// 192 用 1024×768（192 Login.img/Common/frame origin(512,384) orange-wz 实测）。
+		// 不写回 Setting<Width/Height>，避免污染用户配置。
+		const bool skin192 = get_login_skin() == "192";
+		const int16_t login_width = skin192
+			? static_cast<int16_t>(1024)
+			: static_cast<int16_t>(Setting<Width>::get().load());
+		const int16_t login_height = skin192
+			? static_cast<int16_t>(768)
+			: static_cast<int16_t>(Setting<Height>::get().load());
+		Constants::Constants::get().set_viewsize(login_width, login_height);
+	}
+
 	void Configuration::reload_xy_config()
 	{
 		// 与 load() 保持一致：热重载时同样要提供已知配置项集合，
@@ -640,6 +649,9 @@ namespace ms
 				&& !stale_font_path(setting.second->name, it->second, setting.second->value))
 				setting.second->value = it->second;
 		}
+
+		// Windows 构造期 cwd 未就绪读到默认 083，reload 才拿到 192 → 必须重算视口。
+		apply_login_viewsize();
 
 		std::time_t wt = 0;
 		if (get_xy_mtime(wt))

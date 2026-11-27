@@ -25,6 +25,7 @@
 #include "../../Net/Session.h"
 
 #include "../UI.h"
+#include "../Window.h"
 #include "../KeyAction.h"
 
 #include "../LoginBackground.h"
@@ -73,6 +74,11 @@ namespace ms
 
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);
+
+		// 登录页构造时 skin 已由 reload_if_changed() 读到最新值；把物理窗口
+		// 同步到 Constants viewsize（192=1024x768 / 083=1280x720）。
+		// 构造期 cwd 未就绪导致 Window 最初按默认 1280x720 建，这里补偿。
+		Window::get().sync_viewsize();
 
 		// Login-skin facade: 192 mode resolves Login192.img (aliased), with automatic
 		// 083 fallback. Title_new/Title node fallback below already handles both versions.

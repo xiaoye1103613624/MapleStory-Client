@@ -27,6 +27,7 @@
 #include "../Net/Packets/GameplayPackets.h"   // EnterCashShopPacket（open_cashshop_entry 原生分支）
 #include "../Net/Handlers/CashShopWindowSync.h"
 #include "../Util/Misc.h"
+#include "../Util/LoginSkinAssets.h"
 #include "../Util/PerfLog.h"
 #include "../Util/ResolutionTiers.h"
 
@@ -107,8 +108,14 @@ namespace ms
 		// Window::check_events 完成。启动时 UI::init() 也走这里，值相同不会重复建窗。
 		if (id == State::LOGIN)
 		{
-			ResolutionTiers::apply_viewsize(
-				ResolutionTiers::LOGIN_W, ResolutionTiers::LOGIN_H);
+			// 192 登录皮肤用 1024×768（192 Common/frame origin 512,384）；083 沿用 1280×720。
+			// 必须经 LoginSkinAssets 判定，否则会把 Configuration::apply_login_viewsize
+			// 设好的 1024×768 覆盖回 1280×720（当前端截图面板偏左上的根因）。
+			if (LoginSkinAssets::use_192())
+				ResolutionTiers::apply_viewsize(1024, 768);
+			else
+				ResolutionTiers::apply_viewsize(
+					ResolutionTiers::LOGIN_W, ResolutionTiers::LOGIN_H);
 		}
 		else if (id == State::CASHSHOP)
 		{
