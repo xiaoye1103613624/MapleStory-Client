@@ -833,6 +833,7 @@ namespace ms
 
 		randomize_look();
 		newCharLook.set_direction(true);
+
 	}
 
 	void UICommonCreation::load_classic_gender_pool(bool female_flag, nl::node gender_node)

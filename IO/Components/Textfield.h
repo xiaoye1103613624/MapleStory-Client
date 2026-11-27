@@ -45,6 +45,10 @@ namespace ms
 		void update(Point<int16_t> position, Point<int16_t> dimensions);
 		void send_key(KeyType::Id type, int32_t action, bool pressed);
 		void add_string(const std::string& str);
+		/// IME 组合中的预编辑文字（SDL_EVENT_TEXT_EDITING）：显示但不进入 text。
+		/// start/length 为 UTF-8 字节偏移，用于把选区下划线画在对应片段。
+		void set_composition(const std::string& text, int32_t start, int32_t length);
+		bool has_composition() const { return !composition.empty(); }
 
 		void set_state(State state);
 		void change_text(const std::string& text);
@@ -87,6 +91,12 @@ namespace ms
 
 		Text textlabel;
 		std::string text;
+		// [IME] 组合中的预编辑文字与选区（当前实现整段画下划线，start/length 备扩展）。
+		Text composition_label;
+		std::string composition;
+		int32_t composition_start = 0;
+		int32_t composition_length = 0;
+		ColorLine composition_underline;
 		ColorLine marker;
 		bool showmarker;
 		uint16_t elapsed;

@@ -914,7 +914,18 @@ namespace ms
 					// Desktop + Android: composed text from IME / soft keyboard.
 					// Requires start_text_input() while a Textfield is focused.
 					if (event.text.text && event.text.text[0])
+					{
+						// [IME] 提交上屏：先清组合态再插入最终文字。
+						UI::get().send_composition("", 0, 0);
 						UI::get().send_text(event.text.text);
+					}
+					break;
+				}
+				case SDL_EVENT_TEXT_EDITING:
+				{
+					// [IME] 组合中预编辑文字（拼音/注音选字过程）：显示但不提交。
+					const char* txt = event.edit.text ? event.edit.text : "";
+					UI::get().send_composition(txt, event.edit.start, event.edit.length);
 					break;
 				}
 				case SDL_EVENT_WINDOW_FOCUS_GAINED:

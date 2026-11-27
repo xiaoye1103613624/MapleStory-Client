@@ -43,6 +43,10 @@ namespace ms
 		void enable();
 		void disable();
 		void change_state(State state);
+		/// 当前 UI 状态机（LOGIN / GAME / CASHSHOP）。多分辨率门闩：仅 GAME 允许实时切档。
+		State get_state() const { return current_state; }
+		/// 登录态与全屏商城态视口锁定；游戏态才允许 SysOpt 延迟视口落地。
+		bool allows_realtime_resolution() const { return current_state == State::GAME; }
 
 		void quit();
 		bool not_quitted() const;
@@ -67,6 +71,8 @@ namespace ms
 		void send_key(int32_t keycode, bool pressed);
 		/// Insert UTF-8 / ASCII from SDL_EVENT_TEXT_INPUT into the focused field.
 		void send_text(const std::string& text);
+		/// Forward IME preedit (SDL_EVENT_TEXT_EDITING) to the focused field.
+		void send_composition(const std::string& text, int32_t start, int32_t length);
 
 		void set_scrollnotice(const std::string& notice);
 		void focus_textfield(Textfield* textfield);
@@ -125,6 +131,7 @@ namespace ms
 
 	private:
 		std::unique_ptr<UIState> state;
+		State current_state = State::LOGIN;
 		Keyboard keyboard;
 		Cursor cursor;
 		ScrollingNotice scrollingnotice;

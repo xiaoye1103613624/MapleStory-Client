@@ -641,6 +641,12 @@ namespace ms
 		focusedtextfield->add_string(text);
 	}
 
+	void UI::send_composition(const std::string& text, int32_t start, int32_t length)
+	{
+		if (focusedtextfield)
+			focusedtextfield->set_composition(text, start, length);
+	}
+
 	void UI::focus_textfield(Textfield* tofocus)
 	{
 		if (focusedtextfield && focusedtextfield.get() != tofocus)

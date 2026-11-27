@@ -33,7 +33,10 @@ namespace ms
 	Textfield::Textfield(Text::Font font, Text::Alignment alignment, Color::Name text_color, Rectangle<int16_t> b, size_t limit, int16_t marker_height) : bounds(b), limit(limit), text_shift(0, 0)
 	{
 		textlabel = Text(font, alignment, text_color, "", 0, false);
+		composition_label = Text(font, alignment, text_color, "", 0, false);
 		marker = ColorLine(marker_height, text_color, 1.0f, true);
+		// [IME] 预编辑文字下划线（水平线，长度随 composition 宽度更新）。
+		composition_underline = ColorLine(1, text_color, 0.8f, false);
 
 #if LOG_LEVEL >= LOG_UI
 		boundsoutline = ColorBox(bounds.width(), bounds.height(), Color::Name::RED, 0.5f);
@@ -69,12 +72,26 @@ namespace ms
 		if (text.size() > 0)
 			textlabel.draw(text_pos);
 
+		// [IME] 组合中的预编辑文字：画在光标处并加下划线（未提交，不进 text）。
+		if (state == State::FOCUSED && has_composition())
+		{
+			const int16_t pre_x = text_pos.x() + static_cast<int16_t>(textlabel.advance(markerpos));
+			composition_label.draw(Point<int16_t>(pre_x, text_pos.y()));
+			const int16_t pre_w = static_cast<int16_t>(composition_label.advance(composition.size()));
+			// 下划线画在文字墨迹底部（text_pos.y + ink_offset + 字高）。
+			const int16_t ul_y = text_pos.y() + composition_label.ink_offset()
+				+ static_cast<int16_t>(composition_label.height() - composition_label.ink_offset()) - 1;
+			composition_underline.draw(DrawArgument(Point<int16_t>(pre_x, ul_y), Point<int16_t>(pre_w, 1)));
+		}
+
 		if (state == State::FOCUSED && showmarker)
 		{
-			// FreeType：draw 原点之上 linespace 处是基线，字形升部在基线上方。
-			// 旧逻辑用 height-4 把竖杠顶到基线附近再往下画 → 整条偏到槽底。
-			// 竖杠从槽内偏上起笔，高度由构造时的 marker_height 决定。
-			constexpr int16_t marker_y = 2;
+			// [对齐] 竖线顶 = 文字墨迹顶：让光标竖线与已输入文字同一垂直基准
+			// （用户要求「名字和待输入竖线同一水平位置 = 输入框垂直居中」）。
+			// text_pos 是 draw 原点，墨迹顶 = text_pos.y + ink_offset()。
+			// 竖线从墨迹顶起笔、覆盖整个字形高度，两者中心天然一致，且与各窗口
+			// 的 text_shift 无关，通用修复所有输入框。
+			const int16_t marker_y = textlabel.ink_offset();
 			Point<int16_t> mpos = text_pos + Point<int16_t>(textlabel.advance(markerpos) - 1, marker_y) + marker_adjust;
 
 			if (crypt > 0)
@@ -349,6 +366,20 @@ namespace ms
 
 			i += cl;
 		}
+	}
+
+	void Textfield::set_composition(const std::string& str, int32_t start, int32_t length)
+	{
+		composition = str;
+		composition_start = start;
+		composition_length = length;
+		// 逐字节过滤：与 add_string 的 unicode 口径一致，去控制符。
+		std::string filtered;
+		filtered.reserve(str.size());
+		for (unsigned char c : str)
+			if (accept_unicode ? (c >= 32) : (c >= 32 && c < 128))
+				filtered.push_back(static_cast<char>(c));
+		composition_label.change_text(filtered);
 	}
 
 	void Textfield::modifytext(const std::string& t)
