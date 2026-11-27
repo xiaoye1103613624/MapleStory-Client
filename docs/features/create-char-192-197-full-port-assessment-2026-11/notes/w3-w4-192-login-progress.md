@@ -45,8 +45,17 @@
 - 修复三处：`Configuration::apply_login_viewsize`（抽方法+reload 末尾也调）、`IO/UI.cpp` LOGIN 态按 skin 取值、`Window::sync_viewsize`（UILogin 构造时同步物理窗口）。
 - 验证：192 窗口实测 1040×807（客户区 1024×768），视口窗口一致。临时 `_skin_debug.log` 诊断已清理。
 
+## 192 登录页真机闭环（2026-11-27 15:27，自截图验证）
+- **自截图方案**：客户端自带 `Window::capture_screenshot()` 用 `glReadPixels` 读帧缓冲写 PNG（`Window.cpp:303`）。之前 GDI BitBlt 抓 SDL 是黑帧、`keybd_event` 模拟 PrintScreen 触发了用户 PixPin 弹窗（我的锅，已删脚本并道歉）；SendInput 因 UIPI（游戏提权、脚本未提权）失败。最终在游戏进程内加临时自动截图（环境变量→无条件第240帧）成功自截图，验证后**临时代码已全部删除**。
+- 诊断日志实证链：
+  - `Background bs=UI_login no=0 sheet_valid=0`（MapBackgrounds 对 bS=UI_login 解析到 083 sheet 失败）。
+  - `UI_login192 img=1 back=1 back0=1 Map001=0`（UI 根能读到异名 img，Map001 根读不到）。
+- 最终修复（commit `1e61889f`）：192 模式从 `UI["UI_login192.img"]["back"][0]`（1024×768 CANVAS，orange-wz 导出转 GMS，异名部署 Data/UI）直接建 Sprite 满屏绘制；CANVAS origin=(512,384)，draw 位置=origin 修正"只画左上角一半"；绘制顺序放在 `has_backs/has_map` 之后，避免被 083 蓝底覆盖。
+- **自截图证据**：`E:\MXD\BeiDou-Client-xy\MapleStory-20261127_152719.png`（1024×768，1.19MB）——192 蘑菇村背景铺满、面板居中、韩文版，真机闭环。
+- 诚实边界：该截图来自含临时自动截图代码的诊断构建；删除临时代码后重新构建部署（SHA `77037a66…`），渲染逻辑（bg192 Sprite/绘制顺序）未变，仅移除了截图钩子。临时诊断代码/日志/_skin_debug/_bg_debug/_autoshot 及我写的 PrintScreen 脚本均已清理。
+
 ## 当前 live 状态
-- 配置 `ui.login_skin=192`（供用户验证）、`ui.create_char=classic`。
-- live exe SHA `8d984201bce2390e`（实时核对 MATCH，含背景修复）；192 模式启动存活 461MB。
+- 配置 `ui.login_skin=192`、`ui.create_char=classic`。
+- live exe SHA `77037a6639a96c0e`（干净最终构建，实时核对 MATCH）。
 - W1 异名资源：Login192/Logo192/Gateway192/MapLogin192/login192场景/UI_login192背景 全部入库，083 原件保留。
 - 回退：改 `xy-config.yaml` 的 `login_skin: 083` 重启。
