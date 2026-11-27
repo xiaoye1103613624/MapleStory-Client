@@ -335,7 +335,9 @@ namespace ms
 		pos = Point<int16_t>(std::abs(make_pos.x()), std::abs(make_pos.y()));
 		posZero = Point<int16_t>(std::abs(make_posZero.x()), std::abs(make_posZero.y()));
 
-		nl::node tempOrder = RaceSelect["order"][SELECTED_LIST];
+		// 192 模式用原生 order/192（完整 30 职业），083 用 35。
+		const uint16_t order_list = LoginSkinAssets::use_192() ? 192 : SELECTED_LIST;
+		nl::node tempOrder = RaceSelect["order"][std::to_string(order_list)];
 
 		for (size_t i = 0; i < tempOrder.size(); i++)
 			if (tempOrder[i].get_integer() != Classes::PINKBEAN)
@@ -389,18 +391,22 @@ namespace ms
 		class_title = std::vector<Texture>(class_count);
 		class_map = std::vector<uint16_t>(class_count);
 
-		// D16: modern 书架只放行本端已闭环的五职业（冒险家/骑士团/战神/龙神/双刀），
-		// 不假开 192 的 30 职业。所有写入必须带边界守卫，class_count 可能小于枚举值。
-		auto enable_if_slot = [&](uint16_t cls)
-		{
-			if (cls < class_isdisabled.size())
-				class_isdisabled[cls] = false;
+		// class_isdisabled 按「槽位索引」访问（:575 用 get_corrected_class_index 结果、
+		// :882 用 corrected_index），不是按 class id。旧版 enable_if_slot(Classes::*)
+		// 直接拿 class id 当槽位，导致「龙神(EVAN=4)弹双刀(DUALBLADE=8)确认框」错位。
+		// 改为：按 class_map 找每个可玩职业的真实槽位并放行，其余全灰（192 的 30 职业
+		// 全部显示但只有 5 个可选，25 个用 buttonDisabled 置灰占位）。
+		std::fill(class_isdisabled.begin(), class_isdisabled.end(), true);
+		const uint16_t playable[] = {
+			Classes::EXPLORERS, Classes::CYGNUSKNIGHTS, Classes::ARAN,
+			Classes::EVAN, Classes::DUALBLADE
 		};
-		enable_if_slot(Classes::EXPLORERS);
-		enable_if_slot(Classes::CYGNUSKNIGHTS);
-		enable_if_slot(Classes::ARAN);
-		enable_if_slot(Classes::EVAN);
-		enable_if_slot(Classes::DUALBLADE);
+		for (uint16_t cls : playable)
+		{
+			for (uint16_t slot = 0; slot < class_count; slot++)
+				if (class_map[slot] == cls)
+					class_isdisabled[slot] = false;
+		}
 
 		back = RaceSelect["Back"]["1"]["0"];
 		backZero = RaceSelect["Back"]["2"]["0"];

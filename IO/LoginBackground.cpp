@@ -177,17 +177,20 @@ namespace ms
 	{
 #ifdef USE_NX
 		nl::node loginFrame = LoginSkinAssets::ui_node("Login.img")["Common"]["frame"];
-		nl::node mapNode = nl::nx::UI["MapLogin.img"];
+		nl::node mapNode = LoginSkinAssets::ui_node("MapLogin.img");
 
 		nl::node titleNew = LoginSkinAssets::ui_node("Login.img")["Title_new"];
 
 		if (!titleNew)
 			titleNew = LoginSkinAssets::ui_node("Login.img")["Title"];
 
-		// BeiDou: Title has no backgrd, and login frame + MapLogin exist.
+		// 192 模式：Title_new 自带 backgrd(332x282)，旧 083 的 bei 门闩
+		// (!titleNew["backgrd"]) 会把它判成 false 而直接 return → 全黑背景
+		// （当前端 192 截图证据）。192 模式跳过该门闩，继续建 MapTilesObjs 背景。
+		const bool skin192 = LoginSkinAssets::use_192();
 		bool bei = !titleNew["backgrd"] && loginFrame && mapNode;
 
-		if (!bei)
+		if (!skin192 && !bei)
 			return;
 
 		int16_t vieww = Constants::Constants::get().get_viewwidth();
