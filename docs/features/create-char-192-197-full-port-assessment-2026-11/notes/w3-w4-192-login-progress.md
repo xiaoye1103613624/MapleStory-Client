@@ -104,4 +104,23 @@
 ### 诚实边界（未做，不宣称可用）
 - **W1 的 25 职业是"能建行+能进图"**：s9 系统按 083 id 组织，`Job.getJobStyleInternal` 对新 id 回落 BEGINNER、`GameConstants.getSkillBook` 返回 0、客户端 Skill.nx 无对应技能 → 无可用技能/职业行为（用户已接受此口径，技能/转职链另项目）。
 - **W2 真机点选 30 职业 + 发包未验**：本会话按现有 WZ/XML 证据实现，未做真机 GUI 点测（UIPI）。192 各职业专属外观暂回落冒险家模板 `000`，非最终外观。
-- **W3（世界/频道页 192 节点重建）未实现**：192 `Login192.img/WorldSelect` 12 子节点（`BtWorld{release/button:N}`、`BtChannel{button:0..39,button:GoWorld}`、`BtGateway`、`waitingQueue`）与 083 代码读的 8 节点（world/channel/BtGoworld/alert/chBackgrn/scroll/BtViewChoice）是重构级差异；`Gateway192.img/WorldSelect` 有 `backgrnd2/3`=1024×768 背景。当前 192 模式频道页面板空白（`02-worldselect-192skin-empty.png`）。这是整链视觉闭环的唯一真阻塞，需在下一波做节点映射 + 真机自截图校准。
+- **W3（世界/频道页 192 节点映射）已做受控实现，但非像素级原生还原**：见下节。
+
+## W3 世界/频道页节点映射（2026-11-27 晚，client commit `2aa380a2`）
+- 用户指令「直接开，能做就做了，不能做放弃」。做法：`use_192()` 门控节点 shim（083 节点读取一字不改）：
+  - `worldsrc`: 083 `BtWorld/<id>` ← 192 `BtWorld/release/button:N`（按 `id` 属性匹配世界 id），空牌/填充源用 `button:0`。
+  - `channelsrc`: 083 `channel/N` ← 192 `BtChannel/button:N`；`BtGoworld` ← `BtChannel/button:GoWorld`；`chgauge` ← `gauge`。
+  - `ws_frame()`: 192 的按钮帧是 `normal/0`（083 是 `normal` 直接 canvas），统一多包一层。
+  - 频道底板：`Gateway192.img/WorldSelect/backgrnd2`（1024×768，橙-wz 实测）挂 `channels_background`。
+- **真机自截图**（进程内 glReadPixels，当前端 xy/192 skin）：`evidence/loginskin-autoflow-20261127/05-worldselect-192skin-remapped.png`（sha `2d93d0aa…`）——世界页从**全空白**（旧 `02-worldselect-192skin-empty.png`）变为**可见一排世界牌 + 世界名"路西德"**。功能层面可用（选世界有可见反馈），这是"能做"的部分。
+- **放弃/未做的部分（诚实）**：
+  - 仍是 083 的坐标框架 + 192 的美术帧拼合，**非 192 原生像素布局**（192 exe 强壳无法 REA 拿布局常量；UIPI 阻挡点击注入，无法真机点开频道并处理对齐）。
+  - 频道展开后的点击/进游戏流程未真机验证（auto 登录直入游戏，无法停在频道页点选）。
+  - 世界名条用空 Texture（192 无 `world/<id>` 位图节点），靠 `BtWorld/release/button:N` 的自带名图呈现。
+- 结论：世界页"能看到能选"已达，**频道页像素级还原放弃**；若后续要原生观感需真机 layout 逐页校准（独立任务）。
+
+## 192 整链 W1-W3 最终 live 状态（实时核对）
+- live exe SHA `f7b2f1be85f0b3e12e20186ca24fbff874d98bfb3ab0a2f782e82bd1a9bb23d0`（含 W0-W3 干净构建，0 QA token，登录器回滚复核 MATCH）。
+- `MakeCharInfo192.img` sha `dfa5f003…`；配置 `auto:false / admin / create_char:classic / login_skin:192`。
+- 临时 QA 截图/HOLD 钩子已全部清理，无 `MapleStoryQA.exe`/临时 PNG 残留。
+- **真机未点测**：W1 建角发包、W2 30 职业点选、W3 频道展开进游戏全部交用户回归；本会话仅源码/构建/资源/自截图证据。
