@@ -340,8 +340,13 @@ namespace ms
 		nl::node tempOrder = RaceSelect["order"][std::to_string(order_list)];
 
 		for (size_t i = 0; i < tempOrder.size(); i++)
-			if (tempOrder[i].get_integer() != Classes::PINKBEAN)
+		{
+			int32_t code = tempOrder[i].get_integer();
+			// [192 整链] 192 模式保留全部 30 职业（含品克缤 PINKBEAN=17，服务端
+			// JobType 表已映射）；083 沿用旧的过滤 PINKBEAN 行为，零回归。
+			if (LoginSkinAssets::use_192() || code != Classes::PINKBEAN)
 				order.push_back(tempOrder[i]);
+		}
 
 		if (order.size() < INDEX_COUNT)
 		{
