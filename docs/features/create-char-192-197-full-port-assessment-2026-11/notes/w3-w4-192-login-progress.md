@@ -33,8 +33,20 @@
 - 30 职业翻页视觉未验（book 每屏 INDEX_COUNT=6，靠翻页浏览全部 30）。
 - 本会话两种自截图方式均失败：GDI BitBlt → 黑帧（SDL/OpenGL）；PrintScreen → 抓到错误前台窗口。故视觉验证完全依赖用户当前端截图。
 
+## 192 登录页真机迭代（用户当前端截图驱动，2026-11-27）
+| 截图 | 现象 | 根因(证据) | 修复 commit |
+|---|---|---|---|
+| 首张(23:04) | 全黑背景 | `LoginBackground::init()` 083 bei 门闩在 192 Title_new 自带 backgrd 时恒 false → early return | e1e2e112 |
+| 第二张(07:36) | 蓝天空无树屋、面板偏左上 | 视口被 `IO/UI.cpp:110` LOGIN 态硬编码 LOGIN_W/H(1280x720) 覆盖，1024 视口配 1280 窗口 | 0cf04da9（诊断日志实证 apply=1024×768→ctor=1280×720 后定位） |
+| 第三张(13:36) | 面板居中正确、1024×768 视口，但背景纯蓝 | 192 `MapLogin192.img/back/0/bS=UI_login`，live Map001/Back 无 192 版 UI_login 位图 → MapBackgrounds 取空 | bcbe4a22（异名 UI_login192.img 1.16MB 导入 + MapBackgrounds 解析） |
+
+### 视口修复链（诊断日志实证）
+- 关键 bug：Windows 构造期 cwd 未就绪读到默认 083；`apply_login_viewsize` 设 1024×768 后，`UI::change_state(LOGIN)` 又用 `LOGIN_W/H`(1280×720) 覆盖 → 视口/窗口不一致、面板偏左。
+- 修复三处：`Configuration::apply_login_viewsize`（抽方法+reload 末尾也调）、`IO/UI.cpp` LOGIN 态按 skin 取值、`Window::sync_viewsize`（UILogin 构造时同步物理窗口）。
+- 验证：192 窗口实测 1040×807（客户区 1024×768），视口窗口一致。临时 `_skin_debug.log` 诊断已清理。
+
 ## 当前 live 状态
-- 配置 `ui.login_skin=083`、`ui.create_char=classic`（安全第一）。
-- live exe SHA `325b91318e87c8ed`（构建时间 10:07:31 晚于两个源文件修改，实时核对 MATCH，含全部 W3/W4 修复）；083 模式启动存活 465MB。
-- W1 异名资源（5 个 img）已全部入库 live，083 原件保留。
-- 切 192 验证：改 `xy-config.yaml` 的 `login_skin: 192` 重启。回退改回 083。
+- 配置 `ui.login_skin=192`（供用户验证）、`ui.create_char=classic`。
+- live exe SHA `8d984201bce2390e`（实时核对 MATCH，含背景修复）；192 模式启动存活 461MB。
+- W1 异名资源：Login192/Logo192/Gateway192/MapLogin192/login192场景/UI_login192背景 全部入库，083 原件保留。
+- 回退：改 `xy-config.yaml` 的 `login_skin: 083` 重启。
