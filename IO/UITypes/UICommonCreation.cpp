@@ -702,16 +702,18 @@ namespace ms
 		// 板内锚点来自 charSet 位图逐像素量测（notes/native-step4-layout.md §3）：
 		// 米黄内容区板内 (8,100)-(211,273) 204x174；9 行 avatarSel 200x17 × 18px
 		// 步距 = 162px 恰好容纳；底部小板 x≈22..200, y≈323..377 放骰子 / 性别。
-		// 屏幕落点 (323,150) 为几何避让推导（左栏 150px、吊牌 x=721、角色 x=627），
-		// 置信度低，已在对照表 §5 标为决策点，不伪装成原生常量。
-		classic_charset_pos = Point<int16_t>(323, 150);
+		// [原生对齐] MinMS UICharCreation.h:82 LAYOUT_OFFSET(283,76) + :56 charSet at(450,115)
+		// → 屏幕 (733,191)，设定角色面板在**右侧**（旧 (323,150) 在左，与原生相反）。
+		// 用户 2026-11-28 拍板「全部按原生改」，按 MinMS 锚点重排整套 step4。
+		classic_charset_pos = Point<int16_t>(733, 191);
 
-		// REA：sub_5F5962 证明 step4 复用同一窗口单例显隐、不新建窗口类，
-		// 故确定 / 取消沿用命名页锚点，阶段切换只换内容不挪按钮。
+		// 确定/取消随阶段下移（MinMS :433-434 外观态 at(486,445)/(560,445)
+		// =(769,521)/(843,521)），与面板底部小板一体。命名态坐标（:555-556 的
+		// classic_yes_name/no_name）已实机验证，保持不动。
 		classic_yes_gender = classic_yes_name;
 		classic_no_gender = classic_no_name;
-		classic_yes_avatar = classic_yes_name;
-		classic_no_avatar = classic_no_name;
+		classic_yes_avatar = Point<int16_t>(769, 521);
+		classic_no_avatar = Point<int16_t>(843, 521);
 
 		classic_charset = NewChar["charSet"];
 
@@ -759,14 +761,16 @@ namespace ms
 		}
 
 		// 九行箭头绑定见下方按 avatarSel 贴图标签的重排注释。
+		// [原生对齐] MinMS :69-88 左箭头 at(521,216+19i)=(804,292+19i)、
+		// 右箭头 at(645,216+19i)=(928,292+19i)；charset=(733,191) → 偏置 (71/195, 101+19i)。
 		auto add_look_pair = [&](uint16_t left_id, uint16_t right_id, size_t row)
 		{
-			int16_t y = classic_charset_pos.y() + 100 + static_cast<int16_t>(row * 18);
+			int16_t y = classic_charset_pos.y() + 101 + static_cast<int16_t>(row * 19);
 
 			try_maple_btn(buttons, left_id, NewChar["BtLeft"],
-				Point<int16_t>(classic_charset_pos.x() + 168, y), "Creation/step4/BtLeft");
+				Point<int16_t>(classic_charset_pos.x() + 71, y), "Creation/step4/BtLeft");
 			try_maple_btn(buttons, right_id, NewChar["BtRight"],
-				Point<int16_t>(classic_charset_pos.x() + 185, y), "Creation/step4/BtRight");
+				Point<int16_t>(classic_charset_pos.x() + 195, y), "Creation/step4/BtRight");
 		};
 
 		// 原生 avatarSel 贴图自带行标签；真机帧 + 原生 IMG 位图双证行序：
@@ -782,11 +786,12 @@ namespace ms
 		add_look_pair(Buttons::BtShoesLeft, Buttons::BtShoesRight, 6);
 		add_look_pair(Buttons::BtWeaponLeft, Buttons::BtWeaponRight, 7);
 		// row8 = 性别：左右箭头复用性别 id（点左切男/点右切女），底部假按钮撤销。
+		// MinMS :87-88 gender at(521,368)/(645,368)=(804,444)/(928,444)。
 		try_maple_btn(buttons, Buttons::BtGenderMale, NewChar["BtLeft"],
-			Point<int16_t>(classic_charset_pos.x() + 168, classic_charset_pos.y() + 100 + 8 * 18),
+			Point<int16_t>(classic_charset_pos.x() + 71, classic_charset_pos.y() + 101 + 8 * 19),
 			"Creation/step4/GenderLeft");
 		try_maple_btn(buttons, Buttons::BtGenderFemale, NewChar["BtRight"],
-			Point<int16_t>(classic_charset_pos.x() + 185, classic_charset_pos.y() + 100 + 8 * 18),
+			Point<int16_t>(classic_charset_pos.x() + 195, classic_charset_pos.y() + 101 + 8 * 19),
 			"Creation/step4/GenderRight");
 		// capes 池不占原生 9 行（原生无披风行），仍参与随机化但不画箭头。
 
@@ -802,8 +807,9 @@ namespace ms
 
 		for (size_t i = 0; i < 8; i++)
 		{
+			// 发色色板落在 row2（y=charset.y+101+2*19），随原生行距 19 一起下移。
 			Point<int16_t> swatch(classic_charset_pos.x() + 38 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + 100 + 2 * 18);
+				classic_charset_pos.y() + 101 + 2 * 19);
 
 			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtHairSelect0 + i),
 				NewChar["BtLeft"], swatch, "Creation/step4/BtHairSelect");
@@ -814,15 +820,16 @@ namespace ms
 		// 之前复用 BtCheck(贴图逐字「重复检测」) 当性别/骰子按钮，画出 3 个假按钮——功能 UI 双重 bug。
 		// 性别已挪到 row8 左右箭头；骰子用透明热区盖在 classic_dice_frames 绘制位，
 		// 用户看到的就是骰子动画本身，不再出现「重复检测」字样。
+		// 底部小板（板内 y≈323..377 → 屏幕 charset.y+323=514）放骰子热区。
 		buttons[Buttons::BtDice] = std::make_unique<AreaButton>(
-			Point<int16_t>(classic_charset_pos.x() + 150, classic_charset_pos.y() + 285),
-			Point<int16_t>(55, 45));
+			Point<int16_t>(classic_charset_pos.x() + 130, classic_charset_pos.y() + 323),
+			Point<int16_t>(55, 50));
 
 		// [重建] 原生 step4「重复检测」按钮（用户称"更新按钮"）：资产 NewChar/BtCheck
-		// 50x24 存在，之前被当假按钮误删。放在属性木框正下方（属性框 65x77 于 +(225,60)，
-		// 底缘 y≈150+60+77=287），按钮居中 x≈225+8，y≈295。点击=重新随机外观（重复检测语义）。
+		// 50x24 存在。放在底部小板、确定/取消上方（板内 y≈323 → 屏幕 charset.y+323），
+		// 点击=重新随机外观（重复检测语义）。
 		try_maple_btn(buttons, Buttons::BtCheckDuplicate, NewChar["BtCheck"],
-			Point<int16_t>(classic_charset_pos.x() + 231, classic_charset_pos.y() + 145),
+			Point<int16_t>(classic_charset_pos.x() + 88, classic_charset_pos.y() + 323),
 			"Creation/step4/BtCheck");
 
 		// 首屏仍是命名态，step4 控件全部先隐藏。
@@ -833,7 +840,6 @@ namespace ms
 
 		randomize_look();
 		newCharLook.set_direction(true);
-
 	}
 
 	void UICommonCreation::load_classic_gender_pool(bool female_flag, nl::node gender_node)
@@ -1228,15 +1234,17 @@ namespace ms
 			const Texture& row = classic_avatar_sel[i][row_enabled[i] ? 0 : 1];
 
 			if (row.is_valid())
-				row.draw(classic_charset_pos + Point<int16_t>(8, 100)
-					+ Point<int16_t>(0, static_cast<int16_t>(i * 18)));
+				// MinMS :57-65 avatarSel at(461,217+19i) → 屏幕 (744,293+19i)；
+				// charset=(733,191)，故相对偏置 (11,102)，行距 19。
+				row.draw(classic_charset_pos + Point<int16_t>(11, 102)
+					+ Point<int16_t>(0, static_cast<int16_t>(i * 19)));
 		}
 
 		// 发色色板内嵌在 15x16 热区里（留 1px 边框）；池为空时不呈现。
 		for (size_t i = 0; hairColorEnabled && i < classic_hair_swatches.size(); i++)
 		{
 			Point<int16_t> swatch(classic_charset_pos.x() + 38 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + 100 + 2 * 18);
+				classic_charset_pos.y() + 101 + 2 * 19);
 
 			classic_hair_swatches[i].draw(swatch + Point<int16_t>(1, 1));
 		}
@@ -1247,8 +1255,8 @@ namespace ms
 			const Frame& frame = classic_dice_frames[
 				std::min(classic_dice_frame, classic_dice_frames.size() - 1)];
 
-			frame.draw(DrawArgument(Point<int16_t>(classic_charset_pos.x() + 155,
-				classic_charset_pos.y() + 290)));
+			frame.draw(DrawArgument(Point<int16_t>(classic_charset_pos.x() + 130,
+				classic_charset_pos.y() + 323)));
 		}
 
 		// 四属性表落在面板右侧空白带，避开吊牌 (721,155) 与角色 (627,430)。
