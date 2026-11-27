@@ -119,9 +119,13 @@ namespace ms
 		if (titlebg)
 			sprites.emplace_back(titlebg, title_pos);
 
-		// BeiDou 原生布局判定：Login.img/Title 没有 backgrd/mapleID/PW 贴图，
-		// 面板与控件坐标需要按原客户端硬编码坐标重建。
-		bedou = !titlebg;
+		// 布局路径判定：
+		// - 083：Title（无 backgrd/mapleID/PW）→ bedou=true → 硬编码坐标重建。
+		// - 192：Title_new（自带 backgrd 332x282 + PosByCenter）→ 原生节点驱动布局；
+		//       若走 bedou=true 会用 083 木牌锚点算面板位置而错位。故 192 强制 bedou=false。
+		// 背景不由此处绘制：192 的 Common/frame 是 1x1 锚点（origin 512,384），
+		// 真实背景由 LoginBackground 从 MapLogin192.img 统一绘制。
+		bedou = !titlebg && !LoginSkinAssets::use_192();
 
 		// BeiDou 登录背景（地图 + 外框）由 LoginBackground 统一绘制并跨流程复用，
 		// 因此这里不再自行添加背景 sprite。
@@ -200,6 +204,17 @@ namespace ms
 			bpos_home = button_pos(Title_new["BtHomePage"], 114, 120);
 			bpos_quit = button_pos(Title_new["BtQuit"], 214, 120);
 		}
+		else if (LoginSkinAssets::use_192())
+		{
+			// 192 原生：Title_new/PosByCenter = (-140,-230) 是面板相对视口中心的
+			// 左上角偏移（orange-wz 实测，backgrd 332x282）。据此定位面板，
+			// 输入框/勾选沿用相对面板的 083 通用偏移（192 Title_new 同样带 mapleID/PW）。
+			Point<int16_t> pos_by_center = Title_new["PosByCenter"];
+			panel_pos = screen_center + pos_by_center;
+			account_pos = panel_pos + Point<int16_t>(27, 69);
+			password_pos = account_pos;
+			check_pos = panel_pos;
+		}
 		else
 		{
 			panel_pos = title_pos;
@@ -230,8 +245,12 @@ namespace ms
 		buttons[Buttons::BtNew] = std::make_unique<MapleButton>(Title_new["BtNew"], bpos_new);
 		buttons[Buttons::BtHomePage] = std::make_unique<MapleButton>(Title_new["BtHomePage"], bpos_home);
 		buttons[Buttons::BtQuit] = std::make_unique<MapleButton>(Title_new["BtQuit"], bpos_quit);
-		buttons[Buttons::BtMapleID] = std::make_unique<TwoSpriteButton>(TabD["0"], TabE["0"], Point<int16_t>(344, 246));
-		buttons[Buttons::BtNexonID] = std::make_unique<TwoSpriteButton>(TabD["1"], TabE["1"], Point<int16_t>(344, 246));
+		// Tab 按钮：192 用面板原点 + 192 实测偏移；083 沿用原硬编码 (344,246)。
+		Point<int16_t> tab_pos = LoginSkinAssets::use_192()
+			? panel_pos + Point<int16_t>(0, -16)
+			: Point<int16_t>(344, 246);
+		buttons[Buttons::BtMapleID] = std::make_unique<TwoSpriteButton>(TabD["0"], TabE["0"], tab_pos);
+		buttons[Buttons::BtNexonID] = std::make_unique<TwoSpriteButton>(TabD["1"], TabE["1"], tab_pos);
 
 		if (nexon)
 		{
