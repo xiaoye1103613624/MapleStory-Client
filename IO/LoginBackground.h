@@ -115,7 +115,9 @@ namespace ms
 
 		// 屏幕空间偏移：viewpos = 屏幕中心 - offset。
 		// 参考端 CLogin::ChangeStep 用 IWzGr2D 中心补间在旧/新 step 高度之间滚动，
-		// 时长 300*|new-old|+500 ms；这里沿用同一时长与端点，缓动取平滑 S 曲线。
+		// 时长 300*|new-old|+500 ms；这里沿用同一时长与端点。
+		// 四源深核 2026-11-24 校正：Angel v83 ChangeStep@0x5f58a8 是常量速度线性补间，
+		// 不是平滑 S 曲线（旧注释漂移）；实现 LoginBackground.cpp:77-86 一直是线性。
 		struct Offset
 		{
 			double x;
@@ -131,6 +133,10 @@ namespace ms
 		std::vector<Sprite> bg_layers;
 		Sprite frame;
 		Point<int16_t> frame_topleft;
+		// 192 登录皮肤满屏背景（UI["UI_login192.img"]["back"][0]，1024x768 CANVAS）。
+		// 直接绘制，绕过 MapBackgrounds 对运行时异名 img 的索引问题。
+		Sprite bg192;
+		bool has_bg192 = false;
 
 		// 建角页整屏场景 overlay（冒险家蘑菇村/骑士团凉亭/战神雪亭）。
 		bool has_scene_flag = false;

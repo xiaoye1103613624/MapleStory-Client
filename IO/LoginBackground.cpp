@@ -241,6 +241,20 @@ namespace ms
 			has_frame = true;
 		}
 
+		// 192 登录皮肤：直接读 UI 根下的异名背景（Login192.img 已证明 UI 根能加载
+		// 自定义 img），满屏铺 1024x768，绕过 MapBackgrounds 的 Map001/Map 根索引差异。
+		if (skin192)
+		{
+			nl::node bg = nl::nx::UI["UI_login192.img"]["back"]["0"];
+			if (bg)
+			{
+				// 位图本身即 1024x768 == 视口，直接原始尺寸画，不用 stretch
+				// （stretch 会让 Sprite 的 center/stretch 语义错位，只画左上角一块）。
+				bg192 = Sprite(bg);
+				has_bg192 = true;
+			}
+		}
+
 		enabled = true;
 #endif
 }
@@ -324,6 +338,15 @@ namespace ms
 
 		if (has_backs)
 			backgrounds.drawforegrounds(viewpos.x(), viewpos.y(), alpha);
+
+		// 192 登录皮肤满屏背景：在 083 背景层之后绘制，覆盖纯蓝底。
+		// UI["UI_login192.img"]["back"][0] 是 1024x768 蘑菇村 CANVAS。
+		if (has_bg192)
+		{
+			// CANVAS origin=(512,384)，draw 位置需等于 origin 才能左上角对齐铺满视口。
+			Point<int16_t> o = bg192.get_origin();
+			bg192.draw(o, alpha);
+		}
 
 		// 建角页整屏场景 overlay（绘制在其余背景之后、相框之前）。
 		if (has_scene_flag)

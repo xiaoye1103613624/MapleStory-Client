@@ -46,7 +46,13 @@ namespace ms
 		// 游戏内地图背景 bS 名不变，零回归。
 		nl::node sheet;
 		if (LoginSkinAssets::use_192() && bs_name == "UI_login")
+		{
+			// 异名背景部署在 Data/Map/Back（Map 根），而 backsrc 可能指向 Map001/Back。
+			// 两个根都试，否则 sheet_valid=0 导致登录背景纯蓝。
 			sheet = backsrc["UI_login192.img"];
+			if (!sheet)
+				sheet = nl::nx::Map["Back"]["UI_login192.img"];
+		}
 		if (!sheet)
 			sheet = backsrc[bs_name + ".img"];
 
