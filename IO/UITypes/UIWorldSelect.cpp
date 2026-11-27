@@ -125,6 +125,14 @@ namespace ms
 	static constexpr int16_t CH_PANEL_W = 449;
 	static constexpr int16_t CH_PANEL_H = 233;
 
+	// [192 整链] 帧节点辅助：083 的 normal 直接是 canvas；192 的 normal 下挂 "0" 子帧，多包一层。
+	static nl::node ws_frame(nl::node n)
+	{
+		if (!n) return n;
+		if (LoginSkinAssets::use_192() && n["0"]) return n["0"];
+		return n;
+	}
+
 	// ---- Angel 083 权威锚点（2026-11-12；废弃 BeiDou 截图 / signboard 经验 Δ）----
 	// CUIWorldSelect ctor 0x6246CE：CreateDlg(-140,-804,400,100)。
 	// m08208 ②：木牌行/旗标经两端 x 互相关定为已对齐
@@ -303,9 +311,27 @@ namespace ms
 		nl::node Common = Login["Common"];
 		nl::node WorldSelect = Login["WorldSelect"];
 
-		worldsrc = WorldSelect["BtWorld"];
-		worldnamesrc = WorldSelect["world"];
-		channelsrc = WorldSelect["channel"];
+		// [192 整链] 192 模式世界页节点体系与 083 不同层，做受控映射：
+		//   083 worldsrc=BtWorld/<id>  ← 192 BtWorld/release 下 button:N（每个含 id 属性）
+		//   083 channelsrc/channel/N   ← 192 BtChannel/button:N
+		//   083 BtGoworld              ← 192 BtChannel/button:GoWorld
+		// 世界名/频道底板在 192 无对应位图节点，保持空 Texture（不崩），由 LoginBackground 背景承托。
+		const bool skin192 = LoginSkinAssets::use_192();
+		nl::node ws_gateway = LoginSkinAssets::ui_node("Gateway.img");
+		if (skin192)
+		{
+			worldsrc = WorldSelect["BtWorld"]["release"];
+			channelsrc = WorldSelect["BtChannel"];
+			// 192 频道底板：Gateway.img/WorldSelect/backgrnd2（1024×768），挂到 Texture。
+			if (nl::node bg192 = ws_gateway["WorldSelect"]["backgrnd2"])
+				channels_background = Texture(bg192);
+		}
+		else
+		{
+			worldsrc = WorldSelect["BtWorld"];
+			channelsrc = WorldSelect["channel"];
+		}
+		worldnamesrc = WorldSelect["world"];  // 192 无此节点，取空（world_textures 空）
 
 		// 禁止再挂静态 WorldSelect/scroll/0/0（双卷轴）。展开仅由 scroll_open
 		// 播于 Angel 频道窗局部 (-38,-141)；地图 signboard 装饰不叠 UI 静态帧。
@@ -315,8 +341,10 @@ namespace ms
 		// 页面专属组件（进入游戏页等 in-game 帧 frac≈0.59）。此牌原钉 (8,8) 系
 		// :163 旧注释错引截图，实测证伪后移除绘制；ESC→退出确认走
 		// button_pressed(BtExit) 的 id 分发，不依赖按钮实例，键位行为保留。
+		nl::node goworld_node = skin192 ? WorldSelect["BtChannel"]["button:GoWorld"]
+		                                : WorldSelect["BtGoworld"];
 		buttons[Buttons::BtGoWorld] = std::make_unique<MapleButton>(
-			WorldSelect["BtGoworld"],
+			goworld_node,
 			channelsrc_pos + WS_GOWORLD_OFF
 		);
 		buttons[Buttons::BtGoWorld]->set_active(false);
@@ -382,26 +410,29 @@ namespace ms
 			Point<int16_t>(WS_SIDEBAR_X, WS_SIDEBAR_Y2)
 		);
 
-		channels_background = WorldSelect["chBackgrn"];
+		if (!skin192)
+			channels_background = WorldSelect["chBackgrn"];
 		// m08208 ③④：orange-wz 真节点 WorldSelect/scroll/0/3 = 513x401「卷轴打开态」
 		// （顶部木轴 + 羊皮纸主体 + 底部卷起木轴）。目标帧全帧 alpha-NCC=0.7546@
 		// (398,139)（ui_r4/measure_r4_scroll_full.json）。播完常驻此帧即补上底部卷起
 		// 羊皮纸 UI 与「到选择的世界去」按钮下背景，且保持卷轴为打开态。
-		channels_scroll_open = WorldSelect["scroll"]["0"]["3"];
+		if (!skin192)
+			channels_scroll_open = WorldSelect["scroll"]["0"]["3"];
 
 		for (uint16_t i = 0; i < Buttons::BtGoWorld - Buttons::BtChannel0; i++)
 		{
 			std::string channel = std::to_string(i);
-
+			nl::node ch_normal = skin192 ? channelsrc["button:" + channel]["normal"]
+			                             : channelsrc[channel]["normal"];
 			buttons[Buttons::BtChannel0 + i] = std::make_unique<TwoSpriteButton>(
-				channelsrc[channel]["normal"],
-				channelsrc[channel]["normal"],
+				ws_frame(ch_normal),
+				ws_frame(ch_normal),
 				channelsrc_pos - Point<int16_t>(CH_PANEL_W / 2, CH_PANEL_H / 2) + channel_cell_offset(i)
 			);
 			buttons[Buttons::BtChannel0 + i]->set_active(false);
 
 			// maximum = 条宽；update 传入 0..1 负载比例（见 change_world）。
-			Texture gauge_tex(channelsrc["chgauge"]);
+			Texture gauge_tex(channelsrc[skin192 ? "gauge" : "chgauge"]);
 			channel_gauge[i] = Gauge(
 				Gauge::Type::WORLDSELECT,
 				gauge_tex,
@@ -426,11 +457,13 @@ namespace ms
 		// 不预创建 BtWorld/e 空木牌：Map Obj signboard 已有空挂板，
 		// 15 个 active 的 e 会盖住真实世界牌，观感就是「木牌全空」。
 		// 世界列表到达后由 draw_world() 按实际条目创建。
+		// [192 整链] 空牌源：083 用 BtWorld/e；192 无 e，用 release/button:0 作占位。
+		nl::node world_empty = skin192 ? worldsrc["button:0"] : worldsrc["e"];
 		for (uint8_t i = 0; i < WS_MAX_WORLDS; i++)
 		{
 			buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-				worldsrc["e"]["normal"]["0"],
-				worldsrc["e"]["mouseOver"]["0"],
+				ws_frame(world_empty["normal"]),
+				ws_frame(world_empty["mouseOver"]),
 				worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 			);
 			buttons[Buttons::BtWorld0 + i]->set_active(false);
@@ -1183,11 +1216,12 @@ namespace ms
 		{
 			LOG(LOG_INFO, "[WorldSelect] draw_world: empty world list (count=0)");
 			// 正确截图：无世界时仍显示一排空木牌（BtWorld/e）。
+			nl::node empty_src = LoginSkinAssets::use_192() ? worldsrc["button:0"] : worldsrc["e"];
 			for (uint8_t i = 0; i < WS_MAX_WORLDS; i++)
 			{
 				buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-					worldsrc["e"]["normal"]["0"],
-					worldsrc["e"]["mouseOver"]["0"],
+					ws_frame(empty_src["normal"]),
+					ws_frame(empty_src["mouseOver"]),
 					worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 				);
 				buttons[Buttons::BtWorld0 + i]->set_active(true);
@@ -1211,12 +1245,30 @@ namespace ms
 			}
 
 			std::string world_str = std::to_string(world.id);
-			nl::node worldbtn = worldsrc[world_str];
-
-			if (!worldbtn || !worldbtn["normal"]["0"])
-				worldbtn = worldsrc["0"];
-			if (!worldbtn || !worldbtn["normal"]["0"])
-				worldbtn = worldsrc["e"];
+			// [192 整链] 192 世界牌按 release/button:N（N=0..13，含 id 属性）遍历，
+			// 找 id==world.id 的槽取图；找不到回落 button:0。
+			nl::node worldbtn;
+			if (LoginSkinAssets::use_192())
+			{
+				worldbtn = worldsrc["button:0"];
+				for (nl::node b : worldsrc)
+				{
+					std::string bn = b.name();
+					if (bn.rfind("button:", 0) == 0 && b["id"].get_integer() == world.id)
+					{
+						worldbtn = b;
+						break;
+					}
+				}
+			}
+			else
+			{
+				worldbtn = worldsrc[world_str];
+				if (!worldbtn || !worldbtn["normal"]["0"])
+					worldbtn = worldsrc["0"];
+				if (!worldbtn || !worldbtn["normal"]["0"])
+					worldbtn = worldsrc["e"];
+			}
 
 			nl::node normal = worldbtn["normal"]["0"] ? worldbtn["normal"]["0"] : worldbtn["normal"];
 			nl::node over = worldbtn["mouseOver"]["0"] ? worldbtn["mouseOver"]["0"] : normal;
@@ -1238,11 +1290,12 @@ namespace ms
 		);
 
 		// 正确截图：世界牌右侧填满空木牌 e。
+		nl::node fill_empty = LoginSkinAssets::use_192() ? worldsrc["button:0"] : worldsrc["e"];
 		for (uint8_t i = filled; i < WS_MAX_WORLDS; i++)
 		{
 			buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-				worldsrc["e"]["normal"]["0"],
-				worldsrc["e"]["mouseOver"]["0"],
+				ws_frame(fill_empty["normal"]),
+				ws_frame(fill_empty["mouseOver"]),
 				worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 			);
 			buttons[Buttons::BtWorld0 + i]->set_active(true);
