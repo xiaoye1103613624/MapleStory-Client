@@ -55,7 +55,53 @@
 - 诚实边界：该截图来自含临时自动截图代码的诊断构建；删除临时代码后重新构建部署（SHA `77037a66…`），渲染逻辑（bg192 Sprite/绘制顺序）未变，仅移除了截图钩子。临时诊断代码/日志/_skin_debug/_bg_debug/_autoshot 及我写的 PrintScreen 脚本均已清理。
 
 ## 当前 live 状态
-- 配置 `ui.login_skin=192`、`ui.create_char=classic`。
-- live exe SHA `77037a6639a96c0e`（干净最终构建，实时核对 MATCH）。
+- 配置 `ui.login_skin=192`、`ui.create_char=classic`、`login.auto=false`、账号 `admin`（2026-11-27 17:5x 复核还原）。
+- live exe SHA `217986d23fcdd371aff66e85ae3f28cf1220bd852f2449543eff1ac38ff26047`（2026-11-27 从回滚后干净源码重建部署，实时核对 MATCH，0 个 QA 钩子 token）。历史记录里的 `77037a66…` / `5ae4ac6c…` 均为含临时钩子的中间构建，已作废——再次印证「声明已部署前必须实时核对 live SHA」。
 - W1 异名资源：Login192/Logo192/Gateway192/MapLogin192/login192场景/UI_login192背景 全部入库，083 原件保留。
 - 回退：改 `xy-config.yaml` 的 `login_skin: 083` 重启。
+
+## 补验：192 皮肤下「登录→频道→角色列表」是否整链打通（2026-11-27 17:xx，用户提问 + 复用 083 回车链）
+> 证据口径：本节结论为**本端真机自截图**（游戏进程内 `glReadPixels` 自动截图）+ 源码行号证据；截图均为当前端（xy live，192 skin）实机画面，非参考端。
+
+### 用户两问的结论（点到面）
+1. **192 登录后到频道页、角色选择页是完整一条链，不只是换一张 UI 皮肤吗？**
+   - **结论：外壳皮肤贯穿整链，业务链是现成的 083 协议链，二者是叠加关系，不是「只换登录页一张图」。** 192 皮肤资源（蘑菇村背景 `UI_login192.img`、字标、5 职业场景 `login192.img`）由 `LoginBackground` 统一绘制，登录/频道/选角/创角各态共用同一背景层（源码：`UIStateLogin::draw` `IO/UIStateLogin.cpp:66-84` 每帧画 `LoginBackground`，各 step 窗口叠加其上）。
+   - 但**频道页本身并未做 192 资源适配**：192 `WorldSelect` 节点结构（`BtWorld/release`、`BtChannel` 组合控件）与 083（`world/channel/alert` 图片列表）是重构级差异，当前 `UIWorldSelect` 仍按 083 节点取数 → **192 模式下频道页面板渲染为空**（见证据 02，只有背景 + 左上角 `SCANIA CH.1` 文字，无服务器/频道按钮）。选角页则能完整渲染（证据 03/04）。
+   - 因此准确说法：**登录页/选角页是 192 皮肤真机闭环；频道页只换了背景皮肤、面板未适配 192 节点**——这是 residual gap，不是「整链全好」。
+2. **复用 083 的回车登录/选频道/选角色，能否直接进登录页→频道页→角色列表？**
+   - **结论：能，已真机跑通（走真实服务端协议，非 UI 空壳）。** 复用现成链：`UILogin.cpp:670`（RETURN→`login()`）、`UIWorldSelect.cpp:1086-1100/1149-1162`（一路回车选世界→选频道→进选角）、`UICharSelect.cpp:967-989`（回车确认→进游戏）；且 `UIWorldSelect.cpp:448-468` 在 `auto_login` 下构造期直接下发 `CharlistRequestPacket(worldid, channel)` 跳到选角。
+   - 真机验证方式：`xy-config.yaml` 置 `login.auto=true` + 有效测试账号（admin2），客户端以真实协议登录；用临时多阶段截图钩子间隔抓帧。证据：
+     - 01 `01-loginwait-192skin.png`：192 蘑菇村背景 + 「正在连接到服务器」→ 真实发包登录中。
+     - 02 `02-worldselect-192skin-empty.png`：`DS_QA_HOLD_WORLD=1` 停在世界页 → 192 背景铺满但**面板空**（上述 gap）。
+     - 03/04 `03/04-charselect-192skin.png`：真实数据选角页——`SCANIA CH.1` + 3 个角色槽 + 创建/删除角色按钮，192 背景铺满 → **选角页整链真机闭环**。
+   - 早期一次误入游戏（qa2=上海地图 LV850 战士）也佐证 auto+回车链能一路走到进游戏（真实协议完整闭环）。
+
+### 临时钩子与产物清理（本轮）
+- 全部临时 QA 钩子（`Window.cpp` 多阶段截图/`UIStateLogin.cpp` DS_QA_PAGE 跳页/`UIWorldSelect.cpp` DS_QA_HOLD_WORLD）已 `git checkout HEAD --` 回滚，**源码零残留**（`grep DS_QA/QA-SHOT/QA-JUMP/QA-HOLD` 零命中）。
+- 证据归档：`evidence/loginskin-autoflow-20261127/`（4 张 1024×768 PNG，仓库 `.gitignore:216` 忽略 features 下 PNG，故仅落盘 + 此处留 SHA 便于复核）：
+  - `01-loginwait-192skin.png` sha256 `8d6cbb334b12343df3b5506d31b98b3b0e14912224200eea8f9cb98f64b9024b`（登录等待）
+  - `02-worldselect-192skin-empty.png` sha256 `565ad9af726ee3b75a2b2572bb71f8140d33eaab479987886b2066b69d87d385`（世界页面板空）
+  - `03-charselect-192skin.png` sha256 `9a8dd3d5075339cf13d321bde644232e2c0fc40ff51fc08d5cdae9cf8c709155`（真实数据选角页）
+  - `04-charselect-192skin-late.png` sha256 `cbadcb7630ae6c99e7ccbbfd9032c21a0849e6362efa34c51ba3d684c6f4c3f0`
+  - `xy-config.yaml` 已还原 `auto:false`、账号 `admin`；临时 `MapleStoryQA.exe` 与 live 临时截图已删除；live `MapleStory.exe` 已从回滚后的干净源码重建部署（`217986d23f…`，0 QA token），干净产物与 QA 诊断构建完全隔离。
+
+### 残留 gap（明确未做，不假装闭环）
+- 频道页 192 节点适配（`BtWorld/release`、`BtChannel` 组合控件 → 083 `world/channel/alert` 语义映射）未做；当前 192 模式频道页面板空白。若用户要「频道页也 192 化」，这是明确下一步（需 REA/orange-wz 解析 192 WorldSelect 节点 + 当前端真机截图校准）。
+
+## 192 整链 30 职业可创建 — W1/W2 交付（2026-11-27 晚，用户拍板范围扩大）
+> 用户拍板：192 模式整链全部按 192；30 职业全部真能创建（否决"25 置灰"）；接受 W1 口径「先能建能进图，技能/转职链另项目」；授权改 s9。计划见 `PLAN-192-FULLCHAIN-v2.md`。
+
+### 已提交
+| 仓 | commit | 内容 |
+|---|---|---|
+| s9 | `8c04678e0a` | W1 服务端：`creator.JobType`（192 type code 0-27/1000-1003 → s9 Job，job 字段=100000+type 分流）、`Job` 补 25 高版本 id + zh/en i18n、`CreateCharHandler.handle192` 早退 + `MakeCharInfoValidator` ThreadLocal 跳 083 池校验、`JobTypeCreator` 参数化出生规格。`mvn compile EXIT=0`。 |
+| client | `53d31dd2` | W2 客户端：`UICommonCreation` packetJob 覆盖构造 + `load_char_look` 读异名 `MakeCharInfo192.img` 缺键回落 000；`UIRaceSelect` 192 模式 30 职业全可选、`enter_creation/send_naming_result` 走通用创角。MSBuild EXITCODE=0。 |
+
+### 资源（live，实时核对）
+- `Data/Etc/MakeCharInfo192.img`（35,204B，sha256 `dfa5f003959af1cd7533e3ecdd412a89e34afa60f5ecf0456c337775b224921c`）：从 192 服务端 `MakeCharInfo.img.xml`（48 职业键，纯 imgdir/int/string 无 canvas）经 `tools/_build_makecharinfo192.py` 用 orange-wz `create_img_file`+2959 条 `mutate_nodes`+`save_as`+`batch_convert_key(GMS,verify:true)` 重建；异名部署，083 `MakeCharInfo.img`(2910B) 保留。启动后 `Data/.nxcache/Etc.nx` 自动重生成（4,193,855B，字节含 `MakeCharInfo192`）→ 客户端可见。
+- live exe SHA `217986d23fcdd371aff66e85ae3f28cf1220bd852f2449543eff1ac38ff26047`（未变）；配置 `auto:false / admin / create_char:classic / login_skin:192`。
+
+### 诚实边界（未做，不宣称可用）
+- **W1 的 25 职业是"能建行+能进图"**：s9 系统按 083 id 组织，`Job.getJobStyleInternal` 对新 id 回落 BEGINNER、`GameConstants.getSkillBook` 返回 0、客户端 Skill.nx 无对应技能 → 无可用技能/职业行为（用户已接受此口径，技能/转职链另项目）。
+- **W2 真机点选 30 职业 + 发包未验**：本会话按现有 WZ/XML 证据实现，未做真机 GUI 点测（UIPI）。192 各职业专属外观暂回落冒险家模板 `000`，非最终外观。
+- **W3（世界/频道页 192 节点重建）未实现**：192 `Login192.img/WorldSelect` 12 子节点（`BtWorld{release/button:N}`、`BtChannel{button:0..39,button:GoWorld}`、`BtGateway`、`waitingQueue`）与 083 代码读的 8 节点（world/channel/BtGoworld/alert/chBackgrn/scroll/BtViewChoice）是重构级差异；`Gateway192.img/WorldSelect` 有 `backgrnd2/3`=1024×768 背景。当前 192 模式频道页面板空白（`02-worldselect-192skin-empty.png`）。这是整链视觉闭环的唯一真阻塞，需在下一波做节点映射 + 真机自截图校准。
