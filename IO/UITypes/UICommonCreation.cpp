@@ -1439,7 +1439,9 @@ namespace ms
 					buttons[Buttons::BtNo]->set_state(Button::State::NORMAL);
 				};
 
-				UI::get().emplace<UILoginNotice>(UILoginNotice::Message::NAME_IN_USE, onok);
+				// [修复] NAME_IN_USE(=5) 的 WZ 位图 text/5 实为「该账号已登陆」，
+				// 正确的「角色名已存在」在 text/8 = NAME_IN_USE2。改用 NAME_IN_USE2。
+				UI::get().emplace<UILoginNotice>(UILoginNotice::Message::NAME_IN_USE2, onok);
 			}
 		}
 	}
