@@ -529,7 +529,9 @@ namespace ms
 			yes_pos = Point<int16_t>(748, 333);
 			no_pos = Point<int16_t>(822, 333);
 			slot_pos = Point<int16_t>(28, 104);
-			avatar_pos = Point<int16_t>(627, 430);
+			// [原生对齐] MinMS :496 newchar at(360,348)+LAYOUT_OFFSET(283,76)=(643,424)；
+			// 旧 (627,430) 脚底偏下 6px，上移到原生站台位置。
+			avatar_pos = Point<int16_t>(643, 424);
 		}
 		else if (className == "cygnusKnight")
 		{
@@ -575,11 +577,11 @@ namespace ms
 		// 角色名支持中文输入（classic 版）。
 		newCharName.set_accept_unicode(true);
 
-		// [修复] 真机自截图实证：旧 (0,15) 把文字基线压到木槽下缘之外（字掉到框外）。
-		// 木槽相对吊牌 (28,102) 高 25，文字基线应在槽内中线偏下约 y=8~10。
-		// 取 (0,3)：Textfield 内 text_pos=bounds LT+shift，bounds LT=newCharNamePos(749,259)，
-		// A12M 基线在字形顶部 +11 左右 → 字覆盖 y≈259+3-11..259+3+2 = 251..264，落在木槽 257..285 内。
-		classic_name_shift = Point<int16_t>(0, 3);
+		// [修复] 真机自截图量测（2026-11-28）：木槽 y≈257..285（中心 271），
+		// (0,3) 时文字亮像素落在 y=274..280，整体偏低约 3~9px。文字与光标竖线已由
+		// Textfield marker_y=ink_offset() 对齐，故只需把整行文字上移到槽中心：取 (0,-4)，
+		// 文字亮像素 ≈262..268，居中于槽。
+		classic_name_shift = Point<int16_t>(0, -4);
 		newCharName.set_text_shift(classic_name_shift);
 		confirmed_name = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE);
 
@@ -1238,6 +1240,23 @@ namespace ms
 				// charset=(733,191)，故相对偏置 (11,102)，行距 19。
 				row.draw(classic_charset_pos + Point<int16_t>(11, 102)
 					+ Point<int16_t>(0, static_cast<int16_t>(i * 19)));
+		}
+
+		// [原生对齐] MinMS :500-508 每行名称文字画在 at(591,214+19i)=屏幕(874,290+19i)，
+		// 与 9 行一一对齐（脸/发型/发色/肤色/上衣/裤子/鞋/武器/性别）。当前端 classic
+		// 此前只在 modern 分支画名称，外观页 9 行全空——补上。数据已在 :2002-2009 填好。
+		{
+			const Text* names[9] = {
+				&faceName, &hairStyleName, nullptr /*发色色板*/, &skinColorName,
+				&topName, &bottomName, &shoeName, &weaponName, nullptr /*性别*/
+			};
+			for (size_t i = 0; i < 9; i++)
+			{
+				if (!names[i])
+					continue;
+				names[i]->draw(Point<int16_t>(classic_charset_pos.x() + 141,
+					classic_charset_pos.y() + 99 + static_cast<int16_t>(i * 19)));
+			}
 		}
 
 		// 发色色板内嵌在 15x16 热区里（留 1px 边框）；池为空时不呈现。
