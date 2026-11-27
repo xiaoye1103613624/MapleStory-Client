@@ -397,15 +397,24 @@ namespace ms
 		// 改为：按 class_map 找每个可玩职业的真实槽位并放行，其余全灰（192 的 30 职业
 		// 全部显示但只有 5 个可选，25 个用 buttonDisabled 置灰占位）。
 		std::fill(class_isdisabled.begin(), class_isdisabled.end(), true);
-		const uint16_t playable[] = {
-			Classes::EXPLORERS, Classes::CYGNUSKNIGHTS, Classes::ARAN,
-			Classes::EVAN, Classes::DUALBLADE
-		};
-		for (uint16_t cls : playable)
+		if (LoginSkinAssets::use_192())
 		{
-			for (uint16_t slot = 0; slot < class_count; slot++)
-				if (class_map[slot] == cls)
-					class_isdisabled[slot] = false;
+			// [192 整链] 192 模式：30 职业全部可选（type code = Classes 枚举值，
+			// 服务端 JobType 表已逐一映射 Creator）。
+			std::fill(class_isdisabled.begin(), class_isdisabled.end(), false);
+		}
+		else
+		{
+			const uint16_t playable[] = {
+				Classes::EXPLORERS, Classes::CYGNUSKNIGHTS, Classes::ARAN,
+				Classes::EVAN, Classes::DUALBLADE
+			};
+			for (uint16_t cls : playable)
+			{
+				for (uint16_t slot = 0; slot < class_count; slot++)
+					if (class_map[slot] == cls)
+						class_isdisabled[slot] = false;
+			}
 		}
 
 		back = RaceSelect["Back"]["1"]["0"];
@@ -762,6 +771,13 @@ namespace ms
 
 	void UIRaceSelect::send_naming_result(bool nameused)
 	{
+		// [192 整链] 192 模式：命名回包直接转给通用创角窗（TYPE=CLASSCREATION）。
+		if (LoginSkinAssets::use_192())
+		{
+			if (auto creation = UI::get().get_element<UICommonCreation>())
+				creation->send_naming_result(nameused);
+			return;
+		}
 		if (selected_class == Classes::EXPLORERS)
 		{
 			if (auto explorercreation = UI::get().get_element<UIExplorerCreation>())
@@ -795,6 +811,22 @@ namespace ms
 		deactivate();
 
 		LoginUiAssets::log_info(std::string("[RaceSelect] enter creation class=") + std::to_string(selected_class));
+
+		// [192 整链] 192 模式：任意职业走通用创角，job = 100000 + type code（type code 即
+		// Classes 枚举数值，与 197 JobType.type / 192 order 一致）。外观节点缺失由
+		// UICommonCreation 回落 adventurer 模板。083 模式仍走原 5 个派生类，零回归。
+		if (LoginSkinAssets::use_192())
+		{
+			// [192 整链] 外观模板先用冒险家（classType="000"）作占位，真正的职业由
+			// packetJob=100000+type code 传给服务端 JobType 表；192 各职业专属外观
+			// 待后续按 MakeCharInfo192.img 的 job-id 键逐一映射（当前非阻塞）。
+			// 用 "000" 而非 type code 作键，保证 className=adventurer、vCanvasCount=6、
+			// 外观池非空，避免空模板崩页。
+			std::string classType = "000";
+			int32_t packetJob = 100000 + static_cast<int32_t>(selected_class);
+			UI::get().emplace<UICommonCreation>(classType, packetJob);
+			return;
+		}
 
 		if (selected_class == Classes::EXPLORERS)
 			UI::get().emplace<UIExplorerCreation>();

@@ -38,6 +38,9 @@ namespace ms
 		static constexpr bool TOGGLED = false;
 
 		UICommonCreation(const std::string& classType);
+		// [192 整链] 通用创角：packetJob 为 CREATE_CHAR 的 job 字段（192 模式 = 100000 + JobType.type）。
+		// -1 表示走 083 旧 className→job 映射。外观节点按 classType 读取，缺失回落 adventurer。
+		UICommonCreation(const std::string& classType, int32_t packetJob);
 		~UICommonCreation() override;
 
 		void draw(float inter) const override;
@@ -142,6 +145,9 @@ namespace ms
 			{ "2001",	"evan"			},
 			{ "0004",	"dualBlade"		}
 		};
+
+		// [192 整链] >=0 时覆盖 className→job 的旧映射，直接作为 CREATE_CHAR 的 job 发出。
+		int32_t packetJob = -1;
 
 		Text version;
 		Point<int16_t> version_pos;

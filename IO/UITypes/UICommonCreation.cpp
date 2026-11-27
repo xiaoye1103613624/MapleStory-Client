@@ -136,6 +136,16 @@ namespace ms
 		}
 	}
 
+	// [192 整链] 通用创角构造：packetJob>=0 直接覆盖 job 映射；classType 外观节点缺失时
+	// 由 load_char_look()/init_modern() 回落 adventurer 模板。
+	UICommonCreation::UICommonCreation(const std::string& c, int32_t pjob)
+		: UICommonCreation(c)
+	{
+		packetJob = pjob;
+		LoginUiAssets::log_info(std::string("[Creation] mode=192-generic class=") + c
+			+ " packetJob=" + std::to_string(pjob));
+	}
+
 	UICommonCreation::UICommonCreation(const std::string& c) : UIElement(Point<int16_t>(0, 0), Point<int16_t>(800, 600)),
 		classic_mode(false), classic_look_stage(false), classic_creation_sent(false), classic_dice_frame(0),
 		classic_dice_elapsed(0), classic_dice_playing(false),
@@ -1341,7 +1351,12 @@ namespace ms
 				int64_t shoe = shoes[female][shoeIndex];
 				int64_t weapon = weapons[female][weaponIndex];
 
-				if (className == "adventurer")
+				if (packetJob >= 0)
+				{
+					// [192 整链] 192 模式：job = 100000 + JobType.type，服务端据此分派 30 职业。
+					job = packetJob;
+				}
+				else if (className == "adventurer")
 					job = 1;
 				else if (className == "aran")
 					job = 2;
@@ -1947,7 +1962,14 @@ namespace ms
 	{
 		size_t color_count = 0, bottom_count = 0, cape_count = 0;
 
-		nl::node MakeCharInfo = nl::nx::Etc["MakeCharInfo.img"][classType];
+		// [192 整链] 192 模式读异名 MakeCharInfo192.img（48 职业键），缺键回落到冒险家模板。
+		nl::node MakeCharInfoRoot = LoginSkinAssets::use_192()
+			? nl::nx::Etc["MakeCharInfo192.img"] : nl::nx::Etc["MakeCharInfo.img"];
+		if (!MakeCharInfoRoot)
+			MakeCharInfoRoot = nl::nx::Etc["MakeCharInfo.img"];
+		nl::node MakeCharInfo = MakeCharInfoRoot[classType];
+		if (!MakeCharInfo)
+			MakeCharInfo = MakeCharInfoRoot["000"];  // 缺职业键回落冒险家外观模板
 
 		for (nl::node gender_node : MakeCharInfo)
 		{
