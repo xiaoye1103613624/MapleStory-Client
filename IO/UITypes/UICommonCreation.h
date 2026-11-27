@@ -134,6 +134,7 @@ namespace ms
 			BtHairSelect6,
 			BtHairSelect7,
 			BtViewAll,
+			BtCheckDuplicate,   // [重建] step4「重复检测/更新」按钮（原生 NewChar/BtCheck）
 			LENGTH
 		};
 
@@ -204,6 +205,9 @@ namespace ms
 		Texture classic_charset;
 		Texture classic_avatar_sel[9][2];	// [行][0=normal, 1=disabled(不可切换)]
 		Texture classic_stat_tb;
+		// [重建] step4 属性框数值（力量/敏捷/智力/运气）——statTb 位图只有标签，数值需动态绘制。
+		Text classic_stat_values[4];
+		Point<int16_t> classic_stat_values_pos;
 		std::vector<Frame> classic_dice_frames;
 		std::vector<ColorBox> classic_hair_swatches;
 		size_t classic_dice_frame;

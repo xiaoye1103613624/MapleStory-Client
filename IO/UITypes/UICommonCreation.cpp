@@ -575,11 +575,11 @@ namespace ms
 		// 角色名支持中文输入（classic 版）。
 		newCharName.set_accept_unicode(true);
 
-		// A12M 约 12px，FreeType 以 y 为基线，字形可见区约 [y-9, y+3]；
-		// 24px 槽垂直居中需把基线放到 y=15（槽中线 12 + 降部 3）。
-		// 这是字体度量推导（img 无文字基线节点），实机截图可再微调；
-		// 只作用于本窗口，不改通用 Textfield。
-		classic_name_shift = Point<int16_t>(0, 15);
+		// [修复] 真机自截图实证：旧 (0,15) 把文字基线压到木槽下缘之外（字掉到框外）。
+		// 木槽相对吊牌 (28,102) 高 25，文字基线应在槽内中线偏下约 y=8~10。
+		// 取 (0,3)：Textfield 内 text_pos=bounds LT+shift，bounds LT=newCharNamePos(749,259)，
+		// A12M 基线在字形顶部 +11 左右 → 字覆盖 y≈259+3-11..259+3+2 = 251..264，落在木槽 257..285 内。
+		classic_name_shift = Point<int16_t>(0, 3);
 		newCharName.set_text_shift(classic_name_shift);
 		confirmed_name = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE);
 
@@ -728,6 +728,24 @@ namespace ms
 
 		classic_stat_tb = NewChar["statTb"];
 
+		// [重建] 属性框数值：statTb 位图（65x77）只烘焙了「力量/敏捷/智力/运气」四个标签，
+		// 数值必须动态画。初始值取权威 v83/197 新手默认 STR=12/DEX=5/INT=4/LUK=4
+		// （197 MapleCharacter.java:781-784、s9 CharacterFactoryRecipe:46/66-67），
+		// 按职业主属性微调（战神=力量主、龙神=智力主、双刀=运气主…仅展示用）。
+		{
+			int32_t base_stats[4] = { 12, 5, 4, 4 };  // 力/敏/智/运（冒险家基础）
+			if (className == "cygnusKnight") { base_stats[0] = 12; base_stats[1] = 5; }  // 骑士团近战主力量
+			else if (className == "aran") { base_stats[0] = 12; }                          // 战神主力量
+			else if (className == "evan") { base_stats[2] = 12; }                          // 龙神主智力
+			else if (className == "dualBlade") { base_stats[3] = 12; }                     // 双刀主运气
+			for (size_t i = 0; i < 4; i++)
+				classic_stat_values[i] = Text(Text::Font::A11M, Text::Alignment::RIGHT,
+					Color::Name::BLACK, std::to_string(base_stats[i]));
+		}
+		// statTb 木框当前绘制于 classic_charset_pos+(225,60)，标签文字在框左侧约 x=6..40；
+		// 数值右对齐落在标签右侧空白（框宽 65，数值区 x≈44..62，行距 19）。
+		classic_stat_values_pos = classic_charset_pos + Point<int16_t>(225 + 44, 60);
+
 		// dice/0..3 无 delay：手动帧播放并定格末帧，避开循环 Animation 永真陷阱。
 		if (nl::node dice = NewChar["dice"])
 		{
@@ -799,6 +817,13 @@ namespace ms
 		buttons[Buttons::BtDice] = std::make_unique<AreaButton>(
 			Point<int16_t>(classic_charset_pos.x() + 150, classic_charset_pos.y() + 285),
 			Point<int16_t>(55, 45));
+
+		// [重建] 原生 step4「重复检测」按钮（用户称"更新按钮"）：资产 NewChar/BtCheck
+		// 50x24 存在，之前被当假按钮误删。放在属性木框正下方（属性框 65x77 于 +(225,60)，
+		// 底缘 y≈150+60+77=287），按钮居中 x≈225+8，y≈295。点击=重新随机外观（重复检测语义）。
+		try_maple_btn(buttons, Buttons::BtCheckDuplicate, NewChar["BtCheck"],
+			Point<int16_t>(classic_charset_pos.x() + 231, classic_charset_pos.y() + 145),
+			"Creation/step4/BtCheck");
 
 		// 首屏仍是命名态，step4 控件全部先隐藏。
 		disable_char_look();
@@ -1226,8 +1251,15 @@ namespace ms
 		}
 
 		// 四属性表落在面板右侧空白带，避开吊牌 (721,155) 与角色 (627,430)。
+		Point<int16_t> stat_origin = classic_charset_pos + Point<int16_t>(225, 60);
 		if (classic_stat_tb.is_valid())
-			classic_stat_tb.draw(classic_charset_pos + Point<int16_t>(225, 60));
+			classic_stat_tb.draw(stat_origin);
+
+		// [重建] 属性数值右对齐画在标签右侧（statTb 只有标签位图，无数值）。
+		// 标签行：力量/敏捷/智力/运气，位图内 y 约 6/25/44/63（行距19），x 标签区≈6..40。
+		for (size_t i = 0; i < 4; i++)
+			classic_stat_values[i].draw(Point<int16_t>(classic_stat_values_pos.x(),
+				stat_origin.y() + static_cast<int16_t>(6 + i * 19)));
 
 		newCharLook.draw(newAvatarPos, inter);
 
@@ -1418,6 +1450,16 @@ namespace ms
 		{
 			Sound(Sound::Name::SCROLLUP).play();
 			ViewAllCharPacket().dispatch();
+			return Button::State::NORMAL;
+		}
+		else if (buttonid == Buttons::BtCheckDuplicate && classic_mode && classic_look_stage)
+		{
+			// [重建] 「重复检测/更新」按钮：重新随机外观 = 原生重复检测语义（换一套外观）。
+			Sound(Sound::Name::SCROLLUP).play();
+			randomize_look();
+			classic_dice_frame = 0;
+			classic_dice_elapsed = 0;
+			classic_dice_playing = !classic_dice_frames.empty();
 			return Button::State::NORMAL;
 		}
 		else if (buttonid == Buttons::BtStart)
@@ -2149,6 +2191,7 @@ namespace ms
 			set_active(Buttons::BtDice, true);
 			set_active(Buttons::BtGenderMale, true);
 			set_active(Buttons::BtGenderFemale, true);
+			set_active(Buttons::BtCheckDuplicate, true);  // [重建] 重复检测/更新按钮，仅外观页
 		}
 	}
 
@@ -2201,6 +2244,7 @@ namespace ms
 			set_active(Buttons::BtDice, false);
 			set_active(Buttons::BtGenderMale, false);
 			set_active(Buttons::BtGenderFemale, false);
+			set_active(Buttons::BtCheckDuplicate, false);  // [重建] 命名态隐藏重复检测按钮
 		}
 	}
 
