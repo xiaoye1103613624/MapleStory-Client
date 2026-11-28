@@ -529,9 +529,8 @@ namespace ms
 			yes_pos = Point<int16_t>(748, 333);
 			no_pos = Point<int16_t>(822, 333);
 			slot_pos = Point<int16_t>(28, 104);
-			// [原生对齐] MinMS :496 newchar at(360,348)+LAYOUT_OFFSET(283,76)=(643,424)；
-			// 旧 (627,430) 脚底偏下 6px，上移到原生站台位置。
-			avatar_pos = Point<int16_t>(643, 424);
+			// [截图校准] 参考图角色脚底 y≈400，旧 (643,424) 偏低 24px。
+			avatar_pos = Point<int16_t>(643, 400);
 		}
 		else if (className == "cygnusKnight")
 		{
@@ -539,7 +538,8 @@ namespace ms
 			yes_pos = Point<int16_t>(756, 336);
 			no_pos = Point<int16_t>(829, 336);
 			slot_pos = Point<int16_t>(28, 104);
-			avatar_pos = Point<int16_t>(637, 396);
+			// [截图校准] 参考骑士团脚底 y≈398，原 (637,396) 基本对齐，微调 2px。
+			avatar_pos = Point<int16_t>(637, 398);
 		}
 		else
 		{
@@ -547,7 +547,8 @@ namespace ms
 			yes_pos = Point<int16_t>(750, 304);
 			no_pos = Point<int16_t>(824, 304);
 			slot_pos = Point<int16_t>(28, 96);
-			avatar_pos = Point<int16_t>(652, 401);
+			// [截图校准] 参考战神脚底 (643,397)，旧 (652,401) 偏低偏右。
+			avatar_pos = Point<int16_t>(643, 397);
 		}
 
 		nameboard = NewChar["charName"];
@@ -701,21 +702,50 @@ namespace ms
 		}
 
 		// ── 原生 step4「设定角色」外观 / 发色阶段（R1：运行时 NewChar* 节点） ──
-		// 板内锚点来自 charSet 位图逐像素量测（notes/native-step4-layout.md §3）：
-		// 米黄内容区板内 (8,100)-(211,273) 204x174；9 行 avatarSel 200x17 × 18px
-		// 步距 = 162px 恰好容纳；底部小板 x≈22..200, y≈323..377 放骰子 / 性别。
-		// [原生对齐] MinMS UICharCreation.h:82 LAYOUT_OFFSET(283,76) + :56 charSet at(450,115)
-		// → 屏幕 (733,191)，设定角色面板在**右侧**（旧 (323,150) 在左，与原生相反）。
-		// 用户 2026-11-28 拍板「全部按原生改」，按 MinMS 锚点重排整套 step4。
-		classic_charset_pos = Point<int16_t>(733, 191);
+		// [原生定位优先 + 截图校准 2026-11-28]
+		// IMG 证据（orange-wz 导出，见 tools/_nomaterial/）：
+		//   NewChar charSet 225x377、内容亮区板内 y=98..275；
+		//   NewCharKnight charSet 227x377、亮区分段 y=67..103/278..299/321..373；
+		//   NewCharAran   charSet 270x272（更矮）、空白羊皮纸亮区 y=62..101/238..252。
+		//   avatarSel 三职业完全相同 200x17 自带烘焙行标签（"脸"等）。
+		// 名称木牌顶部实测（用户参考图）：冒险家 y≈183、骑士团 y≈179、战神 y≈188，
+		// 与各自 sign_pos.y(155/155/166) 相差约 +25~28；外观木牌顶部须与名称木牌齐平，
+		// 故 charset_pos.y 取 sign_pos.y + 与名称牌相同的顶部偏移基准，alpha亮区顶即内容顶。
+		// 屏幕 x 仍取 MinMS 原生右侧 733。
+		// 标题带与名称木牌顶部齐平（截图量测：名称牌REF y=183/180/188，
+		// 外观牌标题带随 charSet 板内标题高度不同，按职业补偿）。
+		{
+			int16_t title_lift = 0;
+			if (className == "cygnusKnight") title_lift = 15; // 骑士团标题板内偏低15px
+			else if (className == "aran") title_lift = 3;     // 战神偏低3px
+			classic_charset_pos = Point<int16_t>(733, sign_pos.y() - title_lift);
+		}
 
-		// 确定/取消随阶段下移（MinMS :433-434 外观态 at(486,445)/(560,445)
-		// =(769,521)/(843,521)），与面板底部小板一体。命名态坐标（:555-556 的
-		// classic_yes_name/no_name）已实机验证，保持不动。
+		// 按职业 charSet 结构配置 9 行与底部小板：
+		// 冒险家/骑士团：charSet 高 377，内容板内 y≈98..275 → 9 行 stride 19、首行 y=102；
+		// 战神：charSet 高 272，内容板内 y≈90..235（145px）→ 9 行压缩 stride 16、首行 y=96，
+		//       底部小板（确认/取消/骰子）上移到 y≈236，避免溢出空白羊皮纸。
+		if (className == "aran")
+		{
+			classic_row_stride = 16;
+			classic_row_origin = Point<int16_t>(11, 96);
+			classic_name_col = Point<int16_t>(141, 93);
+			classic_footer_origin = Point<int16_t>(150, 236);
+		}
+		else
+		{
+			classic_row_stride = 19;
+			classic_row_origin = Point<int16_t>(11, 102);
+			classic_name_col = Point<int16_t>(141, 99);
+			classic_footer_origin = Point<int16_t>(150, 323);
+		}
+
+		// 确定/取消随阶段下移，与面板底部小板一体：外观态按钮 y = charset_pos.y + 底部小板 + 偏移。
+		// 命名态坐标（:555-556 的 classic_yes_name/no_name）已实机验证，保持不动。
 		classic_yes_gender = classic_yes_name;
 		classic_no_gender = classic_no_name;
-		classic_yes_avatar = Point<int16_t>(769, 521);
-		classic_no_avatar = Point<int16_t>(843, 521);
+		classic_yes_avatar = Point<int16_t>(769, classic_charset_pos.y() + (className == "aran" ? 330 : 330));
+		classic_no_avatar = Point<int16_t>(843, classic_charset_pos.y() + (className == "aran" ? 330 : 330));
 
 		classic_charset = NewChar["charSet"];
 
@@ -767,12 +797,13 @@ namespace ms
 		// 右箭头 at(645,216+19i)=(928,292+19i)；charset=(733,191) → 偏置 (71/195, 101+19i)。
 		auto add_look_pair = [&](uint16_t left_id, uint16_t right_id, size_t row)
 		{
-			int16_t y = classic_charset_pos.y() + 101 + static_cast<int16_t>(row * 19);
+			int16_t y = classic_charset_pos.y() + classic_row_origin.y() - 1
+				+ static_cast<int16_t>(row * classic_row_stride);
 
 			try_maple_btn(buttons, left_id, NewChar["BtLeft"],
-				Point<int16_t>(classic_charset_pos.x() + 71, y), "Creation/step4/BtLeft");
+				Point<int16_t>(classic_charset_pos.x() + classic_row_origin.x() + 60, y), "Creation/step4/BtLeft");
 			try_maple_btn(buttons, right_id, NewChar["BtRight"],
-				Point<int16_t>(classic_charset_pos.x() + 195, y), "Creation/step4/BtRight");
+				Point<int16_t>(classic_charset_pos.x() + classic_row_origin.x() + 184, y), "Creation/step4/BtRight");
 		};
 
 		// 原生 avatarSel 贴图自带行标签；真机帧 + 原生 IMG 位图双证行序：
@@ -788,17 +819,19 @@ namespace ms
 		add_look_pair(Buttons::BtShoesLeft, Buttons::BtShoesRight, 6);
 		add_look_pair(Buttons::BtWeaponLeft, Buttons::BtWeaponRight, 7);
 		// row8 = 性别：左右箭头复用性别 id（点左切男/点右切女），底部假按钮撤销。
-		// MinMS :87-88 gender at(521,368)/(645,368)=(804,444)/(928,444)。
 		try_maple_btn(buttons, Buttons::BtGenderMale, NewChar["BtLeft"],
-			Point<int16_t>(classic_charset_pos.x() + 71, classic_charset_pos.y() + 101 + 8 * 19),
+			Point<int16_t>(classic_charset_pos.x() + classic_row_origin.x() + 60,
+				classic_charset_pos.y() + classic_row_origin.y() - 1 + 8 * classic_row_stride),
 			"Creation/step4/GenderLeft");
 		try_maple_btn(buttons, Buttons::BtGenderFemale, NewChar["BtRight"],
-			Point<int16_t>(classic_charset_pos.x() + 195, classic_charset_pos.y() + 101 + 8 * 19),
+			Point<int16_t>(classic_charset_pos.x() + classic_row_origin.x() + 184,
+				classic_charset_pos.y() + classic_row_origin.y() - 1 + 8 * classic_row_stride),
 			"Creation/step4/GenderRight");
 		// capes 池不占原生 9 行（原生无披风行），仍参与随机化但不画箭头。
 
-		// 发色色板：运行时无 hairSelect 专属资产（R6 精简包），
-		// 用 BtLeft 15x16 作热区 + ColorBox 色块作颜色呈现。
+		// 发色色板：运行时无 hairSelect 专属资产（R6 精简包）。
+		// [修复] 旧版用 BtLeft(箭头) 作按钮贴图，8 个挤一起显示成「< < < <」一排箭头；
+		// 改用透明 AreaButton 热区，只让 ColorBox 色块可见。
 		static const Color::Name hair_swatch_colors[8] =
 		{
 			Color::Name::BLACK, Color::Name::BROWN, Color::Name::DARKRED, Color::Name::ORANGE,
@@ -809,12 +842,13 @@ namespace ms
 
 		for (size_t i = 0; i < 8; i++)
 		{
-			// 发色色板落在 row2（y=charset.y+101+2*19），随原生行距 19 一起下移。
-			Point<int16_t> swatch(classic_charset_pos.x() + 38 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + 101 + 2 * 19);
+			// 发色色板落在 row2，随职业行距一起。
+			Point<int16_t> swatch(classic_charset_pos.x() + classic_row_origin.x() + 27 + static_cast<int16_t>(i * 20),
+				classic_charset_pos.y() + classic_row_origin.y() - 1 + 2 * classic_row_stride);
 
-			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtHairSelect0 + i),
-				NewChar["BtLeft"], swatch, "Creation/step4/BtHairSelect");
+			// 透明热区：ColorBox 色块负责可见呈现，避免 BtLeft 箭头占位。
+			buttons[static_cast<uint16_t>(Buttons::BtHairSelect0 + i)] =
+				std::make_unique<AreaButton>(swatch - Point<int16_t>(1, 1), Point<int16_t>(14, 14));
 			classic_hair_swatches.emplace_back(12, 12, hair_swatch_colors[i], 1.0f);
 		}
 
@@ -822,16 +856,16 @@ namespace ms
 		// 之前复用 BtCheck(贴图逐字「重复检测」) 当性别/骰子按钮，画出 3 个假按钮——功能 UI 双重 bug。
 		// 性别已挪到 row8 左右箭头；骰子用透明热区盖在 classic_dice_frames 绘制位，
 		// 用户看到的就是骰子动画本身，不再出现「重复检测」字样。
-		// 底部小板（板内 y≈323..377 → 屏幕 charset.y+323=514）放骰子热区。
+		// 底部小板放骰子热区（按职业底板高度）。
 		buttons[Buttons::BtDice] = std::make_unique<AreaButton>(
-			Point<int16_t>(classic_charset_pos.x() + 130, classic_charset_pos.y() + 323),
+			classic_charset_pos + classic_footer_origin,
 			Point<int16_t>(55, 50));
 
 		// [重建] 原生 step4「重复检测」按钮（用户称"更新按钮"）：资产 NewChar/BtCheck
 		// 50x24 存在。放在底部小板、确定/取消上方（板内 y≈323 → 屏幕 charset.y+323），
 		// 点击=重新随机外观（重复检测语义）。
 		try_maple_btn(buttons, Buttons::BtCheckDuplicate, NewChar["BtCheck"],
-			Point<int16_t>(classic_charset_pos.x() + 88, classic_charset_pos.y() + 323),
+			classic_charset_pos + classic_footer_origin - Point<int16_t>(42, 0),
 			"Creation/step4/BtCheck");
 
 		// 首屏仍是命名态，step4 控件全部先隐藏。
@@ -1236,10 +1270,8 @@ namespace ms
 			const Texture& row = classic_avatar_sel[i][row_enabled[i] ? 0 : 1];
 
 			if (row.is_valid())
-				// MinMS :57-65 avatarSel at(461,217+19i) → 屏幕 (744,293+19i)；
-				// charset=(733,191)，故相对偏置 (11,102)，行距 19。
-				row.draw(classic_charset_pos + Point<int16_t>(11, 102)
-					+ Point<int16_t>(0, static_cast<int16_t>(i * 19)));
+				row.draw(classic_charset_pos + classic_row_origin
+					+ Point<int16_t>(0, static_cast<int16_t>(i * classic_row_stride)));
 		}
 
 		// [原生对齐] MinMS :500-508 每行名称文字画在 at(591,214+19i)=屏幕(874,290+19i)，
@@ -1254,16 +1286,16 @@ namespace ms
 			{
 				if (!names[i])
 					continue;
-				names[i]->draw(Point<int16_t>(classic_charset_pos.x() + 141,
-					classic_charset_pos.y() + 99 + static_cast<int16_t>(i * 19)));
+				names[i]->draw(classic_charset_pos + classic_name_col
+					+ Point<int16_t>(0, static_cast<int16_t>(i * classic_row_stride)));
 			}
 		}
 
 		// 发色色板内嵌在 15x16 热区里（留 1px 边框）；池为空时不呈现。
 		for (size_t i = 0; hairColorEnabled && i < classic_hair_swatches.size(); i++)
 		{
-			Point<int16_t> swatch(classic_charset_pos.x() + 38 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + 101 + 2 * 19);
+			Point<int16_t> swatch(classic_charset_pos.x() + classic_row_origin.x() + 27 + static_cast<int16_t>(i * 20),
+				classic_charset_pos.y() + classic_row_origin.y() - 1 + 2 * classic_row_stride);
 
 			classic_hair_swatches[i].draw(swatch + Point<int16_t>(1, 1));
 		}
@@ -1274,8 +1306,7 @@ namespace ms
 			const Frame& frame = classic_dice_frames[
 				std::min(classic_dice_frame, classic_dice_frames.size() - 1)];
 
-			frame.draw(DrawArgument(Point<int16_t>(classic_charset_pos.x() + 130,
-				classic_charset_pos.y() + 323)));
+			frame.draw(DrawArgument(classic_charset_pos + classic_footer_origin));
 		}
 
 		// 四属性表落在面板右侧空白带，避开吊牌 (721,155) 与角色 (627,430)。

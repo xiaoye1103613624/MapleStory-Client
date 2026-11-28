@@ -202,6 +202,12 @@ namespace ms
 		bool classic_look_stage;
 		bool classic_creation_sent;	// 外观阶段「确定」只发一次包
 		Point<int16_t> classic_charset_pos;
+		// [原生布局] 三职业 charSet 底板不同：冒险家/骑士团 225x377 带-content，
+		// 战神 270x272 空白羊皮纸。按职业配置行距/起点/底部小板，避免统一偏置错位。
+		int16_t classic_row_stride;        // 9 行 avatarSel 行距（冒险家/骑士团19，战神16）
+		Point<int16_t> classic_row_origin; // 首行 avatarSel 相对 charset_pos 的偏置
+		Point<int16_t> classic_name_col;   // 每行名称文字相对 charset_pos 的偏置
+		Point<int16_t> classic_footer_origin; // 底部小板（骰子/BtCheck）相对 charset_pos
 		Texture classic_charset;
 		Texture classic_avatar_sel[9][2];	// [行][0=normal, 1=disabled(不可切换)]
 		Texture classic_stat_tb;
