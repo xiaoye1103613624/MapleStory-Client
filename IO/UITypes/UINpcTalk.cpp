@@ -243,8 +243,19 @@ namespace ms
 			// 旧框 [line.y, line.y + label.height] 比可见文字低大半行：虚线正好落到
 			// 下一行文字中部（「点上面选中的却是下一行」的根因）。
 			const int16_t ls = Text::linespace(Text::Font::A12M);
-			const int16_t ink_top = static_cast<int16_t>(vline - (ls - text.ink_offset()));
-			const int16_t row_bottom = static_cast<int16_t>(ink_top + ls);
+			// 2026-11-26 修复「选项下划线落到下一行字上方」：
+			// drawtext 按基线画字形，墨迹顶 = 基线 - bitmap_top（GraphicsGL::get_ink_offset）。
+			// 旧写法 vline - (ls - ink_offset) 把 bt 与行距相减，随后 row_bottom=ink_top+ls
+			// 中 ls 被抵消，实际横线落在 vline + bt（约基线下方 12px），正好压到下一行墨迹。
+			// 正确取墨迹顶 = 基线 - bt，row_bottom = vline - bt + ls ≈ 基线下方 2px。
+			// 2026-11-28 二次修复（推翻 11-26 改法）：坐标语义已用 GraphicsGL.cpp 钉死——
+			// line.position.y()/c.pos.y() 是【基线】(GraphicsGL.cpp:1879 ay=position.y)，
+			// 字形 char_y = y + ay - bt (:1922)，故墨迹底 = 基线 - bt + bh ≈ 基线+2
+			// (宋体 bt≈10,bh≈12)。11-26 版 row_bottom = vline - ink_offset + ls，
+			// 而 ink_offset = linespace - maxbt (:487)，代入 = vline + maxbt ≈ 基线下方
+			// 10px → 正是用户实拍「横线跑到下一行」。11-26 之前版 vline+3 也偏低。
+			// 正解：画在基线下方 2px（字底）。
+			const int16_t row_bottom = static_cast<int16_t>(vline + 2);
 			const int16_t band_top = top.height() - 1;
 			const int16_t band_bottom = static_cast<int16_t>(band_top + height - TEXT_SLACK);
 			// 可视带用「行基线」判（绘制 Range 按基线裁），不可用墨迹顶，否则首行被误删。

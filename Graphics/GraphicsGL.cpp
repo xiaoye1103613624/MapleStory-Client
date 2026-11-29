@@ -1856,8 +1856,43 @@ namespace ms
 						}
 					}
 
+					// 2026-11-28：名牌框垂直居中修复。旧 bottom = top + h - 2 用
+					// layout.height()=linespace（A13 实测 19px），而 CJK 墨迹高只有
+					// 13px（bt=11,rows=13，freetype 实测 simhei 13px）→ 框比字高 6px，
+					// 多出的空间全堆在框底，视觉上字「贴顶、下方留白」= 用户报的偏上。
+					// 改为按本行墨迹高度对称展开：top=基线-maxbt，bottom=基线+descent，
+					// 上下各留 1px。maxbt 上方已由循环算出，下方墨迹 = rows - maxbt。
 					GLshort top = y + line.position.y() - maxbt;
 					GLshort bottom = top + h - 2;
+					{
+						// 墨迹高 = max(bitmap_top) + max(rows - bitmap_top)，逐字形取各自
+						// 的上下延伸，不能用「最高 bt + 最高 rows」重复计 bt。
+						// simhei 13px 实测：CJK bt=11,rows=13 → 上伸 11、下伸 2，墨迹高 13；
+						// linespace 因 Font.height=14(ASCII) 被算成 19 → 旧框底多留 6px。
+						GLshort maxdescent = 0;
+						for (const Text::Layout::Word& word : line.words)
+						{
+							Font& word_font = fonts[word.font];
+							for (size_t pos = word.first; pos < word.last; )
+							{
+								size_t consumed = 1;
+								const uint32_t cp = utf8_next(text.c_str(), pos, word.last, consumed);
+								pos += consumed;
+								Font::Char* cp_char = nullptr;
+								if (cp < 128) cp_char = &word_font.chars[cp];
+								else { auto it = word_font.wide.find(cp); if (it != word_font.wide.end()) cp_char = &it->second; }
+								if (cp_char)
+								{
+									GLshort desc = static_cast<GLshort>(cp_char->bh - cp_char->bt);
+									if (desc > maxdescent) maxdescent = desc;
+								}
+							}
+						}
+						GLshort ink_h = maxbt + maxdescent;
+						// 上下各留 1px；缺字形兜底时 ink_h 退化为 bt_short+2，仍比 linespace 小。
+						if (ink_h <= 0) ink_h = fonts[id].bt_short + 2;
+						bottom = top + ink_h + 2;
+					}
 					Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f);
 
 					quads.emplace_back(left, right, top, bottom, nulloffset, ntcolor, 0.0f);

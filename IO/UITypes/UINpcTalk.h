@@ -145,7 +145,10 @@ namespace ms
 		//   下页/上页 顶 = s 起点 -25（白区右下角）；Close/OK/Yes/No 顶 = s 起点 +26（蓝条上）。
 		static constexpr int16_t BTN_DY_NEXT = -10;  // 仅 Avatar 皮肤沿用旧式（其无 t/c/s 拼接）
 		static constexpr int16_t BTN_NEXT_FROM_S = -25;
-		static constexpr int16_t BTN_DY_FROM_S = 26;
+		// 2026-11-28 用户确认「偏上」，按实拍像素实测（按钮中心249 vs 蓝带中心254）
+		// 下移 5px：26 → 31。注意 08-31-42 首轮我因读数方向与你体感矛盾而未改，
+		// 现你明确确认偏上，按读数执行。
+		static constexpr int16_t BTN_DY_FROM_S = 31;
 		// 横向（IDA，相对窗宽 W=top.width()）：
 		//   BtOK          = W - 54          （R25 参考帧 474 = 528-54，曾误当成 Next）
 		//   BtNext/BtPrev = W - inset - 68 / W - inset - 122（inset=10；Avatar 皮肤 inset=140）

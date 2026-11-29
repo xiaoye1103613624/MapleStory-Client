@@ -439,6 +439,19 @@ namespace ms
 				{
 					if (pressed)
 					{
+						// 键盘开窗：usable() 失败时写 diag，避免「按了没反应」静默吞键。
+						auto require_usable = [](const char* tag, nl::node node) -> bool
+						{
+							if (UiAssetResolve::usable(node))
+								return true;
+
+							UiAssetResolve::diag_once(
+								std::string("keymap open miss ") + tag,
+								std::string("KeyAction open skipped — asset unusable: ") + tag);
+							LOG(LOG_DEBUG, "UIStateGame: keymap open skipped, asset unusable [" << tag << "]");
+							return false;
+						};
+
 						switch (action)
 						{
 							// ===== §f-keymap 遗留五死键接线（2026-11-06）=====
@@ -464,7 +477,7 @@ namespace ms
 							case KeyAction::Id::MANAGELEGION:
 							{
 								// v83 O(25) = PARTYSEARCH 组队搜索窗（枚举名沿用新版军团管理）。
-								if (UiAssetResolve::usable(UiAssetResolve::window("PartySearch")))
+								if (require_usable("PartySearch", UiAssetResolve::window("PartySearch")))
 									emplace<UIPartySearch>();
 								break;
 							}
@@ -474,6 +487,9 @@ namespace ms
 								// KeyAction.h:55 `MEDALS // FAMILY (v83)` 为编号错位实证。
 								// 开窗前照刷新钮语义请求一次（s9 回 95 FAMILY_INFO_RESULT
 								// 回灌活动窗；登录数据层已有，双保险）。
+								if (!require_usable("Family", UiAssetResolve::window("Family")))
+									break;
+
 								OpenFamilyPacket().dispatch();
 								auto fam = UI::get().get_element<UIFamily>();
 								if (!fam)
@@ -495,7 +511,7 @@ namespace ms
 							{
 								// 只开主装备窗；辅助装备由 UIEquipInventory::sync_side_panels
 								// 贴左上并同开同关（StatusBar 装备钮同路径）。
-								if (UiAssetResolve::usable(UiAssetResolve::equip_panel_root()))
+								if (require_usable("Equip", UiAssetResolve::equip_panel_root()))
 									emplace<UIEquipInventory>(
 										Stage::get().get_player().get_inventory()
 										);
@@ -504,7 +520,7 @@ namespace ms
 							}
 							case KeyAction::Id::ITEMS:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("Item")))
+								if (require_usable("Item", UiAssetResolve::window("Item")))
 									emplace<UIItemInventory>(
 										Stage::get().get_player().get_inventory()
 										);
@@ -513,7 +529,7 @@ namespace ms
 							}
 							case KeyAction::Id::STATS:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window4("Stat")))
+								if (require_usable("Stat", UiAssetResolve::window4("Stat")))
 									emplace<UIStatsInfo>(
 										Stage::get().get_player().get_stats()
 										);
@@ -522,7 +538,7 @@ namespace ms
 							}
 							case KeyAction::Id::SKILLS:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("Skill")))
+								if (require_usable("Skill", UiAssetResolve::window("Skill")))
 									emplace<UISkillBook>(
 										Stage::get().get_player().get_stats(),
 										Stage::get().get_player().get_skills()
@@ -538,7 +554,8 @@ namespace ms
 								// v83 G(17) = GUILD「家族」：用户 2026-11-07 指正，原生是
 								// 「好友/组员/家族/家族联盟/拒绝列表」共用窗的第 3 页签，
 								// 不是独立 UIGuild 浮窗（浮窗仍由底栏社区钮保留入口）。
-								UIUserList::Tab tab;
+								// 初值消 C4701；外层 case 已保证 action∈{FRIENDS,PARTY,BOSSPARTY,GUILD}。
+								UIUserList::Tab tab = UIUserList::Tab::FRIEND;
 
 								switch (action)
 								{
@@ -554,6 +571,8 @@ namespace ms
 									case KeyAction::Id::GUILD:
 										tab = UIUserList::Tab::GUILD;
 										break;
+									default:
+										break;
 								}
 
 								auto userlist = UI::get().get_element<UIUserList>();
@@ -564,7 +583,7 @@ namespace ms
 								}
 								else
 								{
-									if (UiAssetResolve::usable(UiAssetResolve::window("UserList")))
+									if (require_usable("UserList", UiAssetResolve::window("UserList")))
 										emplace<UIUserList>(tab);
 
 									if (userlist && userlist->get_tab() != tab && userlist->is_active())
@@ -575,8 +594,16 @@ namespace ms
 							}
 							case KeyAction::Id::WORLDMAP:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("WorldMap")))
+								// window() 可能先命中无 Border 的现代根；与 UIWorldMap ctor
+								// 回落一致：任一路径有 Border 即可开。
+								nl::node wm = UiAssetResolve::window("WorldMap");
+								nl::node border = wm["Border"];
+								if (!UiAssetResolve::usable(border))
+									border = nl::nx::UI["UIWindow.img"]["WorldMap"]["Border"];
+								if (require_usable("WorldMap/Border", border))
+								{
 									emplace<UIWorldMap>();
+								}
 								break;
 							}
 							case KeyAction::Id::MAPLECHAT:
@@ -592,7 +619,7 @@ namespace ms
 									break;
 								}
 
-								if (!UiAssetResolve::usable(UiAssetResolve::window("socialChatEnter")))
+								if (!require_usable("socialChatEnter", UiAssetResolve::window("socialChatEnter")))
 									break;
 
 								auto chat = UI::get().get_element<UIChat>();
@@ -614,7 +641,7 @@ namespace ms
 							}
 							case KeyAction::Id::QUESTLOG:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("Quest")))
+								if (require_usable("Quest", UiAssetResolve::window("Quest")))
 									emplace<UIQuestLog>(
 										Stage::get().get_player().get_quests()
 										);
@@ -628,7 +655,7 @@ namespace ms
 								if (!UiAssetResolve::usable(keycfg))
 									keycfg = UiAssetResolve::window("KeyConfig");
 
-								if (!UiAssetResolve::usable(keycfg))
+								if (!require_usable("KeyConfig", keycfg))
 									break;
 
 								auto keyconfig = UI::get().get_element<UIKeyConfig>();
@@ -696,25 +723,25 @@ namespace ms
 							}
 							case KeyAction::Id::MONSTERCOLLECTION:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("MonsterBook")))
+								if (require_usable("MonsterBook", UiAssetResolve::window("MonsterBook")))
 									emplace<UIMonsterBook>();
 								break;
 							}
 							case KeyAction::Id::PROFESSION:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("Maker")))
+								if (require_usable("Maker", UiAssetResolve::window("Maker")))
 									emplace<UIMaker>();
 								break;
 							}
 							case KeyAction::Id::EVENT:
 							{
-								// 本端扩展（E 桶）：福利中心（签到/兑换/排行/转职/传送）非 083 原生窗族 —— 083 活 IDB 全库 `*UISpecial*` / `*Fairy*` / `*Welfare*` / `*CheckIn*` / `*Attendance*` 符号命中均为 0（`tools/_ida_r93/special_family.json`），故按 m09729「扩展功能可以不对齐」保留且不改行为；暂时复用 EVENT 键打开（后续若补独立键位须同步服务端 keymap）。旧注释写「095 自定义中文 UI」属依据链污染，round93 按 083 零命中改判本端扩展身份。
-								emplace<UISpecial>();
+								// 与 SoftKey/底栏统一：有 EventList → UIEvent，否则 UISpecial。
+								open_event_window();
 								break;
 							}
 							case KeyAction::Id::CHARINFO:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("UserInfo")))
+								if (require_usable("UserInfo", UiAssetResolve::window("UserInfo")))
 									emplace<UICharInfo>(
 										Stage::get().get_player().get_oid()
 										);
@@ -723,7 +750,7 @@ namespace ms
 							}
 							case KeyAction::Id::CHANGECHANNEL:
 							{
-								if (UiAssetResolve::usable(UiAssetResolve::window("Channel")))
+								if (require_usable("Channel", UiAssetResolve::window("Channel")))
 									emplace<UIChannel>();
 								break;
 							}
@@ -805,6 +832,15 @@ namespace ms
 
 	Cursor::State UIStateGame::send_cursor(Point<int16_t> cursor_position, Cursor::State cursor_state)
 	{
+		// 2026-11-26：tooltip 每帧派发入口统一先清，覆盖所有分支（拖拽图标 / 点击态 /
+		// 光标落空白 / 焦点窗 / 普通元素）。on-slot 的 send_cursor 会在同一帧内重新
+		// show_item/show_equip 挂回，无闪烁。
+		// 旧实现只在「焦点窗 active」(:874) 与「有 front 且未点击」(:904) 两条分支清，
+		// 漏掉 draggedicon / 点击态 / 空白三条路径 —— 用户实拍「装备 tooltip 没有鼠标
+		// 悬浮也一直显示」正是点选后走点击态分支、旧 tooltip 无人清导致常驻。
+		if (tooltipparent != Tooltip::Parent::NONE)
+			clear_tooltip(tooltipparent);
+
 		if (draggedicon)
 		{
 			// 2026-11-22 按方案 A 彻底对齐原生（Angel CDraggableSkill::OnDropped
@@ -933,6 +969,49 @@ namespace ms
 			if (element && element->is_active())
 				element->send_scroll(yoffset);
 		}
+	}
+
+	bool UIStateGame::close_top_window()
+	{
+		// 四源深核 2026-11-24：Esc 通用兜底——关闭最上层的 active 功能窗。
+		// 常驻 HUD（状态栏/聊天栏/小地图/Buff/冷却/临时属性/能量/连击/BossHP/时钟/
+		// 侧边图标/系统消息/鼠标）不参与，避免 Esc 把 HUD 关掉。
+		// 从 elementorder 尾部（最上层）往前找，复用已有的层级顺序。
+		static const std::vector<UIElement::Type> persistent_hud = {
+			UIElement::Type::STATUSMESSENGER,
+			UIElement::Type::ENERGYBAR,
+			UIElement::Type::COMBOCOUNTER,
+			UIElement::Type::BOSSHP,
+			UIElement::Type::CLOCK,
+			UIElement::Type::STATUSBAR,
+			UIElement::Type::CHATBAR,
+			UIElement::Type::BUFFLIST,
+			UIElement::Type::COOLDOWNLIST,
+			UIElement::Type::TEMPORARYSTATVIEW,
+			UIElement::Type::MINIMAP,
+			UIElement::Type::SIDEICONBAR
+		};
+
+		for (auto iter = elementorder.rbegin(); iter != elementorder.rend(); ++iter)
+		{
+			const UIElement::Type type = *iter;
+			if (std::find(persistent_hud.begin(), persistent_hud.end(), type) != persistent_hud.end())
+				continue;
+			auto& element_ptr = elements[type];
+			if (!element_ptr)
+				continue;
+			UIElement* element = element_ptr.get();
+			if (!element->is_active())
+				continue;
+
+			// 有 toggled 语义的窗用 toggle_active（走 pre_add 的音效/清理路径），
+			// 其余直接 deactivate。经 send_key(escape) 的窗已被白名单优先处理，
+			// 这里处理的是"没登记白名单"的壳窗/新窗。
+			element->deactivate();
+			UI::get().send_cursor(false);
+			return true;
+		}
+		return false;
 	}
 
 	void UIStateGame::send_close()

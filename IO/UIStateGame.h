@@ -43,6 +43,8 @@ namespace ms
 		Cursor::State send_cursor(Point<int16_t> cursor_position, Cursor::State cursor_state) override;
 		void send_scroll(double yoffset) override;
 		void send_close() override;
+		// Esc 通用兜底：关闭最上层 active 功能窗（排除常驻 HUD），返回是否关闭成功。
+		bool close_top_window() override;
 
 		void drag_icon(Icon* icon) override;
 		/// ThemePack: rebuild StatusBar + ChatBar for the active ui.theme (runtime, no restart).

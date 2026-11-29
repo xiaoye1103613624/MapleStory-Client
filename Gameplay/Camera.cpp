@@ -78,12 +78,23 @@ namespace ms
 		if (std::abs(vdelta) >= 5.0)
 			next_y += vdelta * (12.0 / VHEIGHT);
 
-		if (next_x > hbounds.first() || hbounds.length() < VWIDTH)
+		// 2026-11-26：地图比视口小时居中而不是贴左上。
+		// 旧逻辑 `hbounds.length() < VWIDTH → next_x = hbounds.first()` 把小地图
+		// （如室内 200000002 杂货店，约 800 宽）顶到屏幕左上角，1920 视口下右侧/
+		// 下方大片露出天空底色（用户实拍）。居中后室内图落在视口中央，无复制、
+		// 无拉伸、无重影，与 map-bg-viewport-fallback 已回滚的「复制淡出」方案无关。
+		// viewx 是「加到世界坐标上的屏幕偏移」；地图中心 world_cx = -(hb.first+hb.second)/2，
+		// 令 world_cx + viewx = VWIDTH/2 ⇒ viewx = VWIDTH/2 + (hb.first+hb.second)/2。
+		if (hbounds.length() < VWIDTH)
+			next_x = VWIDTH / 2 + (hbounds.first() + hbounds.second()) / 2;
+		else if (next_x > hbounds.first())
 			next_x = hbounds.first();
 		else if (next_x < hbounds.second() + VWIDTH)
 			next_x = hbounds.second() + VWIDTH;
 
-		if (next_y > vbounds.first() || vbounds.length() < VHEIGHT)
+		if (vbounds.length() < VHEIGHT)
+			next_y = VHEIGHT / 2 + (vbounds.first() + vbounds.second()) / 2;
+		else if (next_y > vbounds.first())
 			next_y = vbounds.first();
 		else if (next_y < vbounds.second() + VHEIGHT)
 			next_y = vbounds.second() + VHEIGHT;

@@ -16,7 +16,6 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIBuffList.h"
-#include "UITemporaryStatView.h"
 
 #include "UISoftKey.h"
 
@@ -435,14 +434,13 @@ namespace ms
 		{
 			
 		}
-		else if (keycode == 'D' || keycode == 'd')
-		{
-			// W5：打开 TemporaryStatView 明细板
-			auto ui = UI::get().get_element<UITemporaryStatView>();
-			if (!ui) ui = UI::get().emplace<UITemporaryStatView>();
-			else if (!ui->is_active()) ui->makeactive();
-			else ui->deactivate();
-		}
+		// 2026-11-26：D 键不再切换 TemporaryStatView 明细板。
+		// 用户已拍板「buffer 后显示临时属性 UI，帮我隐藏」——UI.cpp 的全局 D 兜底
+		// 早于 commit b55fbc29 移除，此处 BuffList 的 D 分支是漏删的残留活路径：
+		// D 是冲刺/走位高频键，每次触发都会把默认隐藏的明细板弹出来（用户实拍）。
+		// 明细板本体保留（原生 v83 TemporaryStatView），仅切断正常游戏链路的自动弹出；
+		// 需要查看时仍可由管理面板/专门入口显式打开。
+		// else if (keycode == 'D' || keycode == 'd') { ... makeactive() ... }  ← 已移除
 	}
 
 	void UIBuffList::add_buff(int32_t buffid, int32_t duration)

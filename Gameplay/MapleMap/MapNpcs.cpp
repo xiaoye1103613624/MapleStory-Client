@@ -31,13 +31,13 @@ namespace ms
 	namespace
 	{
 		// NPC 对话防连发：对齐 MinMS MapNpcs::begin_talk 的门闩。
-		// Window.cpp:363 每次 mousedown 都 send_cursor(true)→本处发一包 TalkToNPC；
-		// 用户习惯「双击」时两次 mousedown 会发两包，s9 NPCTalkHandler.java:69
-		// 见 getCM()!=null 直接 enableActions() 退回 → 第一包刚开的对话被第二包取消，
-		// 表现为「双击半天才弹出/打不开」。加会话占用 + 去抖（>= 服务端 500ms 竞态窗）。
+		// Window.cpp:363 每次 mousedown 都 send_cursor(true)。s_npc_press_held
+		// 只认「按下沿」：双击的两次 mousedown 之间若未松手，第二帧被挡；
+		// 正常单击/双击第一包立即发出，不引入人为延迟。
+		// 2026-11-28 去掉 600ms 去抖：它只拖慢「每次点击的首次弹窗」（用户报
+		// 「双击半天才弹出」）。会话占用门闩（dialog_busy）已阻止对话开着时重发，
+		// 服务端 NPCTalkHandler:69 的 getCM()!=null 分支兜底；客户端无需再拖 600ms。
 		bool s_npc_press_held = false;
-		std::chrono::steady_clock::time_point s_last_npc_talk{};
-		constexpr int64_t k_npc_talk_debounce_ms = 600; // >= s9 block_npc_race_condition(500ms)
 	}
 
 	void MapNpcs::draw(Layer::Id layer, double viewx, double viewy, float alpha) const
@@ -160,15 +160,9 @@ namespace ms
 						auto shop = UI::get().get_element<UIShop>();
 						const bool dialog_busy = (talk && talk->is_active()) || (shop && shop->is_active());
 
-						auto now = std::chrono::steady_clock::now();
-						auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-							now - s_last_npc_talk).count();
-
-						if (!dialog_busy && elapsed >= k_npc_talk_debounce_ms)
-						{
-							s_last_npc_talk = now;
+						// 会话占用门闩即可：对话/商店已开时不重发；否则第一包立即发。
+						if (!dialog_busy)
 							TalkToNPCPacket(npc->get_oid()).dispatch();
-						}
 					}
 
 					return Cursor::State::IDLE;

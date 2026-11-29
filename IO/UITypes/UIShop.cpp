@@ -57,9 +57,12 @@ namespace ms
 		auto bg_dimensions = bg.get_dimensions();
 
 		sprites.emplace_back(background);
-		sprites.emplace_back(src["backgrnd2"]);
-		sprites.emplace_back(src["backgrnd3"]);
-		sprites.emplace_back(src["backgrnd4"]);
+		// 2026-11-26：live 的 UIWindow.img/Shop 只有 backgrnd 一张（实测 463x499），
+		// backgrnd2/3/4 节点不存在（orange-wz query 证实）。空贴图 draw 无害，
+		// 但不再把它们当作布局依据——下面所有坐标改按实测底板尺寸排布。
+		for (const char* extra : { "backgrnd2", "backgrnd3", "backgrnd4" })
+			if (src[extra])
+				sprites.emplace_back(src[extra]);
 
 		buttons[Buttons::BUY_ITEM] = std::make_unique<MapleButton>(src["BtBuy"]);
 		buttons[Buttons::SELL_ITEM] = std::make_unique<MapleButton>(src["BtSell"]);
@@ -75,6 +78,9 @@ namespace ms
 		checkBox[0] = cbdis;
 		checkBox[1] = cben;
 
+		// 保持按钮对象始终存在：send_cursor / button_pressed 按 buttons[id] 索引，
+		// 缺项会 operator[] 默认构造空 unique_ptr 后被 -> 解引用崩溃。
+		// live 的 Shop 无 checkBox 节点 → 这里得到 0 尺寸贴图，勾选框不渲染但不崩。
 		buttons[Buttons::CHECKBOX] = std::make_unique<AreaButton>(Point<int16_t>(std::abs(cb_x), std::abs(cb_y)), cben.get_dimensions());
 
 		nl::node buyen = src["TabBuy"]["enabled"];
@@ -91,37 +97,47 @@ namespace ms
 			buttons[i] = std::make_unique<TwoSpriteButton>(selldis[tabnum], sellen[tabnum]);
 		}
 
+		// 2026-11-26 商店横向坐标重排（依据 orange-wz 实测 live UIWindow.img/Shop）：
+		// 底板 backgrnd = 463×499，两列内容区 x≈8..226 / 236..456，
+		// 9 行数据纵向 y≈124 起、行距 42（末行 460+36=496 落在 499 内，纵向本就正确）。
+		// 旧代码买列宽 257、卖列 x=284 宽 200（右缘 484）、滑块 x=488、金币 x=493
+		// 全部超出 463 宽底板 → 商品信息偏、滑块脱离白条、金币脱离输入框、
+		// 图标/名称/价格叠在一起（用户实拍「药水店道具都一样」的视觉根因）。
+		// 本轮只修横向越界，纵向坐标保持原生不动。
 		int16_t item_y = 124;
 		int16_t item_height = 36;
+		int16_t item_step = 42;
 
 		buy_x = 8;
-		buy_width = 257;
+		buy_width = 218;
 
 		for (uint16_t i = Buttons::BUY0; i <= Buttons::BUY8; i++)
 		{
-			Point<int16_t> pos(buy_x, item_y + 42 * (i - Buttons::BUY0));
+			Point<int16_t> pos(buy_x, item_y + item_step * (i - Buttons::BUY0));
 			Point<int16_t> dim(buy_width, item_height);
 			buttons[i] = std::make_unique<AreaButton>(pos, dim);
 		}
 
-		sell_x = 284;
-		sell_width = 200;
+		sell_x = 236;
+		sell_width = 220;
 
 		for (uint16_t i = Buttons::SELL0; i <= Buttons::SELL8; i++)
 		{
-			Point<int16_t> pos(sell_x, item_y + 42 * (i - Buttons::SELL0));
+			Point<int16_t> pos(sell_x, item_y + item_step * (i - Buttons::SELL0));
 			Point<int16_t> dim(sell_width, item_height);
 			buttons[i] = std::make_unique<AreaButton>(pos, dim);
 		}
 
 		buy_selection = src["select"];
-		sell_selection = src["select2"];
+		// live 的 Shop 无 select2 节点；卖出高亮回退用同一张 select，
+		// 否则空贴图导致卖出列表选中项无高亮（用户「出售列表道具偏移/无选中反馈」）。
+		sell_selection = src["select2"] ? src["select2"] : src["select"];
 		meso = src["meso"];
 
 		mesolabel = Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT);
 
 		buyslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 257, 5, 1,
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 226, 5, 1,
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -134,7 +150,7 @@ namespace ms
 		);
 
 		sellslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 488, 5, 1,
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 456, 5, 1,
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -157,9 +173,11 @@ namespace ms
 		UIElement::draw(alpha);
 
 		npc.draw(DrawArgument(position + Point<int16_t>(58, 85), true));
-		charlook.draw(position + Point<int16_t>(338, 85), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
+		charlook.draw(position + Point<int16_t>(290, 85), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
-		mesolabel.draw(position + Point<int16_t>(493, 51));
+		// 2026-11-26：金币数值右缘对齐实测白框 x≈452、y≈67..79（旧 (493,51) 的
+		// x=493 超出 463 宽底板 30px，是「金币没在白框里」的根因）。RIGHT 对齐。
+		mesolabel.draw(position + Point<int16_t>(452, 51));
 
 		buystate.draw(position, buy_selection);
 		sellstate.draw(position, sell_selection);
@@ -829,7 +847,8 @@ namespace ms
 			if (slot >= lastslot)
 				break;
 
-			Point<int16_t> itempos(243, 116 + 42 * i);
+			// 卖列起点 x≈236（原 243 在 220 宽选区内偏右）；纵向 y 沿用原生 116+42i。
+			Point<int16_t> itempos(240, 116 + 42 * i);
 
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(78, 8));
