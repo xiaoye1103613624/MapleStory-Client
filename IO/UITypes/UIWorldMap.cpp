@@ -43,11 +43,15 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <unordered_set>
 
 namespace ms
 {
+
 	UIWorldMap::UIWorldMap() :
 		UIDragElement<PosMAP>(),
 		search_text_dim(Point<int16_t>(82, 14)),
@@ -55,9 +59,26 @@ namespace ms
 	{
 		nl::node close = UiAssetResolve::close_btn();
 
+		// window() 优先 UIWindow2：若现代根有 WorldMap 名但无 Border 九切片，会把
+		// 带完整 Border 的 UIWindow.img 挡掉 → 键盘 W 开窗立刻 active=false。
+		// 有 Border 才算可用；否则强制回落 legacy。
 		nl::node WorldMap = UiAssetResolve::window("WorldMap");
-		nl::node WorldMapSearch = WorldMap["WorldMapSearch"];
 		nl::node Border = WorldMap["Border"];
+
+		if (!UiAssetResolve::usable(Border))
+		{
+			nl::node legacy = nl::nx::UI["UIWindow.img"]["WorldMap"];
+
+			if (UiAssetResolve::usable(legacy["Border"]))
+			{
+				WorldMap = legacy;
+				Border = legacy["Border"];
+				UiAssetResolve::diag_once("worldmap border fallback",
+					"UIWindow2 WorldMap lacks Border; using UIWindow.img/WorldMap");
+			}
+		}
+
+		nl::node WorldMapSearch = WorldMap["WorldMapSearch"];
 
 		if (!UiAssetResolve::usable(WorldMap) || !UiAssetResolve::usable(Border))
 		{
@@ -193,10 +214,12 @@ namespace ms
 		int16_t search_limit = 8;
 
 		search_text = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, Rectangle<int16_t>(get_search_pos(), get_search_pos() + search_text_dim), search_limit);
-		// FreeType 基线机制：bounds y=25 是基线，字形顶上移约 10px。
-		// backgrnd 输入圆角框实测 y≈24..64（中心≈44），故 text_shift 下移到 25
-		// 让墨迹落在框中心（用户 2026-11-22 21:41 反馈"内容在框下方/不在框内"）。
-		search_text.set_text_shift(Point<int16_t>(0, 25));
+		// 2026-11-28 二次修正「输入框文字/竖线仍偏下」：
+		// 用户 18:27 实拍像素测量：白框体 y≈20..40，文字墨迹 y≈35..48、竖线 y≈40..54
+		// ——文字贴框底、竖线掉出框外。bounds.y=25 固定，A11M ink_offset 较大，
+		// text_shift=4 时墨迹中心≈41.5，需上移约 10px 才居中（目标中心≈31）。
+		// 故 text_shift 由 4 改为 -6：墨迹中心≈31、竖线起笔≈30，均落在框内居中。
+		search_text.set_text_shift(Point<int16_t>(0, -6));
 		// 地图名检索支持中文：开启系统 IME（focus_textfield 据此启动 SDL 文本输入）。
 		search_text.set_accept_unicode(true);
 		// 回车搜索：输入框聚焦时按键被 focused 元素拦截，UIWorldMap::send_key 收不到；
@@ -296,7 +319,49 @@ namespace ms
 					result_row_icon[kind].draw(rowpos + Point<int16_t>(1, (NATIVE_ROW_H - result_row_icon[kind].height()) / 2));
 				// 文字墨迹在行内垂直居中（Text::draw 传基线，中文行高≈13，
 				// 旧代码 draw(rowpos+14,0) 让文字压到下一行 → 重叠）。
-				Text label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, row.label, 104);
+				// 2026-11-28：maxwidth=104 会让较长地图名【折行】，两行挤进 18px 行距
+				// → 视觉重叠/模糊（用户 mp4 反馈）。改为 0 不折行。
+				// 超宽行跑马灯：按 UTF-8 字符滚动取子串，保证长名能看全且不溢出框外。
+				const int16_t VIS_W = 100; // 缩进14后可用宽度，不超框右缘
+				Text full(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, row.label, 0);
+				std::string shown_text = row.label;
+				if (full.width() > VIS_W)
+				{
+					// UTF-8 字符边界表（跳过 0x80-0xBF 续字节）
+					std::vector<size_t> bounds;
+					for (size_t k = 0; k < row.label.size(); ++k)
+						if ((static_cast<unsigned char>(row.label[k]) & 0xC0) != 0x80)
+							bounds.push_back(k);
+					bounds.push_back(row.label.size());
+					const size_t nchars = bounds.size() > 0 ? bounds.size() - 1 : 0;
+					if (nchars > 0)
+					{
+						// 每 55ms 前进一个字符，走完一圈再来（含末尾停顿）
+						static const auto t0 = std::chrono::steady_clock::now();
+						const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+							std::chrono::steady_clock::now() - t0).count();
+						const size_t cycle = nchars + 6; // +6 帧停顿
+						const size_t head = static_cast<size_t>((ms / 55) % cycle);
+						if (head < nchars)
+						{
+							// 从 head 开始累加字符直到接近 VIS_W
+							size_t end = head;
+							int16_t w = 0;
+							while (end < nchars)
+							{
+								std::string one(row.label, bounds[end], bounds[end + 1] - bounds[end]);
+								Text probe(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, one, 0);
+								if (w + probe.width() > VIS_W)
+									break;
+								w += probe.width();
+								++end;
+							}
+							if (end > head)
+								shown_text = row.label.substr(bounds[head], bounds[end] - bounds[head]);
+						}
+					}
+				}
+				Text label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, shown_text, 0);
 				const int16_t ink_top = rowpos.y() + (NATIVE_ROW_H - label.height()) / 2;
 				label.draw(Point<int16_t>(rowpos.x() + 14, label.y_for_ink_top(ink_top)));
 			}
@@ -332,24 +397,37 @@ namespace ms
 		if (show_path_img && path_img.is_valid())
 			path_img.draw(position + base_anchor);
 
-		for (auto spot : map_spots)
+		// 高亮绘制 helper：2026-11-28 修复「自己的拼图高亮成别人的地图」。
+		// 一个地图号会出现在多个 spot 的 mapNo 里，按 map_id 反查会画到 WZ 顺序
+		// 靠前的错误 spot；改为点击时直接记录 spot 下标，优先高亮该 spot。
+		auto draw_highlight = [&](const MapSpot& spot, Point<int16_t> spot_pos) {
+			Point<int16_t> marker_dim = spot.marker.get_dimensions();
+			ColorBox glow(marker_dim.x() + 12, marker_dim.y() + 12, Color::Name::YELLOW, 0.28f);
+			ColorBox ring(marker_dim.x() + 6, marker_dim.y() + 6, Color::Name::YELLOW, 0.55f);
+			Point<int16_t> hb = spot_pos - spot.marker.get_origin();
+			glow.draw(hb - Point<int16_t>(6, 6));
+			ring.draw(hb - Point<int16_t>(3, 3));
+		};
+
+		for (size_t si = 0; si < map_spots.size(); ++si)
 		{
+			auto& spot = map_spots[si];
 			// spot 存的是「点位锚点」：marker 贴图以自己的 origin 落在这个点上。
 			Point<int16_t> spot_pos = spot.first + position + base_anchor;
 
-			if (selected_map_id != 0)
+			if (selected_spot_index >= 0 && selected_spot_index == static_cast<int16_t>(si))
 			{
+				// 点击命中的 spot：直接高亮它，不按 map_id 反查。
+				draw_highlight(spot.second, spot_pos);
+			}
+			else if (selected_spot_index < 0 && selected_map_id != 0)
+			{
+				// 搜索/show_map_region 等无 spot 场景：回退按 map_id 反查（旧行为）。
 				for (int32_t id : spot.second.map_ids)
 				{
 					if (id == selected_map_id)
 					{
-						Point<int16_t> marker_dim = spot.second.marker.get_dimensions();
-						// 加粗双层高亮（原单层 0.35 太淡，用户反馈"看不出选中"）。
-						ColorBox glow(marker_dim.x() + 12, marker_dim.y() + 12, Color::Name::YELLOW, 0.28f);
-						ColorBox ring(marker_dim.x() + 6, marker_dim.y() + 6, Color::Name::YELLOW, 0.55f);
-						Point<int16_t> hb = spot_pos - spot.second.marker.get_origin();
-						glow.draw(hb - Point<int16_t>(6, 6));
-						ring.draw(hb - Point<int16_t>(3, 3));
+						draw_highlight(spot.second, spot_pos);
 						break;
 					}
 				}
@@ -412,7 +490,12 @@ namespace ms
 					if (map_id == mapid)
 					{
 						found = true;
-						npc_pos[spot.second.type].draw(spot.first + position + base_anchor, alpha);
+						// 2026-11-26 闪退守卫：MapList/type 来自 WZ，npc_pos 数组只有
+						// MAPSPOT_TYPE_MAX(4) 项。type>=4 时原代码直接越界写读 →
+						// 未定义行为/堆损坏（用户报「大地图打开闪退」）。越界时退化为
+						// 只画 cur_pos，不画 npc 标记，保证开窗不崩。
+						if (spot.second.type < MAPSPOT_TYPE_MAX)
+							npc_pos[spot.second.type].draw(spot.first + position + base_anchor, alpha);
 						cur_pos.draw(spot.first + position + base_anchor, alpha);
 						break;
 					}
@@ -745,8 +828,9 @@ namespace ms
 
 		show_path_img = false;
 
-		for (auto path : map_spots)
+		for (size_t spi = 0; spi < map_spots.size(); ++spi)
 		{
+			auto& path = map_spots[spi];
 			// 判定框 = 点位可见框外扩 4（与选中光晕同一块区域），
 			// 之前的 `- 10` 是拿错的锚点空间硬凑出来的补偿。
 			Point<int16_t> p = path.first + position + base_anchor - path.second.marker.get_origin() - Point<int16_t>(4, 4);
@@ -759,7 +843,29 @@ namespace ms
 			path_img = path.second.path;
 			show_path_img = path_img.is_valid();
 
-			int32_t spot_map_id = path.second.map_ids.empty() ? 0 : path.second.map_ids[0];
+			// 2026-11-28 修复「点玩具城区域却选中天空之城」：
+			// 一个 spot 的 mapNo 列表含多个地图（实测 MapList/0 同时含天空之城
+			// 2000000 与金银岛 10000/20000/30000），旧代码固定取 map_ids[0]
+			// → 命中该 spot 时永远选到列表首项，与视觉地名不符。
+			// spot.title 就是该标记的地名（缺 title 时用 get_map_info_by_id().full_name，
+			// 见 update_world :1136），故按 full_name 精确匹配出真正对应的地图号。
+			int32_t spot_map_id = 0;
+			if (!path.second.map_ids.empty())
+			{
+				spot_map_id = path.second.map_ids[0];
+				if (!path.second.title.empty())
+				{
+					for (int32_t cand : path.second.map_ids)
+					{
+						NxHelper::Map::MapInfo info = NxHelper::Map::get_map_info_by_id(cand);
+						if (info.full_name == path.second.title)
+						{
+							spot_map_id = cand;
+							break;
+						}
+					}
+				}
+			}
 
 			// 悬浮即按需请求该地图在线玩家（服务端 750ms 缓存 + hover 去重），
 			// 数据回包后由 set_map_players 合并进 tooltip 的 Players 分区。
@@ -782,7 +888,11 @@ namespace ms
 				spot_map_id, path.second.bolded, false, tip_players);
 
 			if (clicked && spot_map_id != 0)
+			{
+				// 2026-11-28：记录被点击的 spot 下标用于精准高亮（同 map_id 多 spot 时反查会错）。
+				selected_spot_index = static_cast<int16_t>(spi);
 				select_map_spot(spot_map_id);
+			}
 
 			return clicked ? Cursor::State::CLICKING : Cursor::State::CANCLICK;
 		}
@@ -838,7 +948,8 @@ namespace ms
 		// 搜索轨背板 147x537，origin(0,0)，白框内容区 x≈8..137 / y≈18..525。
 		// 结果起点 = RESULT_AREA_TOP（用户 2026-11-22 红框标注 y≈86），缩进 10px
 		// 进白框，保证结果行落在灰框内、不与输入行/标题重叠。
-		return position + background_dimensions + Point<int16_t>(10, RESULT_AREA_TOP);
+		// 2026-11-28：用户要求结果列表再往右一点。x 由 +10 → +18。
+		return position + background_dimensions + Point<int16_t>(18, RESULT_AREA_TOP);
 	}
 
 	void UIWorldMap::submit_native_search()
@@ -856,34 +967,49 @@ namespace ms
 			return data;
 		}();
 
-		for (const auto& e : index)
-		{
+		// 2026-11-28 修复「重名地图多、搜不出怪物」：
+		// index 按 kind 排序（地图 kind0 在前），原单轮遍历 + 40 条上限会被同类
+		// 重名地图占满，怪物/NPC（kind1/2）永远排不进结果。
+		// 改为：先精确匹配怪物/NPC 名（用户搜怪名时优先出怪），再补地图；
+		// 同时按 (kind,label) 去重，避免同名地图刷屏。
+		constexpr size_t RESULT_LIMIT = 40;
+		std::unordered_set<std::string> seen_labels;
+		auto try_push = [&](const NxHelper::Map::MapSearchEntry& e, bool life_first) {
 			std::string nm = string_format::tolower(e.name);
 			std::string st = string_format::tolower(e.street);
-			if (nm.find(q) != std::string::npos || st.find(q) != std::string::npos)
+			if (nm.find(q) == std::string::npos && st.find(q) == std::string::npos)
+				return;
+			// life_first 轮只收怪物/NPC；地图轮只收地图。
+			if ((e.kind != 0) != life_first)
+				return;
+			std::string label;
+			if (e.kind == 0)
 			{
-				std::string label;
-				uint8_t kind = e.kind;
-				if (kind == 0)
-				{
-					// 地图：名字 (+街名)，前缀地点图标。
-					label = e.name.empty() ? e.street : e.name;
-					if (!e.street.empty() && e.street != e.name)
-						label += " - " + e.street;
-				}
-				else
-				{
-					// 怪物/NPC：名字 + 类型标注，易与地图结果区分。
-					label = e.name;
-					if (kind == 1)
-						label += " (怪物)";
-					else
-						label += " (NPC)";
-				}
-				native_results.push_back(SearchRow{ e.id, label, kind });
-				if (native_results.size() >= 40)
-					break;
+				label = e.name.empty() ? e.street : e.name;
+				if (!e.street.empty() && e.street != e.name)
+					label += " - " + e.street;
 			}
+			else
+			{
+				label = e.name;
+				label += (e.kind == 1) ? " (怪物)" : " (NPC)";
+			}
+			std::string key = std::to_string(e.kind) + "|" + label;
+			if (!seen_labels.insert(key).second)
+				return;
+			native_results.push_back(SearchRow{ e.id, label, e.kind });
+		};
+		for (const auto& e : index)
+		{
+			try_push(e, true);
+			if (native_results.size() >= RESULT_LIMIT)
+				return;
+		}
+		for (const auto& e : index)
+		{
+			try_push(e, false);
+			if (native_results.size() >= RESULT_LIMIT)
+				return;
 		}
 	}
 
@@ -919,6 +1045,7 @@ namespace ms
 		{
 			// 地图结果：搜索索引给的是细分 mapid，可能与 spot 的 mapNo 粒度不一致；
 			// 反查到同分区 spot 的代表 id 做选中/高亮，左侧信息面板用同一个 id。
+			selected_spot_index = -1; // 搜索结果无 spot，回退 map_id 反查
 			select_map_spot(resolve_spot_mapid(row.mapid));
 			return;
 		}
@@ -937,6 +1064,7 @@ namespace ms
 		}
 
 		jump_to_map_region(map_of);
+		selected_spot_index = -1; // 搜索结果无 spot，回退 map_id 反查
 		select_map_spot(map_of);
 
 		if (kUseMapInfoPanel && row.kind == 1)
@@ -1027,6 +1155,7 @@ namespace ms
 		nl::node mapImage = nl::nx::Map["MapHelper.img"]["worldMap"]["mapImage"];
 
 		map_spots.clear();
+		selected_spot_index = -1; // spot 重建，旧下标失效
 
 		for (nl::node list : WorldMap["MapList"])
 		{
@@ -1371,6 +1500,7 @@ namespace ms
 	{
 		if (map_id <= 0)
 			return;
+		selected_spot_index = -1; // 分区跳转无 spot，回退 map_id 反查
 
 		std::ostringstream ross;
 		ross << "WorldMap" << std::setw(3) << std::setfill('0') << (map_id / 10000000);

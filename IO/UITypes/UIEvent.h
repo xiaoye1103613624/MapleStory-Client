@@ -25,6 +25,10 @@
 
 namespace ms
 {
+	/// EventList 有素材时开原生 UIEvent；本包缺 EventList 时回退 UISpecial（与键盘 V 同窗），
+	/// 避免 SoftKey/底栏把半成品 UIEvent makeactive 成「点了没反应」。
+	void open_event_window();
+
 	class UIEvent : public UIDragElement<PosEVENT>
 	{
 	public:
@@ -41,6 +45,8 @@ namespace ms
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 		void send_scroll(double yoffset) override;
+		/// 半成品（缺 EventList）禁止被 SoftKey 再次点亮。
+		void makeactive() override;
 
 		UIElement::Type get_type() const override;
 

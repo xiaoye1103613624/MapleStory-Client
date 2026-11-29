@@ -21,6 +21,7 @@
 #include "UIMiscShells.h"
 #include "UIPlant.h"
 #include "UISoftKey.h"
+#include "UISpecial.h"
 
 #include "../UI.h"
 
@@ -30,6 +31,7 @@
 #include "../../Net/Packets/NpcInteractionPackets.h"
 #include "../../Util/Misc.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -37,6 +39,33 @@
 
 namespace ms
 {
+	void open_event_window()
+	{
+		nl::node main = UiAssetResolve::window("EventList")["main"];
+
+		if (UiAssetResolve::usable(main))
+		{
+			auto ui = UI::get().get_element<UIEvent>();
+
+			if (!ui)
+				ui = UI::get().emplace<UIEvent>();
+			else if (!ui->is_active())
+				ui->makeactive();
+
+			return;
+		}
+
+		UiAssetResolve::diag_once("eventlist missing → UISpecial",
+			"EventList/main unavailable; SoftKey/HUD Event opens UISpecial (same as key V)");
+
+		auto special = UI::get().get_element<UISpecial>();
+
+		if (!special)
+			UI::get().emplace<UISpecial>();
+		else if (!special->is_active())
+			special->makeactive();
+	}
+
 	UIEvent::UIEvent() : UIDragElement<PosEVENT>()
 	{
 		offset = 0;
@@ -104,6 +133,18 @@ namespace ms
 
 		dimension = bg_dimensions;
 		dragarea = Point<int16_t>(dimension.x(), 20);
+		center_if_position_unset(dimension);
+	}
+
+	void UIEvent::makeactive()
+	{
+		if (event_count <= 0)
+		{
+			active = false;
+			return;
+		}
+
+		UIElement::makeactive();
 	}
 
 	void UIEvent::draw(float inter) const
@@ -226,27 +267,22 @@ namespace ms
 		}
 		else if (keycode == 'W' || keycode == 'w')
 		{
-			auto ui = UI::get().get_element<UIEventWindow>();
-			if (!ui) ui = UI::get().emplace<UIEventWindow>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UIEventWindow>("EventWindow", "EventWindow");
 		}
 		else if (keycode == 'D' || keycode == 'd')
 		{
+			// DailyGift 真根在 DailyGiftStage.img，ctor 自带灰底回退。
 			auto ui = UI::get().get_element<UIDailyGift>();
 			if (!ui) ui = UI::get().emplace<UIDailyGift>();
 			else if (!ui->is_active()) ui->makeactive();
 		}
 		else if (keycode == 'M' || keycode == 'm')
 		{
-			auto ui = UI::get().get_element<UIMapleEvent>();
-			if (!ui) ui = UI::get().emplace<UIMapleEvent>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UIMapleEvent>("MapleEvent", "MapleEvent");
 		}
 		else if (keycode == 'R' || keycode == 'r')
 		{
-			auto ui = UI::get().get_element<UIRaise>();
-			if (!ui) ui = UI::get().emplace<UIRaise>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UIRaise>("raise", "raise");
 		}
 	}
 

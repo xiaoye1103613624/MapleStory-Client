@@ -197,6 +197,9 @@ namespace ms
 
 		int32_t mapid;
 		int32_t selected_map_id;
+		// 2026-11-28：点击 spot 时直接记录该 spot 下标用于高亮（同一地图号可能
+		// 出现在多个 spot 的 mapNo 里，按 map_id 反查会高亮错拼图）。-1=无，回退反查。
+		int16_t selected_spot_index = -1;
 
 		std::string parent_map;
 		std::string user_map;

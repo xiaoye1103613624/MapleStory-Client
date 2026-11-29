@@ -1044,15 +1044,31 @@ namespace ms
 		}
 		else if (keycode == 'K' || keycode == 'k')
 		{
-			auto ui = UI::get().get_element<UIMacroSkill>();
-			if (!ui) ui = UI::get().emplace<UIMacroSkill>();
-			else if (!ui->is_active()) ui->makeactive();
+			if (UiAssetResolve::usable(UiAssetResolve::window("MacroSkill")))
+			{
+				auto ui = UI::get().get_element<UIMacroSkill>();
+				if (!ui) ui = UI::get().emplace<UIMacroSkill>();
+				else if (!ui->is_active()) ui->makeactive();
+			}
+			else
+			{
+				UiAssetResolve::diag_once("keyconfig MacroSkill",
+					"MacroSkill missing — SoftKey shell 预留");
+			}
 		}
 		else if (keycode == 'J' || keycode == 'j')
 		{
-			auto ui = UI::get().get_element<UIJoypad>();
-			if (!ui) ui = UI::get().emplace<UIJoypad>();
-			else if (!ui->is_active()) ui->makeactive();
+			if (UiAssetResolve::usable(UiAssetResolve::window("JoyPad")))
+			{
+				auto ui = UI::get().get_element<UIJoypad>();
+				if (!ui) ui = UI::get().emplace<UIJoypad>();
+				else if (!ui->is_active()) ui->makeactive();
+			}
+			else
+			{
+				UiAssetResolve::diag_once("keyconfig JoyPad",
+					"JoyPad missing — SoftKey shell 预留");
+			}
 		}
 	}
 

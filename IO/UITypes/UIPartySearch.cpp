@@ -26,7 +26,7 @@ namespace ms
 		min_level(1),
 		max_level(30),
 		jobs_mask(0x7FFFFFFF),
-		status_label(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK, "Idle — press Start to search")
+		status_label(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK, Locale::text("partysearch.idle"))
 	{
 		position = Point<int16_t>(260, 60);
 		dimension = Point<int16_t>(305, 407);
@@ -38,6 +38,7 @@ namespace ms
 		if (!root)
 		{
 			LOG(LOG_WARN, "UIPartySearch: UIWindow.img/PartySearch missing — inactive");
+			active = false;
 			return;
 		}
 
@@ -65,18 +66,20 @@ namespace ms
 			);
 		}
 
+		// 底排 5 钮：留左右安全边距，避免贴框裁切（真机 305 宽窗左缘曾切掉「开始」）。
 		const int16_t by = static_cast<int16_t>(dimension.y() - 36);
+		const int16_t btn_xs[5] = { 18, 74, 130, 186, 242 };
 		auto place = [&](Buttons id, nl::node n, int16_t x)
 		{
 			if (n)
 				buttons[id] = std::make_unique<MapleButton>(n, Point<int16_t>(x, by));
 		};
 
-		place(Buttons::BtStart, root["BtStart"], 12);
-		place(Buttons::BtStop, root["BtStop"], 80);
-		place(Buttons::BtPause, root["BtPause"], 148);
-		place(Buttons::BtReg, root["BtReg"], 216);
-		place(Buttons::BtCancel, root["BtCancel"], 268);
+		place(Buttons::BtStart, root["BtStart"], btn_xs[0]);
+		place(Buttons::BtStop, root["BtStop"], btn_xs[1]);
+		place(Buttons::BtPause, root["BtPause"], btn_xs[2]);
+		place(Buttons::BtReg, root["BtReg"], btn_xs[3]);
+		place(Buttons::BtCancel, root["BtCancel"], btn_xs[4]);
 
 		// 默认等级窗：以自身等级为中心，跨度 ≤30
 		int32_t lv = static_cast<int32_t>(Stage::get().get_player().get_level());
@@ -96,7 +99,7 @@ namespace ms
 		if (max_level - min_level > 30)
 			min_level = max_level - 30;
 
-		
+		center_if_position_unset(dimension);
 #endif
 	}
 
@@ -168,7 +171,8 @@ namespace ms
 		if (backgrnd)
 			backgrnd.draw(position);
 
-		status_label.draw(position + Point<int16_t>(16, 48));
+		// 与底排同口径：避开左边框/标题烤字区，防状态文案左侧被裁。
+		status_label.draw(position + Point<int16_t>(24, 48));
 		UIElement::draw_buttons(inter);
 	}
 

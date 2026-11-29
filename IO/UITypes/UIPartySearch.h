@@ -14,7 +14,8 @@ namespace ms
 	{
 	public:
 		static constexpr Type TYPE = UIElement::Type::PARTYSEARCH;
-		static constexpr bool FOCUSED = false;
+		// Esc 需优先落到本窗（否则外层 GameMenu/脏焦点会吞掉关闭）。
+		static constexpr bool FOCUSED = true;
 		static constexpr bool TOGGLED = true;
 
 		UIPartySearch();
