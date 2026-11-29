@@ -42,6 +42,10 @@ namespace ms
 		virtual Cursor::State send_cursor(Point<int16_t> cursor_position, Cursor::State cursor_state) = 0;
 		virtual void send_scroll(double yoffset) = 0;
 		virtual void send_close() = 0;
+		// 四源深核 2026-11-24：Esc 通用兜底——关闭最上层的 active 功能窗
+		// （不含常驻 HUD）。返回 true 表示确实关掉了一个窗，UI::send_key 据此
+		// 决定是否还要落到全局主菜单/退出确认。基类默认 false。
+		virtual bool close_top_window() { return false; }
 
 		virtual void drag_icon(Icon* icon) = 0;
 		virtual void clear_tooltip(Tooltip::Parent parent) = 0;
@@ -80,6 +84,7 @@ namespace ms
 		Cursor::State send_cursor(Point<int16_t>, Cursor::State) override { return Cursor::State::IDLE; }
 		void send_scroll(double) override {}
 		void send_close() override {}
+		bool close_top_window() override { return false; }
 		void drag_icon(Icon*) override {}
 		void clear_tooltip(Tooltip::Parent) override {}
 		void show_equip(Tooltip::Parent, int16_t) override {}

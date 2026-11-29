@@ -570,6 +570,26 @@ namespace ms
 		return framestep;
 	}
 
+	int16_t Animation::narrowest_frame_index() const
+	{
+		// 四源深核 R2-1：对齐 MinMS Graphics/Animation.cpp:505。
+		if (frames.empty())
+			return 0;
+
+		int16_t best = 0;
+		int16_t best_w = frames[0].get_dimensions().x();
+		for (size_t i = 1; i < frames.size(); ++i)
+		{
+			const int16_t w = frames[i].get_dimensions().x();
+			if (w < best_w)
+			{
+				best_w = w;
+				best = static_cast<int16_t>(i);
+			}
+		}
+		return best;
+	}
+
 	Point<int16_t> Animation::get_origin() const
 	{
 		return get_frame().get_origin();

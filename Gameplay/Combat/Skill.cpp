@@ -192,8 +192,11 @@ namespace ms
 		// 第二轮补齐：orange-wz 跨 img 实证 live Skill/*.img 含 6 类额外特效节点
 		// （prepare/keydown/keydownend/screen/special/tile，多为 CANVAS 帧动画）。
 		// 首轮只探 210.img 误判为"资源缺源"，此处按节点存在逐个挂接，原地逐帧播放。
-		// receiver/finish 全库无源，不接；special/tile 的多段落点物理本端 EffectLayer
-		// 不支持，降级为原地动画（诚实的可见近似，真机观感待验）。
+		// receiver 三端真缺，不接。finish 已挂接（A2）：四源深核 2026-11-24 用
+		// orange-wz 实测 live finish 有 7 节点（111.img×4/1111.img×2/520.img×1），
+		// 旧注释"finish 全库无源"已翻案（见 SKILLFX-RESOURCE-AUDIT.md:20/31）。
+		// special/tile 的多段落点物理本端 EffectLayer 暂降级为原地动画
+		// （诚实可见近似；special rain→add_fall 接线属后续单项立项）。
 		{
 			auto composite = std::make_unique<CompositeUseEffect>();
 			static const char* extra_nodes[] = {

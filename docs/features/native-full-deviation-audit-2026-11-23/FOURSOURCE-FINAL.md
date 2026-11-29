@@ -36,7 +36,7 @@
 |---|---|---|---|---|
 | `Mob/SpecialEff.img` | 无（.nxcache 全 id.img，无该名） | 无 | 无 | **真缺**（唯一硬缺源；播放点已预留 `Mob.cpp:224-230`） |
 | `receiver` 特效节点 | 全 92img 0 | 全 117img 0 | 全 319img 0 | **真缺**（三端皆无，非版本差异） |
-| `MatchCard/MemoryGame` 独立节点 | 0 | 不可解析（095 key 缺） | 0 | 当前端/192 皆无 |
+| `MatchCard/MemoryGame` 独立节点 | 0 | 不可解析（095 key 缺） | 0 | 当前端/192 皆无 ⚠️**2026-11-24 四源深核翻案**：MemoryGame 实为 UIWindow2.img/Minigame[/2]/MemoryGame 嵌套节点，live+192 IDA 皆在位（旧结论只搜独立文件名漏判）；MatchCard 仍 unresolved。详见 ../four-source-deep-audit-2026-11-24/notes/10-renderinput.md |
 | Storage.img | 无（真身 `UIWindow.img/Trunk` 有） | — | — | 不是资源真缺，是加载根错（A3） |
 | MonsterBook ContextMenu/LeftTabInfo、BossHP DualMobGauge、CashShop.img、DamageSkin.img、DailyGiftStage.img、天气粒子、StatusBar 四份 | 全在位 | XML 在位 | XML 在位 | **均不缺**（代码接线问题，非资源） |
 

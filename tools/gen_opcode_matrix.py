@@ -37,10 +37,14 @@ F_CL_IN = os.path.join(CLIENT, "Net", "PacketSwitch.cpp")
 # NAME(0x01), // comment   /   NAME = 41,
 PAT_JAVA_CONST = re.compile(r"^\s*([A-Z][A-Z0-9_]*)\s*\(\s*(0x[0-9A-Fa-f]+|\d+)\s*\)")
 PAT_CPP_CONST = re.compile(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(0x[0-9A-Fa-f]+|\d+)\s*,?")
-# new XHandler(...) 与 XHandler.getInstance() 两种注册写法都要吃到
+# new XHandler(...) 与 XHandler.getInstance() 两种注册写法都要吃到。
+# 2026-11-24 修：s9 有 10 项注册用全限定多级包名
+# （如 new org.gms.net.server.handlers.ChatEmoticonHandler()），旧正则只吃一级
+# 包名 `XHandler.getInstance()`，导致这 10 项 registerHandler 漏抓 → 矩阵误标
+# MATCHED_NO_HANDLER。改为 `(?:[A-Za-z0-9_]+\.)*` 吃任意级包名，末段取 handler 名。
 PAT_REGISTER = re.compile(
     r"registerHandler\(\s*RecvOpcode\.([A-Z0-9_]+)\s*,\s*"
-    r"(?:new\s+)?([A-Za-z0-9_]+)(?:\.[A-Za-z_]+)?\s*\(")
+    r"(?:new\s+)?(?:[A-Za-z0-9_]+\.)*([A-Za-z0-9_]+)\s*\(")
 PAT_METHOD = re.compile(r"private\s+void\s+(register\w+Handlers)\s*\(")
 PAT_EMPLACE = re.compile(r"emplace<\s*([A-Z][A-Z0-9_]*)\s*,\s*([A-Za-z0-9_]+)\s*>\s*\(")
 PAT_CREATE = re.compile(r"OutPacket\.create\(\s*SendOpcode\.([A-Z0-9_]+)")

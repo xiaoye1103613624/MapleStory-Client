@@ -103,6 +103,10 @@ namespace ms
 		void set_delay_scale(float scale);   // 慢放/快放（MinMS Papulatus 展开用）
 		int32_t get_delay_left() const;      // 当前剩余 delay（冻结时 0xFFFF）
 		int16_t get_framestep() const;
+		// 四源深核 R2-1（2026-11-24）：PHASE0 承诺但漏实现。取最窄帧下标，
+		// 供 Papulatus 类卷曲/蓄力自动选峰值帧（freeze_at 不必手填帧号）。
+		// 对齐 MinMS Graphics/Animation.cpp:505 narrowest_frame_index。
+		int16_t narrowest_frame_index() const;
 		Point<int16_t> get_origin() const;
 		Point<int16_t> get_dimensions() const;
 		Point<int16_t> get_head() const;
