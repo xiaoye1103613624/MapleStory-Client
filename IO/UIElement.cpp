@@ -177,6 +177,31 @@ namespace ms
 		position = Point<int16_t>(x, y);
 	}
 
+	void UIElement::anchor_left_bottom_of_box(Point<int16_t> box_pos, Point<int16_t> box_size, int16_t gap)
+	{
+		const int16_t vieww = Constants::Constants::get().get_viewwidth();
+		const int16_t viewh = Constants::Constants::get().get_viewheight();
+
+		// 水平与 anchor_left_of 同口径（左缘 = 盒子左缘 - 本窗宽 - gap）。
+		int16_t x = static_cast<int16_t>(box_pos.x() - dimension.x() - gap);
+		// 垂直改底边齐：本窗底 = 盒子底 ⇒ y = box.y + box.h - dimension.y。
+		int16_t y = static_cast<int16_t>(box_pos.y() + box_size.y() - dimension.y());
+
+		if (x < 0)
+			x = static_cast<int16_t>(box_pos.x() + box_size.x() + gap);
+
+		if (static_cast<int32_t>(x) + dimension.x() > vieww)
+			x = static_cast<int16_t>(vieww - dimension.x());
+		if (x < 0)
+			x = 0;
+		if (static_cast<int32_t>(y) + dimension.y() > viewh)
+			y = static_cast<int16_t>(viewh - dimension.y());
+		if (y < 0)
+			y = 0;
+
+		position = Point<int16_t>(x, y);
+	}
+
 	void UIElement::anchor_below_of(const UIElement& host, int16_t gap)
 	{
 		const int16_t vieww = Constants::Constants::get().get_viewwidth();

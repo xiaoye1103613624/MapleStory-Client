@@ -353,6 +353,10 @@ namespace ms
 		// 左侧放不下翻到右侧，最后夹回视口。调用前 dimension 必须已是位图真身尺寸。
 		void anchor_left_of(const UIElement& host, int16_t gap = 0);
 
+		// 2026-11-26：贴到指定盒子左侧、**底边齐**（机器人栏相对角色装备底对齐）。
+		// 左侧放不下翻到右侧，最后夹回视口；盒子尺寸传 base_dimension（不含宠物展开宽）。
+		void anchor_left_bottom_of_box(Point<int16_t> box_pos, Point<int16_t> box_size, int16_t gap = 0);
+
 		// 把本窗体贴到宿主下方、左缘对齐（神秘徽章相对辅助装备）：
 		// 下方放不下翻到宿主上方，最后夹回视口。
 		void anchor_below_of(const UIElement& host, int16_t gap = 0);
@@ -399,6 +403,11 @@ namespace ms
 		virtual bool closes_on_outside_click() const { return false; }
 
 		virtual UIElement::Type get_type() const = 0;
+
+		// 2026-11-26：只读暴露当前位置，供宿主窗对齐子面板绘制原点
+		// （UIEquipInventory 宠物迁移后需按机器人 UI 的实际落点绘制）。
+		Point<int16_t> get_position() const { return position; }
+		Point<int16_t> get_dimension() const { return dimension; }
 
 	protected:
 		UIElement(Point<int16_t> position, Point<int16_t> dimension, bool active);
