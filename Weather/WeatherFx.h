@@ -48,9 +48,11 @@ namespace ms
 			// 自绘天气粒子（雨丝/雪花）：GraphicsGL 直接画，不依赖 WZ canvas。
 			// 在角色之后、夜色蒙版之前调用；密度/alpha 由 sky 与 profile 驱动。
 			void draw_particles(double viewx, double viewy) const;
-			// 2026-11-23：只保留月光光晕（玩家/NPC 光晕已按用户要求删除）。
-			// 强度随 night_level 从淡到亮再到暗，与夜景深入同步。
-			void draw_lights() const;
+			// 月光光晕：须在 draw_sky 之后、tilesobjs 之前调用，才能被建筑遮挡。
+			// 强度随 night_level 从淡到亮再到暗。路灯光晕不走这里（见 WeatherLamps）。
+			void draw_moon_glow() const;
+			// 兼容旧调用名；现转调 draw_moon_glow（Stage 已改到正确层级）。
+			void draw_lights() const { draw_moon_glow(); }
 			float night_level() const { return night_level_; }
 			// 2026-11-23 分层夜色：返回当前场景乘色 RGB（alpha 恒 1），供 Stage 分层 push_tint。
 			// factor = lerp(1, night_mul_*, night_level_)，与旧 drawscreenmultiply 同口径。

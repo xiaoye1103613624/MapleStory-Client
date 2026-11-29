@@ -10,10 +10,13 @@
 #include "WeatherGround.h"
 #include "WeatherFx.h"
 
+#include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <cstdlib>
+#include <fstream>
+#include <vector>
 #include "../Gameplay/Physics/FootholdTree.h"
+#include "../Gameplay/Physics/Foothold.h"
 
 #include "WeatherState.h"
 #include "WeatherConfig.h"
@@ -33,7 +36,7 @@ namespace ms
 	namespace weather
 	{
 		// ==== 可调常量（bundle 锚定 + 原生近似集中处） ====
-		static const int ACCUM_MAX = 70;        // 参考 weatheraccum.cpp:56
+		static const int ACCUM_MAX = 120;       // 视口多平台覆盖（原 70 偏紧）
 		static const int ACCUM_RISE_MS = 90000; // 参考 :57
 		static const int ACCUM_MELT_MS = 25000; // 参考 :58
 		static const float ACCUM_PLACE_PER_S = 14.0f; // 参考 :70
@@ -343,33 +346,54 @@ namespace ms
 			// 世界坐标 = 屏幕坐标 - viewpos（screen = world + viewpos）。
 			if (fht != nullptr)
 			{
-				// 积雪：26px 槽位 + ±14 边缘探针（Δy≤10）+ 每槽最多 3 层、每层抬 2px。
-				// 参考 weatheraccum.cpp:59-61/76-77/292-295/345-351。
-				while (accum_pending_ > 0 && !accum_nodes_.empty()
-					&& static_cast<int>(accum_patches_.size()) < ACCUM_MAX)
+				// 视口内可站立 foothold：修「只打相机顶向下第一块板」导致下层平台无雪。
+				// 落点 Y 用 ground_below(wx)，斜坡也贴表面（Foothold 按值拷贝，免碰私有 get_fh）。
+				struct FloorSeg { int16_t x1, x2; Foothold fh; };
+				std::vector<FloorSeg> floors;
+				const int world_right = world_left + vw;
+				const int world_bottom = world_top + Constants::Constants::get().get_viewheight();
+				fht->for_each_floor([&](const Foothold& fh)
 				{
-					--accum_pending_;
-					const int slots = vw / ACCUM_SLOT_W + 2;
-					const int slot = world_left / ACCUM_SLOT_W + static_cast<int>(next_rand() % static_cast<uint32_t>(slots));
-					const int wx = slot * ACCUM_SLOT_W + static_cast<int>(next_rand() % ACCUM_SLOT_W);
-					const int16_t ysurf = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx), static_cast<int16_t>(world_top)));
-					// 边缘探针：平台边缘外 Δy 会突然变大，落在那里会悬空。
-					const int16_t yl = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx - ACCUM_EDGE_PROBE), static_cast<int16_t>(world_top)));
-					const int16_t yr = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx + ACCUM_EDGE_PROBE), static_cast<int16_t>(world_top)));
-					if (std::abs(static_cast<int>(yl) - ysurf) > ACCUM_EDGE_STEP
-						|| std::abs(static_cast<int>(yr) - ysurf) > ACCUM_EDGE_STEP)
-						continue;
+					if (fh.hdelta() > 0 && std::abs(fh.vdelta()) * 4 > fh.hdelta())
+						return;
+					const int16_t l = std::min(fh.x1(), fh.x2());
+					const int16_t r = std::max(fh.x1(), fh.x2());
+					if (r < world_left - ACCUM_SLOT_W || l > world_right + ACCUM_SLOT_W)
+						return;
+					const int16_t ymid = static_cast<int16_t>((fh.y1() + fh.y2()) / 2);
+					if (ymid < world_top - 40 || ymid > world_bottom + 40)
+						return;
+					floors.push_back({ l, r, fh });
+				});
 
-					// 同槽叠层：已在该槽的层数决定抬升
+				// 积雪：视口各段 foothold 按槽采样；拒收重试，避免配额烧在边缘。
+				int accum_tries = 0;
+				while (accum_pending_ > 0 && !accum_nodes_.empty()
+					&& static_cast<int>(accum_patches_.size()) < ACCUM_MAX
+					&& accum_tries < 48)
+				{
+					++accum_tries;
+					if (floors.empty())
+					{
+						accum_pending_ = 0;
+						break;
+					}
+					const FloorSeg& seg = floors[next_rand() % floors.size()];
+					const int span = std::max(1, static_cast<int>(seg.x2 - seg.x1));
+					const int wx = seg.x1 + static_cast<int>(next_rand() % static_cast<uint32_t>(span));
+					const int slot = wx / ACCUM_SLOT_W;
+					if (wx - seg.x1 < ACCUM_EDGE_PROBE || seg.x2 - wx < ACCUM_EDGE_PROBE)
+						continue;
+					const int16_t ysurf = static_cast<int16_t>(
+						seg.fh.ground_below(static_cast<double>(wx)));
 					int depth = 0;
 					for (const Patch& q : accum_patches_)
-						if (q.slot == slot) ++depth;
+						if (q.slot == slot && std::abs(static_cast<int>(q.wy) - ysurf) < 12)
+							++depth;
 					if (depth >= ACCUM_STACK_MAX)
 						continue;
 
+					--accum_pending_;
 					Patch p;
 					p.anim = accum_nodes_[next_rand() % accum_nodes_.size()];
 					p.wx = static_cast<int16_t>(wx);
@@ -378,25 +402,25 @@ namespace ms
 					accum_patches_.push_back(p);
 				}
 
-				// 水坑：间距 ≥56、同层 dy<24、左右 ±12 坡度 ≤3px。
-				// 参考 weatherpuddle.cpp:60-61/78-79/290-324。
+				int puddle_tries = 0;
 				while (puddle_pending_ > 0 && !puddle_nodes_.empty()
-					&& static_cast<int>(puddles_.size()) < PUDDLE_MAX)
+					&& static_cast<int>(puddles_.size()) < PUDDLE_MAX
+					&& puddle_tries < 40)
 				{
-					--puddle_pending_;
-					const int wx = world_left - PUDDLE_MARGIN
-						+ static_cast<int>(next_rand() % static_cast<uint32_t>(vw + PUDDLE_MARGIN * 2));
-					const int16_t ysurf = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx), static_cast<int16_t>(world_top)));
-					// 坡度探针
-					const int16_t yl = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx - PUDDLE_PROBE_DX), static_cast<int16_t>(world_top)));
-					const int16_t yr = fht->get_y_below(
-						Point<int16_t>(static_cast<int16_t>(wx + PUDDLE_PROBE_DX), static_cast<int16_t>(world_top)));
-					if (std::abs(static_cast<int>(yl) - ysurf) > PUDDLE_MAX_SLOPE
-						|| std::abs(static_cast<int>(yr) - ysurf) > PUDDLE_MAX_SLOPE)
+					++puddle_tries;
+					if (floors.empty())
+					{
+						puddle_pending_ = 0;
+						break;
+					}
+					const FloorSeg& seg = floors[next_rand() % floors.size()];
+					const int span = std::max(1, static_cast<int>(seg.x2 - seg.x1));
+					if (span < PUDDLE_PROBE_DX * 2 + 8)
 						continue;
-					// 间距/同层检查
+					const int wx = seg.x1 + PUDDLE_PROBE_DX
+						+ static_cast<int>(next_rand() % static_cast<uint32_t>(span - PUDDLE_PROBE_DX * 2));
+					const int16_t ysurf = static_cast<int16_t>(
+						seg.fh.ground_below(static_cast<double>(wx)));
 					bool tooClose = false;
 					for (const Patch& q : puddles_)
 					{
@@ -410,6 +434,7 @@ namespace ms
 					if (tooClose)
 						continue;
 
+					--puddle_pending_;
 					Patch p;
 					int tier = static_cast<int>(puddle_level_ * PUDDLE_TIERS);
 					if (tier >= PUDDLE_TIERS) tier = PUDDLE_TIERS - 1;

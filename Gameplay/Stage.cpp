@@ -27,6 +27,8 @@
 #include "../Weather/WeatherBackLayers.h"
 #include "../Weather/WeatherLamps.h"
 #include "../Weather/WeatherGround.h"
+#include "../Weather/WeatherWind.h"
+#include "../Weather/WeatherSway.h"
 
 #include "../IO/UI.h"
 
@@ -162,6 +164,8 @@ namespace ms
 			weather::BackLayers::get().clear();
 			weather::Lamps::get().clear();
 			weather::Ground::get().clear();
+			weather::Wind::get().clear();
+			weather::Sway::get().clear();
 		}
 	}
 
@@ -206,6 +210,9 @@ namespace ms
 		portals = MapPortals(src["portal"], mapid);
 		// 公会 PQ：地图根节点 healer/pulley（仅 990000900 等有）
 		guild_boss = MapGuildBoss(src);
+#ifdef USE_NX
+		weather::Sway::get().on_map_loaded(src);
+#endif
 	}
 
 	void Stage::respawn(int8_t portalid)
@@ -246,7 +253,19 @@ namespace ms
 		if (night_active) gl.push_tint(fg_tint);
 		backgrounds.drawbackgrounds(viewx, viewy, alpha, 0, sky_end); // 天空 back/0-1：压暗
 		if (night_active) gl.pop_tint();
-		weather::BackLayers::get().draw_sky(viewx, viewy, alpha);     // 注入夜空/月/云/星/彩虹：不压
+		// 2026-11-24 过曝修复：注入天空层（夜空渐变/云/星/月盘）纳入夜色 tint。
+		// 此前整体"不压暗"是照搬历史决策（决策堂-4#4），但本端未移植原生对该层
+		// 的 SceneryColor 染色 → 夜里云全白、天空泛白、月盘过曝（真机反馈）。
+		// 白天 scene_tint()=白，push/pop 零影响；仅夜间压暗。
+		if (night_active) gl.push_tint(fg_tint);
+		weather::BackLayers::get().draw_sky(viewx, viewy, alpha);     // 注入夜空/月/云/星/彩虹：夜间压暗
+		if (night_active) gl.pop_tint();
+		// 天体光晕与日/月盘同深度：山树/建筑之后会被挡住，不再盖在屋顶上。
+		// 光晕走独立加色批次（不受 tint），强度单独收敛治过曝（见 WeatherFx.cpp）。
+		// 太阳贴图 blackheavensky_sunset.back/25 自带柔光光晕（332x332 白日轮+金晕），
+		// 不另加 draw_sun_glow 以免双份光晕过曝；月盘贴图无光晕才由 draw_moon_glow 补。
+		// 太阳/月亮按 night=0.6 阈值互斥，两者不会同时出现。
+		weather::Fx::get().draw_moon_glow();
 		if (night_active) gl.push_tint(fg_tint);
 		backgrounds.drawbackgrounds(viewx, viewy, alpha, sky_end, backgrounds.size()); // 山树 back/2+：压暗
 		if (night_active) gl.pop_tint();
@@ -279,12 +298,11 @@ namespace ms
 
 		// 天气地面层（水坑/积雪/溅射）：角色之后、夜色光照之前。
 		weather::Ground::get().draw(viewpos, player.get_position(), &physics.get_fht());
-		// 夜色已改为 Stage::draw 开头的分层 push_tint（Fx::draw 保留空实现兼容旧调用）。
-		// 2026-11-23：只保留月光光晕（玩家/NPC 光晕已删除），强度随夜色深入。
-		weather::Fx::get().draw_lights();
 		weather::Fx::get().draw_lightning();
-		// 路灯暖色光晕（世界坐标按 viewx/viewy 换算），盖在场景之上、UI 之下。
-		weather::Lamps::get().draw(viewx, viewy, alpha);
+		// 路灯暖色光晕：盖在场景之上、UI 之下（照亮街道，不被建筑挡）。
+		// 传入 foothold 树：绘制期把手工灯位 y 吸附到 x 正下方平台表面，治悬空
+		// （原生经 MakeObj_hook 按 foothold z 落地，本端此前只搬坐标表未搬落地逻辑）。
+		weather::Lamps::get().draw(viewx, viewy, alpha, &physics.get_fht());
 
 		// 2026-11-23 夜色只压场景、不压 UI：把场景批次（含夜色乘色/灯光/光晕）
 		// 在此即时提交。修复前所有 quad 挤到帧末唯一 flush()，乘色在 UI 绘制后
@@ -495,6 +513,7 @@ namespace ms
 		// 天气地面层：推进积雪/水坑/溅射动画 + 环境音状态桩。
 		weather::Ground::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 		weather::Ground::get().update_ambient();
+		weather::Sway::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 	}
 
 	void Stage::try_heal_over_time()

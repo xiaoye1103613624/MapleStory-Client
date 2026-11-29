@@ -13,6 +13,11 @@
 
 namespace ms
 {
+	// 实际定义于 Gameplay/Physics/FootholdTree.h；此处仅指针参数前置声明。
+	// 必须声明在 ms 顶层：Lamps 位于 ms::weather，若在此误声明会变成
+	// ms::weather::FootholdTree，与真实类型不符（C2027）。
+	class FootholdTree;
+
 	namespace weather
 	{
 		class Lamps
@@ -25,7 +30,11 @@ namespace ms
 			void update(float night_level, bool snap = false);
 
 			// 由 Stage::draw 在场景之后调用：画光晕（世界坐标已换算为屏幕坐标）。
-			void draw(double viewx, double viewy, float alpha) const;
+			// fht：本图 foothold 树；非空时把手工表的 y 吸附到 x 处离手工 y 最近的
+			// 可站立平台表面（上下双向：只向下找会在手工 y 偏低时跳过正确平台、
+			// 落到下一层，灯柱底陷进平台下方；原生经 MakeObj_hook 按 foothold
+			// 落地，见 IMPLEMENTATION-STATUS.md:73）。
+			void draw(double viewx, double viewy, float alpha, const FootholdTree* fht = nullptr) const;
 
 			void clear();
 
@@ -47,7 +56,6 @@ namespace ms
 			float level_ = 0.0f;      // 每盏灯共用的点亮强度（0暗..1全亮）
 			// 2026-11-23：当前夜色深度（0..1），光晕强度随它从淡到亮再到暗。
 			float night_ = 0.0f;
-			static constexpr int16_t kLampLiftY = -20; // 路灯整体上移，光源贴近灯泡高度
 
 			// 参考 lamps.cpp:212-224 明确：路灯自身不应有周期性明暗动画
 			// （art 自带的 ramp 是故障，参考用 LampKeepFrame/LampStaticFrame 停掉）。

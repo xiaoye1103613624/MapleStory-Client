@@ -36,8 +36,11 @@ namespace ms
 			// 夜空渐变 MapleMoonSky back/0（bundle :123-138；cover 铺满）
 			{ "MapleMoonSky", 0, false, 162, -241, -10, -15, 1, 50, 0, K_NIGHT, true, -1, -1, -1.0f, -1.0f },
 			// 2026-11-23 V2 P2 天体（决策1按季节切换）：替代原 nightDesert 月，避免重复。
-			// 太阳（白天 band=2）：blackheavensky_sunset back/25 332x332
-			{ "blackheavensky_sunset", 25, false, 346, -200, -3, -3, 0, 0, 0, K_CELESTIAL, false, -1, 2, -1.0f, -1.0f },
+			// 太阳（白天/黄昏 night<0.58）：blackheavensky_sunset back/25 332x332。
+			// 2026-11-26：cond_band 取消、改 night_max=0.58 与月盘（night_min=0.6）互斥——
+			// 阈值错开 0.02 留空档，确保 night 恰在交界时日月也不会同帧出现；此前
+			// band=2 在 17:00 后切断太阳、满月 16:12 就出现，造成夕阳没太阳也没过渡。
+			{ "blackheavensky_sunset", 25, false, 346, -320, -3, -3, 0, 0, 0, K_CELESTIAL, false, -1, -1, -1.0f, 0.58f },
 			// 暖光柱（黄昏 band=3 且夜色浅 night<0.6）：blackmagician_base2 ani/0/0 506x608
 			{ "blackmagician_base2", 0, true, 300, -260, -3, -3, 0, 0, 0, K_CELESTIAL, false, -1, 3, -1.0f, 0.6f },
 			// 满月（bundle 原 nightDesert back/3，浅夜 0.6<=night<0.85，四季通用）
@@ -241,7 +244,7 @@ namespace ms
 						const bool nmin_ok = l.night_min < 0.0f || night >= l.night_min;
 						const bool nmax_ok = l.night_max < 0.0f || night <= l.night_max;
 						target = (cold_ok && band_ok && nmin_ok && nmax_ok) ? 1.0f : 0.0f;
-					}
+						}
 					l.current = snap ? target : step_toward(l.current, target, step);
 					// HMOVE/VMOVE 滚动照 083（hspeed=rx/16 每逻辑帧）
 					if (l.type == 4 || l.type == 6) l.acc_x += l.rx / 16.0;
@@ -271,15 +274,17 @@ namespace ms
 				// HMOVE 层用累计位移 + viewx（viewx 本身是屏幕偏移，Char.cpp:44 同口径）；
 				// 静态层用视差 shift 公式。
 				double x, y;
-				const bool is_moon_layer = (l.kind == 0 && l.type == 0);
+				// 2026-11-26：天体层（太阳/月/光柱）一律固定屏幕坐标，不参与视差。
+				// 此前判断写成 kind==0（K_NIGHT），但天体实际 kind=K_CELESTIAL(7)，
+				// 导致太阳/月走 rx=-3/-5 视差随相机漂移出屏（夕阳看不到太阳的真因）。
+				const bool is_celestial = (l.kind == K_CELESTIAL && l.type == 0);
 				const bool hmove = (l.type == 4 || l.type == 6 || l.type == 7);
 				const bool vmove = (l.type == 5 || l.type == 6 || l.type == 7);
-				if (is_moon_layer)
+				if (is_celestial)
 				{
-					// 月亮固定屏幕坐标：不参与视差。走视差时相机每帧微动会让圆盘
-					// 取整挪 1px，高对比月面读作"一直在闪"（真机 2026-11-20 坐实：
-					// 月盘核心区两帧差异 96.35%）。参考 weatherfx.cpp:1101-1103 亦为
-					// "整晚停在作者坐标"。
+					// 天体固定屏幕坐标：走视差时相机每帧微动会让圆盘取整挪 1px，
+					// 高对比月面/日面读作"一直在闪"（真机 2026-11-20 月盘坐实）。
+					// 参考 weatherfx.cpp:1101-1103 亦为"整天/整晚停在作者坐标"。
 					x = l.base_x + woff;
 					y = l.base_y + hoff;
 				}
@@ -287,17 +292,17 @@ namespace ms
 					x = l.base_x + l.acc_x + viewx;
 				else
 					x = l.base_x + l.rx * (woff - viewx) / 100.0 + woff;
-				if (is_moon_layer)
+				if (is_celestial)
 					;   // y 已定
 				else if (vmove)
 					y = l.base_y + l.acc_y + viewy;
 				else
 					y = l.base_y + l.ry * (hoff - viewy) / 100.0 + hoff;
 
-				// 月亮（kind==K_NIGHT 且 type==0）：只用 nightDesert back/3 的真实月盘，不 cover。
-				const bool is_moon = is_moon_layer;
+				// 天体层走独立固定坐标，不 cover（仅夜空渐变 l.cover=true）。
+				const bool is_celestial_layer = is_celestial;
 
-				if (l.cover && !is_moon)
+				if (l.cover && !is_celestial_layer)
 				{
 					// C 方案：天空渐变层按当前视口 cover 拉伸铺满，任何分辨率/宽高比都不露底。
 					// 渐变本身无像素网格，拉伸无损观感。

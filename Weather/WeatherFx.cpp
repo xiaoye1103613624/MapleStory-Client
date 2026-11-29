@@ -11,6 +11,7 @@
 
 #include "WeatherState.h"
 #include "WeatherConfig.h"
+#include "WeatherWind.h"
 #include "../Graphics/GraphicsGL.h"
 #include "../Constants.h"
 
@@ -30,6 +31,7 @@
 
 #include "../Util/Resource/ResourceService.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ms
@@ -48,9 +50,13 @@ namespace ms
 		static constexpr int DUSK_END = 17 * 60;
 
 		// golden hour（bundle weather.cpp:377-383）：黎明偏粉、黄昏偏金。
-		static constexpr float DAWN_R = 0xF2f, DAWN_G = 0x9Ef, DAWN_B = 0xB8f;
-		static constexpr float DUSK_R = 0xFFf, DUSK_G = 0xA2f, DUSK_B = 0x48f;
-		static constexpr float GOLDEN_STRENGTH = 0.85f;
+		// 2026-11-26 泛白修复：原 DUSK_R=0xFF 会把夜色 tint 的 R 通道抬到 1.0
+		// （完全不压暗），叠加黄昏全亮路灯导致整片背景泛白（真机 16:00 水面
+		// RGB 29/166/199 → 124/255/255）。暖色三通道全部收敛到「压暗」区间，
+		// 强度一并降低，保留暖调但不再洗白山景/水面。
+		static constexpr float DAWN_R = 0xC8f, DAWN_G = 0x8Cf, DAWN_B = 0xA0f;
+		static constexpr float DUSK_R = 0xC8f, DUSK_G = 0x8Cf, DUSK_B = 0x3Cf;
+		static constexpr float GOLDEN_STRENGTH = 0.55f;
 
 		static float golden_factor(float minute, int start, int end)
 		{
@@ -221,9 +227,8 @@ namespace ms
 	}
 
 
-	// 2026-11-23 用户拍板：删除玩家/NPC 光晕（不压暗后太亮），只保留月光光晕。
-	// 光晕强度随夜色深度（night_level）从淡到亮、天亮时归零，与夜景深入同步。
-	void Fx::draw_lights() const
+	// 月光光晕：与月盘同深度（建筑前不画），强度 ∝ night_level。
+	void Fx::draw_moon_glow() const
 	{
 		const State& st = State::get();
 		if (!st.has_state() || !st.allow_tint())
@@ -234,16 +239,14 @@ namespace ms
 
 		const int16_t vw = Constants::Constants::get().get_viewwidth();
 		const int16_t vh = Constants::Constants::get().get_viewheight();
-		GraphicsGL& g = GraphicsGL::get();
-
-		// 月光光晕：月盘屏幕坐标 (346+vw/2, -275+vh/2)（与 WeatherBackLayers kSkyDefs 同源）。
-		// 强度 ∝ night：黄昏淡入、深夜最亮、黎明淡出，与夜景深入同步。
-		{
-			const int16_t mx = static_cast<int16_t>(346 + vw / 2);
-			const int16_t my = static_cast<int16_t>(-275 + vh / 2);
-			const int16_t mr = static_cast<int16_t>(300 * night);
-			g.draw_glow(mx, my, mr, 0.86f, 0.90f, 1.0f, 0.42f * night);
-		}
+		const int16_t mx = static_cast<int16_t>(346 + vw / 2);
+		const int16_t my = static_cast<int16_t>(-275 + vh / 2);
+		// 2026-11-24 月亮过曝修复：光晕走独立加色批次（GraphicsGL::draw_glow 不受
+		// scene_tint 影响），此前半径 300*night + intensity 0.42*night 与月盘同中心
+		// 叠加 → 月心过曝、整片天空被抬亮泛白。收敛半径/强度，并把冷白偏蓝改为
+		// 更暗的淡蓝月光；月盘自身已随 Stage 注入层 tint 压暗，二者不再双份加亮。
+		const int16_t mr = static_cast<int16_t>(180 * night);
+		GraphicsGL::get().draw_glow(mx, my, mr, 0.72f, 0.80f, 1.0f, 0.16f * night);
 	}
 
 		// 天气粒子：使用 live 真实美术 Effect/WeatherParticles.img
@@ -394,31 +397,30 @@ namespace ms
 			const float alphaMul   = (lvl == 0) ? 0.70f : (lvl == 2 ? 1.0f : 0.90f);
 			const float driftMul   = (lvl == 0) ? 0.55f : (lvl == 2 ? 1.40f : 1.0f);
 
+			const int wind = Wind::get().prevailing();
+			const int spread = Wind::get().spread_for(sky);
 			const bool rain = (sky == Sky::RAIN || sky == Sky::STORM);
 			if (!rain)
 			{
 				const char* group = nullptr;
 				int count = 0;
-				int speed = 0;       // px/s
-				float drift = 0.0f;
-				float scale = 2.0f;   // 真实美术很小(5x9/6x5)，按 2x 放大才看清
+				int speed = 0;
+				float scale = 2.0f;
 				switch (sky)
 				{
 				case Sky::SNOW:      group = "snowFall";     count = static_cast<int>(220 * (0.55f + 0.45f * prof.cloud)); speed = 130; scale = 2.2f; break;
-				case Sky::BLIZZARD:  group = "blizzardSnow"; count = 420; speed = 300; drift = 60.0f; scale = 2.4f; break;
-				case Sky::LEAVES:    group = "leafMix";      count = 120; speed = 140; drift = 45.0f; scale = 1.6f; break;
-				case Sky::BLOSSOM:   group = "blossomMix";   count = 140; speed = 110; drift = 35.0f; scale = 1.6f; break;
-				case Sky::SANDSTORM: group = "sandGrit";     count = 600; speed = 320; drift = 120.0f; scale = 2.2f; break;
+				case Sky::BLIZZARD:  group = "blizzardSnow"; count = 420; speed = 300; scale = 2.4f; break;
+				case Sky::LEAVES:    group = "leafMix";      count = 120; speed = 140; scale = 1.6f; break;
+				case Sky::BLOSSOM:   group = "blossomMix";   count = 140; speed = 110; scale = 1.6f; break;
+				case Sky::SANDSTORM: group = "sandGrit";     count = 600; speed = 320; scale = 2.2f; break;
 				default: break;
 				}
 				if (group == nullptr)
 					return;
 
-				// 强度档统一作用于密度/速度/尺寸/风偏（现实感来自多维联动）。
 				count = static_cast<int>(count * densityMul);
 				speed = static_cast<int>(speed * speedMul);
 				scale *= scaleMul;
-				drift *= driftMul;
 
 				const std::vector<Texture>& frames = particle_frames(group);
 				if (frames.empty())
@@ -427,6 +429,7 @@ namespace ms
 				const int16_t vw = Constants::Constants::get().get_viewwidth();
 				const int16_t vh = Constants::Constants::get().get_viewheight();
 				const uint32_t phase = static_cast<uint32_t>(st.sky_elapsed_ms());
+				const float fall_span = static_cast<float>(vh > 1 ? vh : 1);
 
 				for (int i = 0; i < count; ++i)
 				{
@@ -435,16 +438,19 @@ namespace ms
 					const uint32_t h3 = lightning_hash(h2 ^ 0xC2B2AE35u);
 
 					const Texture& tex = frames[h % frames.size()];
-					const int sw = tex.width();
 					const int sh = tex.height();
 					const int span = vh + sh * 2 + 40;
 					const int fall = static_cast<int>((phase * static_cast<uint32_t>(speed) / 1000u + h2 % span) % span) - sh - 20;
-
-					const float sway = drift > 0.0f
-						? std::sin((phase + h3 % 2000) / 700.0f) * drift
-						: 0.0f;
-					const int x = static_cast<int>((h3 % static_cast<uint32_t>(vw)) + sway);
-					const int px = x < 0 ? x + vw : (x >= vw ? x - vw : x);
+					// 主导阵风 × 下落进度 + 每粒扰动 + 轻微 sin 抖动。
+					const float progress = std::clamp(static_cast<float>(fall) / fall_span, 0.0f, 1.0f);
+					const int part_spread = static_cast<int>(h3 % static_cast<uint32_t>(spread * 2 + 1)) - spread;
+					const float wobble = std::sin((phase + h3 % 2000) / 700.0f) * (12.0f * driftMul);
+					const int x = static_cast<int>(
+						(h3 % static_cast<uint32_t>(vw))
+						+ wind * progress
+						+ part_spread * progress
+						+ wobble);
+					const int px = ((x % vw) + vw) % vw;
 
 					tex.draw(DrawArgument(Point<int16_t>(static_cast<int16_t>(px), static_cast<int16_t>(fall)),
 						scale, scale, (0.80f + 0.20f * ((h2 >> 8 & 7) / 7.0f)) * alphaMul));
@@ -452,37 +458,41 @@ namespace ms
 				return;
 			}
 
-			// 雨/风暴：自绘细长雨丝。速度 380（风暴 470）px/s，比之前 700 慢约一半。
+			// 雨/风暴：主导阵风驱动斜落（对齐 weatherwind 路径角）。
 			const int16_t vw = Constants::Constants::get().get_viewwidth();
 			const int16_t vh = Constants::Constants::get().get_viewheight();
 			const uint32_t phase = static_cast<uint32_t>(st.sky_elapsed_ms());
-			// 强度分级：参考实现 weather_profiles.inc 的 rain 是连续 0..1（无三级枚举），
-			// 这里同样用 profile.rain 连续缩放密度与速度，而不是造假的三档。
-			// 小雨(rain≈0.5)：约 55 根、速度 300；大雨(rain=1.0)：约 110~140 根、380/470。
 			const float ri = prof.rain < 0.0f ? 0.0f : (prof.rain > 1.0f ? 1.0f : prof.rain);
 			const int speed = static_cast<int>((sky == Sky::STORM ? 470.0f : 380.0f) * (0.78f + 0.22f * ri) * speedMul);
 			const int count = static_cast<int>(((sky == Sky::STORM ? 140.0f : 110.0f) * (0.5f + 0.5f * ri)) * densityMul);
 			const float base_alpha = (0.40f + 0.35f * ri) * alphaMul;
-			// 现实感：雨丝长度随强度增加（小雨短滴、大雨长线），强档加斜度（风驱）。
 			const int drop_h = static_cast<int>(14 * scaleMul) + lvl * 4;
 			const int drop_w = (lvl == 2) ? 3 : 2;
-			const int slant = (lvl == 2) ? 6 : (lvl == 1 ? 2 : 0);
+			const float fall_span = static_cast<float>(vh > 1 ? vh : 1);
+			// 雨丝斜度：整段下落对应的水平位移映射到单根雨丝像素偏斜。
+			const int slant_px = static_cast<int>(wind * (static_cast<float>(drop_h) / fall_span));
 
 			for (int i = 0; i < count; ++i)
 			{
 				const uint32_t h = lightning_hash(static_cast<uint32_t>(i) * 2654435761u);
 				const uint32_t h2 = lightning_hash(h ^ 0x5bf03635u);
-				const int sx = static_cast<int>(h % static_cast<uint32_t>(vw));
 				const int span = vh + 32;
 				const int sy = static_cast<int>((phase * static_cast<uint32_t>(speed) / 1000u + h2 % span) % span) - 16;
-				// 斜雨：用两层错位小矩形近似（强档向右倾），不做旋转避免开销。
+				const float progress = std::clamp(static_cast<float>(sy) / fall_span, 0.0f, 1.0f);
+				const int part_spread = static_cast<int>(h % static_cast<uint32_t>(spread * 2 + 1)) - spread;
+				int sx = static_cast<int>((h % static_cast<uint32_t>(vw)) + wind * progress + part_spread * progress);
+				sx = ((sx % vw) + vw) % vw;
+				const int mid_x = sx + slant_px / 2;
+				const int tip_x = sx + slant_px;
 				GraphicsGL::get().drawrectangle(static_cast<int16_t>(sx), static_cast<int16_t>(sy),
-					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h),
+					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
 					0.74f, 0.86f, 1.0f, base_alpha);
-				if (slant > 0)
-					GraphicsGL::get().drawrectangle(static_cast<int16_t>(sx + slant), static_cast<int16_t>(sy + drop_h / 2),
-						static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
-						0.74f, 0.86f, 1.0f, base_alpha * 0.6f);
+				GraphicsGL::get().drawrectangle(static_cast<int16_t>(mid_x), static_cast<int16_t>(sy + drop_h / 4),
+					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
+					0.74f, 0.86f, 1.0f, base_alpha * 0.85f);
+				GraphicsGL::get().drawrectangle(static_cast<int16_t>(tip_x), static_cast<int16_t>(sy + drop_h / 2),
+					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
+					0.74f, 0.86f, 1.0f, base_alpha * 0.65f);
 			}
 		}
 

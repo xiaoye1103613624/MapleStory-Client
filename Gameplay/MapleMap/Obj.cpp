@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "Obj.h"
+#include "../../Weather/WeatherSway.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -49,6 +50,9 @@ namespace ms
 
 	void Obj::draw(Point<int16_t> viewpos, float inter) const
 	{
+		// 天气摇摆接管：白名单植物用剪变帧替画，避免与原 Obj 叠影。
+		if (weather::Sway::get().draw_replacement(pos, flip, viewpos, inter))
+			return;
 		animation.draw(DrawArgument(pos + viewpos, flip), inter);
 	}
 
