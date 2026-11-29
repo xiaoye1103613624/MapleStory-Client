@@ -202,10 +202,12 @@ namespace ms
 				}
 
 				// 192 原生搜索轨"搜怪物名"：追加怪物/NPC 名字条目。
-				// 方案B（用户 2026-11-21 拍板）：只收录至少在一张地图 life 里出现过的
-				// 实体，避免"搜到却提示未在任何地图出现"的死结果。
+				// 2026-11-28 修复"搜不到"：原方案B用 lifeidx（life_map_index）过滤，
+				// 但 life_map_index 只扫【当前加载的 Map002】（懒加载源，仅绑玩家当前
+				// 图）→ 索引几乎为空 → 怪物/NPC 全部被过滤 → 搜索无结果。
+				// 改为收录全部有名字的实体；点 selected 时 find_map_of_life 尽力
+				// 反查栖地图，找不到则由 UIWorldMap 提示"未在任何地图出现"（既有兜底）。
 				{
-					const auto& lifeidx = life_map_index();
 					nl::node mobimg = nl::nx::String["Mob.img"];
 					if (mobimg)
 					{
@@ -215,8 +217,7 @@ namespace ms
 							{
 								std::string nm = m["name"].get_string();
 								int32_t id = std::stoi(m.name());
-								if (id > 0 && !nm.empty()
-									&& lifeidx.find(std::make_pair(static_cast<uint8_t>(1), id)) != lifeidx.end())
+								if (id > 0 && !nm.empty())
 									cache.push_back({ id, nm, "", 1, 0 });
 							}
 							catch (...)
@@ -235,8 +236,7 @@ namespace ms
 							{
 								std::string nm = n["name"].get_string();
 								int32_t id = std::stoi(n.name());
-								if (id > 0 && !nm.empty()
-									&& lifeidx.find(std::make_pair(static_cast<uint8_t>(2), id)) != lifeidx.end())
+								if (id > 0 && !nm.empty())
 									cache.push_back({ id, nm, "", 2, 0 });
 							}
 							catch (...)

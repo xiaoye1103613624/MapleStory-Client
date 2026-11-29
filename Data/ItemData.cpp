@@ -84,15 +84,19 @@ namespace ms
 			scripted = static_cast<bool>(src["script"]);
 			gender = get_item_gender(itemid);
 
-			name = strsrc["name"].get_string();
-			desc = strsrc["desc"].get_string();
-
 			valid = true;
 		}
 		else
 		{
 			valid = false;
 		}
+
+		// 名称/描述来自 String 文件，与角色美术（Character/Item img）是否存在无关。
+		// 部分特效戒指没有 Character img（valid=false），但 String 里有正确名称；
+		// 若只在 if(src) 内加载，tooltip 拿到空 name 会误走 equip_fallback_name，
+		// 只显示「戒指」这个分类名（用户 2026-11-25 实拍反馈）。
+		name = strsrc["name"].get_string();
+		desc = strsrc["desc"].get_string();
 	}
 
 	std::string ItemData::probe_eqcategory(int32_t id, const std::vector<const char*>& candidates) const
@@ -156,8 +160,17 @@ namespace ms
 		case 18:	// 118xxxx 徽章 Ba
 		case 19:	// 119xxxx 纹章 Em
 			return "Accessory";
+		case 16:	// 116xxxx 口袋 Po —— 2026-11-25：此前无 case，index=16 落到
+					// 下面的 return ""（既非 <15 也非 30..70）→ Character[""] 取不到
+					// → 空图标 / 全 0 属性 / 兜底名（用户视频 1162080 实证）。
+					// 实测 live 图标在 Accessory/01162xxxx.img。
+			return probe_eqcategory(id, { "Accessory" });
 		case 20:	// 120xxxx 图腾 To —— 实测 Accessory / Totem 两处都有
 			return probe_eqcategory(id, { "Accessory", "Totem" });
+		case 61:	// 161xxxx 机械引擎 —— 实测 Mechanic（此前落 30..70 → Weapon，取不到）
+		case 62:	// 162xxxx 机械臂
+		case 63:	// 163xxxx 机械腿
+			return probe_eqcategory(id, { "Mechanic", "Weapon" });
 		case 66:	// 166xxxx 机器人 Dr —— 实测 Weapon / Android
 			return probe_eqcategory(id, { "Android", "Weapon" });
 		case 67:	// 167xxxx 心脏 Ht —— 实测 Heart / Weapon / Android

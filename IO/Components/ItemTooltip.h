@@ -48,6 +48,8 @@ namespace ms
 		Text name;
 		Text desc;
 		Text qual;
+		// 2026-11-29: 名称上方显示 "ID: 真实id"（用户要求，便于查资源）
+		Text itemid_label;
 		TooltipBackdrop backdrop;
 		bool untradable;
 		bool unique;

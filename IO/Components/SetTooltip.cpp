@@ -178,10 +178,10 @@ namespace ms
 		Color::Name line_color(bool equipped, bool hover, bool active_tier)
 		{
 			if (hover)
-				return Color::Name::YELLOW;
+				return Color::Name::WHITE;
 
 			if (active_tier)
-				return Color::Name::YELLOW;
+				return Color::Name::WHITE;
 
 			if (equipped)
 				return Color::Name::WHITE;
@@ -329,7 +329,7 @@ namespace ms
 			+ std::to_string(def->complete_count) + ")";
 
 		// 2026-11-20 图2/高版本：套装名居中、暖金色（参考图「神秘之影套装」）。
-		title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::YELLOW,
+		title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::WHITE,
 			local_title, FRAME_WIDTH - PAD_X * 2);
 
 		// ---- 件列表：按部位/OR 组折叠（高版本 representName/Desc 口径） ----
@@ -485,9 +485,9 @@ namespace ms
 				// 2026-11-21：属性比阶段标题再后退一个中文字，且「值」对齐到统一列，
 				// 消除 STR:+8 / 攻击力:+6 / MaxHP:+100 数值忽左忽右（用户图证）。
 				// 标签/值拆成两段 Text，值从固定列 ATTR_LABEL_W 起排。
+				// 2026-11-28 用户要求：套装各阶段满足的属性统一默认白色（原攻击力特判橙）。
 				const Color::Name vcolor = reached
-					? ((t.stat_key == "WATK" || t.stat_key == "MAGIC")
-						? Color::Name::ORANGE : Color::Name::WHITE)
+					? Color::Name::WHITE
 					: Color::Name::SILVER;
 				std::string valuestr = "+ " + std::to_string(t.value);
 				if (is_percent(t.stat_key))
@@ -524,6 +524,9 @@ namespace ms
 					|| rows[r].find("件") != std::string::npos;
 				Line line;
 				line.active = true;
+				// 2026-11-25：服务端文案属性行与本地 tier 属性行同口径后退一个汉字。
+				// 缺失此缩进会让红框内 STR/HP 等与「8件套效果」标题左缘齐平（用户实拍）。
+				line.indent = header ? 0 : ATTR_INDENT;
 				line.left = Text(Text::Font::A11M, Text::Alignment::LEFT,
 					header ? Color::Name::YELLOW : Color::Name::WHITE,
 					rows[r], FRAME_WIDTH - PAD_X * 2);

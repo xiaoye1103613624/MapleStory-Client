@@ -31,13 +31,25 @@ namespace ms
 
 	Icon::Icon(std::unique_ptr<Type> type, Texture t, int16_t c) : type(std::move(type)), texture(t), count(c)
 	{
-		// 物品/装备图标落位修正：北斗 .nxcache 的 item/equip 图标贴图实际可见内容
-		// 相对格顶整体下移一格（32px = Icon::cell_height）。旧实现曾用 texture.shift(0,32)
-		// 抵消，移除后物品/装备图标整体偏上一格（命中区 get_slotpos 不受影响，故悬浮
-		// 原位仍正确显示物品信息）。这里仅对 ITEM/EQUIP 类型恢复该下移；技能走
-		// StatefulIcon（SKILL）等其它类型不应用，以免三态贴图与基类锚点错开。
-		if (this->type && (this->type->get_type() == IconType::ITEM || this->type->get_type() == IconType::EQUIP))
+		// 【2026-11-28 图标落位：按 origin.y 条件补偿，不再无条件 shift】
+		// 两类资源共存，必须区分（用户 2026-11-28 两次真机反馈后定案）：
+		//  A) 装备/消耗/普通道具：WZ icon canvas 实测 origin.y≈29~35
+		//     （Character/Coat/01040000=(-2,30)、Item/Consume/0200/02000000=(-3,30)、
+		//      服务端 Item.wz/Cash/0506.img.xml origin.y 普遍 29~35）。
+		//     DrawArgument 左上角 = 绘制点 - origin ⇒ origin.y≈30 把图标整体上移约一格，
+		//     需 shift(0,32) 令 origin.y 30→-2 才落回格内。
+		//  B) 部分高版本特殊道具（删除 .nxcache 重建后走兜底/无 icon 节点）：
+		//     Texture 无 origin 节点 ⇒ sanitize_origin 返回 (0,0)（Texture.cpp:80）。
+		//     若也无条件 shift(0,32)，origin.y 0→-32 ⇒ 图标下移一格画到格子下方
+		//     （用户「特殊道具图标偏移到下面」截图现象）。此类不能 shift。
+		// 判据：只有 origin.y 明显偏大（≥20，即 A 类）才补偿；小值（含 0，B 类）不动。
+		// 技能走 StatefulIcon(SKILL) 独立路径，不受影响。
+		if (texture.is_valid() && this->type
+			&& (this->type->get_type() == IconType::ITEM || this->type->get_type() == IconType::EQUIP)
+			&& texture.get_origin().y() >= 20)
+		{
 			texture.shift(Point<int16_t>(0, 32));
+		}
 
 		// 怪物卡(238) iconRaw 原始尺寸大于 32x32 格子，按实际贴图尺寸等比缩小，
 		// 保证绘制落在格内。只缩小不放大：取 sx/sy 较小者保持比例，上限 1.0。
