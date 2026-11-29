@@ -61,6 +61,9 @@ namespace ms
 		// 伤害倍率（damR，0.2 = +20%）：服务端 0x175 pf.damR 下发的装备/潜能总伤害%，
 		// 作为独立乘区作用于最终伤害公式（1 + dam_rate）。无来源时 0 → ×1。
 		float damage_rate = 0.0f;
+		// 2026-11-29：物理/魔法攻击力%（0x175 padR/madR）。按攻击类型取其一，
+		// 作为独立乘区作用于基础伤害（1 + atk_rate）。无来源时 0 → ×1。
+		float attack_rate = 0.0f;
 		// 魔法基础伤害（MAD 钳到 1999 后），DMG_MAGIC 时替代武器 min/max。
 		double magicdamage = 0.0;
 		int32_t matk = 0;

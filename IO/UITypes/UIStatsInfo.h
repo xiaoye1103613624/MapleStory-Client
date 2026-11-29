@@ -96,6 +96,12 @@ namespace ms
 			SPEED,
 			JUMP,
 			HONOR,
+			// 2026-11-29 移植：物理/魔法攻击力%（服务端 CombatStatProfile.padR/madR 有真值、
+			// 0x175 已下发、CombatPanelStats 有字段，此前客户端无显示位）。放详情 row10（底图有标签位）。
+			PAD_RATE,
+			MAD_RATE,
+			// 2026-11-29：底图 19 行标签位中无数据源的位置用此哨兵留空（Text 恒为空串）。
+			BLANK,
 			// v83 classic 详情板（Stat/backgrnd2）烘焙标签行专用：
 			// 魔法力/魔法防御/命中率/回避率/手技
 			MAGIC_D,

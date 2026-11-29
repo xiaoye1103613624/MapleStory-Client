@@ -304,8 +304,11 @@ namespace ms
 	void SetFieldHandler::set_field(InPacket& recv) const
 	{
 		enter_game_log("[SetField] set_field ENTRY avail=" + std::to_string(recv.available()));
-		// 进图/换频重载角色：清战斗面板与 tip 缓存，等服务端 refreshSetBonus / 0x17B 重填。
-		CombatPanelStats::get().clear();
+		// 2026-11-29 修复：战斗面板属性（CombatPanelStats / 0x175）是角色属性，
+		// 不随换图失效。旧逻辑在这里 clear()→synced=false，而服务端进图后从不重发 0x175，
+		// 导致进图后详细属性整片显示"-"（用户真机反馈）。移除非必要的 clear，
+		// 保留 0x175 的 synced 数据与真值；只有套装/装备成长 tip 需要按图清空。
+		// SkillBonusCache / EquipGrowthData 仍按原逻辑清（它们与当前图/装备成长态相关）。
 		SkillBonusCache::get().clear();
 		EquipGrowthData::clear_all();
 		recv.skip(23);

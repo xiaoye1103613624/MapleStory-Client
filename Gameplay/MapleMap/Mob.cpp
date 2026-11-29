@@ -1131,6 +1131,15 @@ namespace ms
 			maxdamage *= factor;
 		}
 
+		// 2026-11-29：物理/魔法攻击力%乘区（padR/madR，0x175 下发），
+		// 已由 Player 按攻击类型填入 attack_rate。独立乘区，无来源 → ×1。
+		if (attack.attack_rate > 0.0f)
+		{
+			double factor = 1.0 + attack.attack_rate;
+			mindamage *= factor;
+			maxdamage *= factor;
+		}
+
 		if (mindamage < 1.0)
 			mindamage = 1.0;
 

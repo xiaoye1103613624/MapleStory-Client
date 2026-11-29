@@ -287,17 +287,29 @@ namespace ms
 			statoffsets[StatLabel::MAX_DAMAGE_DETAILED] = Point<int16_t>(DETAIL_ATK_X + 80, DET_Y_ATK);
 			statinktops[StatLabel::MAX_DAMAGE_DETAILED] = static_cast<int16_t>(DET_Y_ATK + INK_PAD_Y);
 			struct V4Det { StatLabel L; StatLabel R; int row; };
+			// 2026-11-29 修复：严格按底图 layout_cn.json 的 dL_txt_N/dR_txt_N 标签顺序排布。
+			// 旧 dets[] 的 L/R 与行位完全错乱（伤害%画到"魔法攻击力"旁、无视防御画到"魔法防御力"旁），
+			// 真机 @talent 1/4 暴露。无数据源的标签位用 BLANK 哨兵留空。
 			static const V4Det dets[] = {
-				{ StatLabel::DAMAGE_BONUS, StatLabel::BOSS_DAMAGE, 0 },
-				{ StatLabel::FINAL_DAMAGE, StatLabel::BUFF_DURATION, 1 },
-				{ StatLabel::IGNORE_DEFENSE, StatLabel::ITEM_DROP_RATE, 2 },
-				{ StatLabel::CRITICAL_RATE, StatLabel::MESOS_OBTAINED, 3 },
-				{ StatLabel::CRITICAL_DAMAGE, StatLabel::STATUS_RESISTANCE, 4 },
-				{ StatLabel::DEFENSE, StatLabel::KNOCKBACK_RESISTANCE, 5 },
-				{ StatLabel::SPEED, StatLabel::JUMP, 6 },
-				{ StatLabel::MAGIC_D, StatLabel::MDEF_D, 7 },
-				{ StatLabel::ACC_D, StatLabel::AVOID_D, 8 },
-				{ StatLabel::HANDS_D, StatLabel::HONOR, 9 },
+				{ StatLabel::MAD_RATE,   StatLabel::DAMAGE_BONUS,     0 },  // 魔法攻击力% | 伤害%
+				{ StatLabel::DEFENSE,    StatLabel::BLANK,            1 },  // 物理防御力 | 额外伤害(无源)
+				{ StatLabel::MDEF_D,     StatLabel::FINAL_DAMAGE,     2 },  // 魔法防御力 | 最终伤害%
+				{ StatLabel::ACC_D,      StatLabel::BOSS_DAMAGE,      3 },  // 命中率 | 首领伤害%
+				{ StatLabel::AVOID_D,    StatLabel::IGNORE_DEFENSE,   4 },  // 回避率 | 无视防御率%
+				{ StatLabel::HANDS_D,    StatLabel::STATUS_RESISTANCE,5 },  // 手技 | 状态异常抗性
+				{ StatLabel::SPEED,      StatLabel::BUFF_DURATION,    6 },  // 攻击速度 | 增益持续时间%
+				{ StatLabel::BLANK,      StatLabel::KNOCKBACK_RESISTANCE,7 },// 施法速度(无源) | 稳如泰山
+				{ StatLabel::BLANK,      StatLabel::ITEM_DROP_RATE,   8 },  // 移动速度(无源) | 道具掉落率%
+				{ StatLabel::JUMP,       StatLabel::MESOS_OBTAINED,   9 },  // 跳跃力 | 金币获得量
+				{ StatLabel::CRITICAL_RATE, StatLabel::HONOR,         10 }, // 暴击几率% | 荣誉
+				{ StatLabel::CRITICAL_DAMAGE, StatLabel::BLANK,       11 }, // 暴击伤害% | 避免中毒(无源)
+				{ StatLabel::BLANK, StatLabel::BLANK, 12 }, // 格挡率 | 避免致盲
+				{ StatLabel::BLANK, StatLabel::BLANK, 13 }, // HP恢复 | 避免晕眩
+				{ StatLabel::BLANK, StatLabel::BLANK, 14 }, // MP恢复 | 诅咒减免
+				{ StatLabel::BLANK, StatLabel::BLANK, 15 }, // 避免流血 | 火焰抗性
+				{ StatLabel::BLANK, StatLabel::BLANK, 16 }, // 避免点燃 | 冰冷抗性
+				{ StatLabel::BLANK, StatLabel::BLANK, 17 }, // 避免冰缓 | 闪电抗性
+				{ StatLabel::BLANK, StatLabel::BLANK, 18 }, // 避免感电 | 神圣抗性
 			};
 			for (const V4Det& d : dets)
 			{
@@ -392,6 +404,11 @@ namespace ms
 		statlabels[StatLabel::SPEED] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::JUMP] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::HONOR] = Text(Text::Font::A11M, Text::Alignment::LEFT, value_color);
+		// 2026-11-29 移植：物理/魔法攻击力%
+		statlabels[StatLabel::PAD_RATE] = Text(Text::Font::A11M, detail_align, value_color);
+		statlabels[StatLabel::MAD_RATE] = Text(Text::Font::A11M, detail_align, value_color);
+		// 2026-11-29：无数据源标签位的空串哨兵
+		statlabels[StatLabel::BLANK] = Text(Text::Font::A11M, detail_align, value_color, "");
 
 		statlabels[StatLabel::MAGIC_D] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::MDEF_D] = Text(Text::Font::A11M, detail_align, value_color);
@@ -518,17 +535,18 @@ namespace ms
 
 					draw_v4(StatLabel::MIN_DAMAGE_DETAILED);
 					draw_v4(StatLabel::MAX_DAMAGE_DETAILED);
+					// 2026-11-29：与 dets[] 严格一致（BLANK 空串无需绘制；MAGIC_D 底图无标签位，移除避免错位）
 					static const StatLabel v4_detail_rows[] = {
-						StatLabel::DAMAGE_BONUS, StatLabel::BOSS_DAMAGE,
-						StatLabel::FINAL_DAMAGE, StatLabel::BUFF_DURATION,
-						StatLabel::IGNORE_DEFENSE, StatLabel::ITEM_DROP_RATE,
-						StatLabel::CRITICAL_RATE, StatLabel::MESOS_OBTAINED,
-						StatLabel::CRITICAL_DAMAGE, StatLabel::STATUS_RESISTANCE,
-						StatLabel::DEFENSE, StatLabel::KNOCKBACK_RESISTANCE,
-						StatLabel::SPEED, StatLabel::JUMP,
-						StatLabel::MAGIC_D, StatLabel::MDEF_D,
-						StatLabel::ACC_D, StatLabel::AVOID_D,
-						StatLabel::HANDS_D, StatLabel::HONOR
+						StatLabel::MAD_RATE, StatLabel::DAMAGE_BONUS,
+						StatLabel::DEFENSE, StatLabel::FINAL_DAMAGE,
+						StatLabel::MDEF_D, StatLabel::BOSS_DAMAGE,
+						StatLabel::ACC_D, StatLabel::IGNORE_DEFENSE,
+						StatLabel::AVOID_D, StatLabel::STATUS_RESISTANCE,
+						StatLabel::HANDS_D, StatLabel::BUFF_DURATION,
+						StatLabel::SPEED, StatLabel::KNOCKBACK_RESISTANCE,
+						StatLabel::ITEM_DROP_RATE, StatLabel::JUMP,
+						StatLabel::MESOS_OBTAINED, StatLabel::CRITICAL_RATE,
+						StatLabel::HONOR, StatLabel::CRITICAL_DAMAGE
 					};
 					for (StatLabel label : v4_detail_rows)
 						draw_v4(label);
@@ -761,6 +779,11 @@ namespace ms
 		statlabels[StatLabel::SPEED].change_text(std::to_string(stats.get_total(EquipStat::Id::SPEED)) + "%");
 		statlabels[StatLabel::JUMP].change_text(std::to_string(stats.get_total(EquipStat::Id::JUMP)) + "%");
 		statlabels[StatLabel::HONOR].change_text(std::to_string(stats.get_honor()));
+		// 2026-11-29 移植：物理/魔法攻击力% — 服务端 0x175 pf.padR/madR 真值
+		statlabels[StatLabel::PAD_RATE].change_text(
+			cps_ok ? std::to_string(cps.pad_r) + "%" : "-");
+		statlabels[StatLabel::MAD_RATE].change_text(
+			cps_ok ? std::to_string(cps.mad_r) + "%" : "-");
 	}
 
 	void UIStatsInfo::update_stat(MapleStat::Id stat)

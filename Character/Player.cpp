@@ -667,7 +667,11 @@ namespace ms
 			attack.maxdamage /= 10;
 		}
 
-		attack.critical = stats.get_critical();
+		// 2026-11-29 修复：暴击率以 0x175 权威值为准（天赋/潜能 critRate 经服务端下发），
+		// 面板显示的 cps.crit_rate 与战斗消费必须同源；未 synced 回退本端 CharStats。
+		attack.critical = CombatPanelStats::get().synced
+			? CombatPanelStats::get().crit_rate / 100.0f
+			: stats.get_critical();
 		// 无视防御：装备来源以服务端 0x175 下发的官方连乘值为权威（属性驱动，无 synced 时回退本端累加）。
 		// 技能自身的无视防御在 Skill.cpp 里另行 +=（近似加法，s9 无独立技能无视数据源）。
 		if (CombatPanelStats::get().synced)
@@ -688,7 +692,11 @@ namespace ms
 		// 下一行再叠加技能/潜能的 criticaldamage 增量（Skill.cpp 中处理）。
 		attack.critical_min = 1.0f + stats.get_mincrit();
 		attack.critical_max = 1.0f + stats.get_maxcrit();
-		attack.bossdamage = stats.get_bossdmg();
+		// 2026-11-29 修复：BOSS 伤害以 0x175 权威值为准（天赋/潜能 bossDamR），
+		// 与面板显示同源；未 synced 回退本端 CharStats。
+		attack.bossdamage = CombatPanelStats::get().synced
+			? CombatPanelStats::get().boss_dam_r / 100.0f
+			: stats.get_bossdmg();
 		// 最终伤害：服务端 0x175 折算下发的连乘结果（属性驱动：无来源时服务端发 0）。
 		attack.finaldamage = CombatPanelStats::get().final_damage_percent / 100.0f;
 
@@ -699,6 +707,9 @@ namespace ms
 		{
 			// 伤害倍率乘区（damR，服务端 pf.damR 是百分数，如 30 = +30%）。
 			attack.damage_rate = cps.dam_r / 100.0f;
+			// 2026-11-29：物理/魔法攻击力%（padR/madR），按本次攻击类型取其一。
+			attack.attack_rate = (attacktype == Attack::Type::MAGIC
+				? cps.mad_r : cps.pad_r) / 100.0f;
 			// 暴击伤害：服务端 critDam 是百分点（30 = +30% 暴伤），叠加到官方
 			// 暴击区间（基准 1.35）。Skill.cpp 的 stats.criticaldamage 默认 100
 			// （=无加成），这里以 0x175 权威值覆盖，避免两套口径双计。
