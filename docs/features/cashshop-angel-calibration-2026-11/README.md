@@ -171,7 +171,10 @@ A 功能 14 / B 结构 14 / C 协议 14 / D 数据 14 / E 排版 16 / F 样式 1
 
 > E 维小计：✅4 / ⚠️11 / ⏳1。
 
-### F · 样式与资源（12）· 整维 ⏳（orange-wz 阻塞）
+### F · 样式与资源（12）· ⏳历史阻塞已解除（2026-11-27 更新）
+
+> **状态更新（2026-11-27）**：本节原标「orange-wz 阻塞」是 2026-11-09 那次会话 **key 规格用错**（把 `.nx` 路径的 65536B 全量 key 传给 MCP 路径，应为 128B `WzAESConstant.DEFAULT_KEY`）导致的 `IMG 解析失败`，被误记为门禁阻塞——工具本身一直可用（见 `AGENTS.md:23-27` 翻案、`_mcp_retest_128.py`）。
+> 现用 128B key + `ivBase64=TSPHKw==` 已将 live `CashShop.img` **24 组 1188 节点全部解析成功**，节点树落盘 `docs/features/cashshop-083-video-restore-2026-11/evidence/cashshop_img_tree_full.json`；关键 origin/尺寸与布局常量对照见该目录 `LAYOUT-TOOLTIP-AUDIT.md`，F 维 12 项与 E16 坐标**证据已具备**。本节下方 ⏳ 行保留作历史取证留痕，不再表示当前阻塞。
 | # | 校准点 | 处置 |
 | --- | --- | --- |
 | F1 | 3 个 preview slot 外观帧 | ⏳ P2 |

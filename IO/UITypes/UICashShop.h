@@ -58,8 +58,16 @@ namespace ms
 
 		UIElement::Type get_type() const override;
 
-		void exit_cashshop();
+		/// 退出商城回地图。request_server_return=true 时发 ChangeMapPacket 空包，
+		/// 触发服务端 enterFromCashShop() 重发 SET_FIELD（NPC/Mob/传送门）——
+		/// 客户端本地 stage.load 只重建地图数据/玩家，不重建服务端实体。
+		/// 换线完成等"被动清理"场景传 false，避免误发换图包。
+		void exit_cashshop(bool request_server_return = true);
 		void refresh_cs_meta();
+		/// cash_inventory 变化后由 handler 调用：仅在商城 active 时重建商品格与
+		/// 页码，使购物车/背包页签(menu_index==8)实时反映到货/取出/删除。
+		/// 与 refresh_cs_meta 分离，避免构造期(items 未就绪)误触发重建。
+		void refresh_inventory_view();
 		/// 用进店角色职业/名字刷新顶栏（替换 stub 文案）。
 		void refresh_identity();
 
@@ -100,6 +108,9 @@ namespace ms
 		void clear_tooltip_shop() const;
 		void show_item_at_plate(Point<int16_t> cursor_relative) const;
 		void show_best_tooltip(Point<int16_t> cursor_relative) const;
+		/// 已购道具(2×6)与背包(4×3)格子的 tooltip：按 cash_inventory 命中区
+		/// 回显 item tooltip，补齐商城内"除货板/热销榜外两区无 tooltip"的缺口。
+		void show_inventory_tooltip(Point<int16_t> cursor_relative) const;
 		bool matches_sub(const CashCommodity& c) const;
 
 		/// 预览试穿（MinMS apply_try_on 子集：脸/发/装备；无宠物/特效沙盒）。
@@ -208,6 +219,19 @@ namespace ms
 		// 前 8 个 = s9 CategoryType id（= SN 首位，World.java:1354 snid/10000000）
 		// 在页签条上的落位；第 9 个是购物车（读 cash_inventory）。
 		static constexpr int8_t TAB_CATEGORY[9] = { 8, 1, 2, 3, 4, 5, 6, 7, -1 };
+
+		/// CSEffect 6 语义子组（083 原生角标动画）：与 Label 分类解耦，
+		/// 由商品 priority/period/flag 映射。顺序即 effect_labels[] 下标。
+		enum EffectKind : uint8_t
+		{
+			FX_NEW,     // CSEffect/new    → 新品
+			FX_SALE,    // CSEffect/sale   → 折扣
+			FX_HOT,     // CSEffect/hot    → 热卖
+			FX_EVENT,   // CSEffect/event  → 活动
+			FX_TIME,    // CSEffect/time   → 限时
+			FX_EFFECT,  // CSEffect/effect → 通用特效
+			FX_NONE
+		};
 
 		class Item
 		{
@@ -361,10 +385,27 @@ namespace ms
 		/// DrawArgument 以 origin*scale 为锚，必须补 origin 抵消贴图原点漂移。
 		static void draw_icon_in_slot(const Texture& icon, Point<int16_t> slot_pos,
 		                              int16_t slot_size);
+		/// A4：把商品标签映射到 CSEffect 语义子组（new/sale/hot/event/time/effect）。
+		static EffectKind effect_kind_for(const Item& item);
 
 		Text job_label;
 		Text name_label;
 		Text cs_meta_label;
+
+		// A5 余额图标（083 原生）：CSIcon/0=点券 / CSIcon/1=枫叶点数 /
+		// PrepaidCashItem/0=抵用券；画在三币种文字左侧。
+		Texture cash_icons[3];
+
+		// A6 折扣数字：CSDiscount 是 w/e/0..9/arrow/bonus 数字贴图族，
+		// 本端用 Text（A13B + split_number + (N%)）等价呈现，语义一致且无坐标回归，
+		// 不额外加载贴图（避免死代码）。详见 README A6 说明。
+
+		// A1/A2 PicturePlate 原生说明图：空态 HowTo/HowToGift +
+		// 快捷键帮助 ShortcutHelp。BtHelp 点击弹 help_sheet，空列表弹 howto_sheet。
+		Sprite howto_sheet;
+		Sprite howto_gift_sheet;
+		Sprite shortcut_help_sheet;
+		bool show_help_sheet = false;
 
 		std::vector<Sprite> promotion_sprites;
 		Point<int16_t> promotion_pos;
@@ -383,7 +424,10 @@ namespace ms
 		Sprite item_base;
 		Sprite item_line;
 		Sprite item_none;
-		std::vector<Sprite> item_labels;
+		// 083 原生角标：CSEffect 6 语义子组（new/sale/hot/event/time/effect），
+		// 每组是多帧动画（带 delay）。Sprite 内部包 Animation，支持 draw(Point,alpha)
+		// 与 update()，故用 Sprite 播放原生角标。下标对应 EffectKind（见下）。
+		Sprite effect_labels[6];
 		std::vector<Item> items;
 		Text item_name[MAX_ITEMS];
 		Text item_price[MAX_ITEMS];

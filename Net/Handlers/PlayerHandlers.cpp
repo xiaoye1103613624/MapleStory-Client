@@ -72,12 +72,20 @@ namespace ms
 		// 角色 oid 显式 note（Player(const CharEntry&) 令 oid == entry.id == cid）。
 		LoginParser::note_channel_entry_cid(Stage::get().get_player().get_oid());
 
+		// 2026-11-28 晚回归修复：商城退出换线（服务端 enterFromCashShop 发
+		// CHANGE_CHANNEL）不经过 UIChannel，没有 expect_channel_reentry 标记，
+		// parse_login:296 因 channel_reentry_pending=false 不补发 PLAYER_LOGIN，
+		// 玩家重连新频道后卡在 logged-out → NPC 点不了、商城进不去。
+		// 在这里统一挂标记（UIChannel 主动换线也会挂，重复设 true 无害，
+		// parse_login 消费一次即置 false），确保两种换线都补发入场包。
+		LoginParser::expect_channel_reentry();
+
 		LoginParser::parse_login(recv);
 
 		auto cashshop = UI::get().get_element<UICashShop>();
 
 		if (cashshop)
-			cashshop->exit_cashshop();
+			cashshop->exit_cashshop(false); // 换线完成回包：仅清理残留商城 UI，不发 ChangeMapPacket
 
 		// 频道窗已开（用户主动换频）：自显，不 tip；否则 chat/SM
 		bool ch_open = false;
@@ -114,11 +122,18 @@ namespace ms
 		}
 
 		// 服务端权威 HP=0 → 切死亡态并弹原生复活窗（UIDeathNotice，Notice/0、1）。
-		// 2026-11-25：对齐原生 v83（Angel CUIRevive / MinMS UIDeathNotice）——
-		// 死亡不再靠「按 JUMP 键」静默复活，而是 HP 归零自动弹窗，玩家点确定
-		// 回城（Notice/0）或用原地复活术（Notice/1 双钮）。此前本端只 die() 无弹窗，
-		// 死亡态玩家只能盲按 JUMP，且 ChangeMapPacket 写死 targetid=-1 被服务端拒。
-		if (Stage::get().get_player().get_stats().get_stat(MapleStat::Id::HP) <= 0
+		// 对齐原生 v83（Angel CUIRevive / MinMS sync_player_death_state 由 HP stat
+		// 更新驱动）：死亡不再靠「按 JUMP 键」静默复活，而是 HP 归零自动弹窗。
+		//
+		// 2026-11-25 修复「选频道误弹死亡窗」：原判据只读「当前缓存 HP<=0」，
+		// 换频道进场时 newClient/SET_FIELD 未填完、HP 缓存处于中间态 0，此时服务端
+		// 下发的 CHANGE_STATS（可能根本不含 HP 字段）会被误判为死亡 → 弹窗。
+		// 正解：必须「本包 HP 掩码置位」且「解析后 HP==0」才算真死亡。
+		// 这样换线进场包（不含 HP 或 HP>0）不再误触发，真死亡（服务端必发 HP=0
+		// 的 CHANGE_STATS）仍正常弹窗。
+		const int32_t hp_code = MapleStat::codes[MapleStat::Id::HP];
+		if ((updatemask & hp_code)
+			&& Stage::get().get_player().get_stats().get_stat(MapleStat::Id::HP) <= 0
 			&& Stage::get().get_player().get_char_state() != Char::State::DIED)
 		{
 			Stage::get().get_player().die();

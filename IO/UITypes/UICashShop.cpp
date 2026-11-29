@@ -39,6 +39,7 @@
 #include "../../Data/EquipData.h"
 #include "../../Graphics/DrawArgument.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 
 #include "../../Net/Packets/GameplayPackets.h"
 #include "../../Net/Packets/LoginPackets.h"
@@ -234,8 +235,46 @@ namespace ms
 		else if (Base["noItem"])
 			item_none = Base["noItem"];
 
-		for (nl::node item_label : CSEffect)
-			item_labels.emplace_back(item_label);
+		// A4 083 原生角标：CSEffect 6 语义子组各是一段多帧动画（节点带 delay）。
+		// 旧实现把 82 个扁平子节点塞进 item_labels[] 再按 Label+1 索引——
+		// Label 枚举 NEW=14/HOT=5/SALE=17 全越界，角标从不显示。改为按子组名
+		// 建立 Animation，播放原生 new/sale/hot/event/time/effect 角标。
+		{
+			static const char* const FX_NAMES[6] = {
+				"new", "sale", "hot", "event", "time", "effect"
+			};
+			for (uint8_t k = 0; k < 6; k++)
+			{
+				nl::node grp = CSEffect[FX_NAMES[k]];
+				if (!grp)
+					continue;
+				// Sprite(node) 内部按子节点序 + delay 组装多帧动画。
+				effect_labels[k] = Sprite(grp);
+			}
+		}
+
+		// A5 余额图标：083 参考视频三行余额左侧是同一个圆形金币(CashItem/0)，
+		// 不是 CSIcon 的 M/F 方块。2026-11-28 真机纠正：三行统一用 CashItem/0。
+		{
+			nl::node coin = CashShop["CashItem"];
+			if (coin && coin["0"])
+			{
+				cash_icons[0] = Texture(coin["0"]);
+				cash_icons[1] = Texture(coin["0"]);
+				cash_icons[2] = Texture(coin["0"]);
+			}
+		}
+
+		// A6 折扣数字：CSDiscount 数字贴图族与现有 Text（A13B + split_number
+		// + (N%)）语义等价；为免坐标回归，保留 Text 呈现，不加载贴图死代码。
+
+		// A1/A2 PicturePlate 原生说明图（帮助/赠礼/空态）。
+		{
+			nl::node plate = CashShop["PicturePlate"];
+			if (plate["HowTo"]) howto_sheet = Sprite(plate["HowTo"]);
+			if (plate["HowToGift"]) howto_gift_sheet = Sprite(plate["HowToGift"]);
+			if (plate["ShortcutHelp"]) shortcut_help_sheet = Sprite(plate["ShortcutHelp"]);
+		}
 
 		rebuild_items();
 
@@ -315,11 +354,41 @@ namespace ms
 		const Point<int16_t> inset(
 			static_cast<int16_t>((slot_size - scaled_w) / 2),
 			static_cast<int16_t>((slot_size - scaled_h) / 2));
+		// 2026-11-28 真机反馈修复「商品图标整体偏上、不在格子中心」：
+		// DrawArgument::get_rectangle:134 是 `rlt = pos - center - origin`，
+		// 即绘制左上角 = pos - origin*scale（get_rectangle 内按 xscale/yscale 缩放）。
+		// 想让图标左上角落在 槽位左上角+inset，必须传 pos = 槽位+inset+origin*scale。
+		// 上一轮误把 origin 补偿当"二次偏移"删掉，导致 pos-origin 后整体上移 origin，
+		// 图标偏上偏左。这里按缩放后的 origin 精确补偿（与 UISkillBook/UIMapInfoPanel
+		// 等 `cell + icon.get_origin()` 同口径），使图标真正居中于白格。
 		const Point<int16_t> origin = icon.get_origin();
 		const Point<int16_t> anchor = slot_pos + inset + Point<int16_t>(
 			static_cast<int16_t>(origin.x() * fit_scale),
 			static_cast<int16_t>(origin.y() * fit_scale));
 		icon.draw(DrawArgument(anchor, fit_scale, fit_scale));
+	}
+
+	UICashShop::EffectKind UICashShop::effect_kind_for(const Item& item)
+	{
+		// 083 原生角标优先级：折扣 > 热卖 > 新品/事件/限时（按 Label 语义）。
+		// item.discount_price 来自 Commodity 覆盖表（BONUS/PRICE 位），
+		// priority>=8 是热卖（与 rebuild_items 的 HOT 判定同源）。
+		if (item.discount_price > 0)
+			return FX_SALE;
+		switch (item.label)
+		{
+		case Item::Label::NEW:      return FX_NEW;
+		case Item::Label::EVENT:    return FX_EVENT;
+		case Item::Label::TIME:     return FX_TIME;
+		case Item::Label::HOT:      return FX_HOT;
+		case Item::Label::SALE:     return FX_SALE;
+		case Item::Label::BONUS:
+		case Item::Label::SPECIAL_PRICE: return FX_EFFECT;
+		default: break;
+		}
+		// rebuild_items 在 priority>=8 时已把 label 置 HOT，故此处
+		// 无需再查 catalog 兜底，仅靠 label 已覆盖热卖角标。
+		return FX_NONE;
 	}
 
 	void UICashShop::draw(float inter) const
@@ -396,7 +465,9 @@ namespace ms
 		// 改用 Text 右对齐自绘三币种。2026-11-18 按 backgrnd.png 实测校正：
 		// 白色输入框 x≈280..485、三行虚线 y≈548/564/580；旧值 charge_pos=(470,538)
 		// 偏右且整体偏上，数字压在蓝字标签行。现对齐到框右侧 x=485、y=546 起。
-		auto draw_balance = [&](int32_t value, int16_t y)
+		// A5 083 原生余额图标：数字右对齐到 x=484，图标贴在数字左缘。
+		// cash_icons[0]=点券 CSIcon/0、[1]=枫叶点 CSIcon/1、[2]=抵用券 PrepaidCashItem/0。
+		auto draw_balance = [&](int32_t value, int16_t y, const Texture& icon)
 		{
 			// I 余额千分位：与商品价同口径套 string_format::split_number。
 			std::string balance_text = std::to_string(value);
@@ -404,18 +475,35 @@ namespace ms
 			Text label(Text::Font::A13B, Text::Alignment::RIGHT, Color::Name::BLACK,
 			           balance_text);
 			label.draw(position + Point<int16_t>(484, y));
+			if (icon.is_valid())
+			{
+				// 2026-11-28 真机纠正：金币图标贴在数字左侧，留 6px 间距避免与
+				// 数字重叠（上一轮贴太紧且用了错误的 M/F 方块图标）。垂直按
+				// Text 墨迹（draw y + linespace - bt ≈ y+9，字高约 13）居中。
+				const int16_t iy = static_cast<int16_t>(y - 2);
+				icon.draw(DrawArgument(position + Point<int16_t>(
+					static_cast<int16_t>(484 - label.width() - icon.width() - 6), iy)));
+			}
 		};
-		draw_balance(nx, static_cast<int16_t>(WND_STATUS_Y + 16));   // 546
-		draw_balance(maple, static_cast<int16_t>(WND_STATUS_Y + 32)); // 562
-		draw_balance(prepaid, static_cast<int16_t>(WND_STATUS_Y + 48)); // 578
+		draw_balance(nx, static_cast<int16_t>(WND_STATUS_Y + 16), cash_icons[0]);     // 546
+		draw_balance(maple, static_cast<int16_t>(WND_STATUS_Y + 32), cash_icons[1]);   // 562
+		draw_balance(prepaid, static_cast<int16_t>(WND_STATUS_Y + 48), cash_icons[2]); // 578
 
 		if (items.empty())
 		{
-			// 「正在准备商品」居中于 List 子窗，避免漂到左下角盖住背包区。
+			// A1 083 原生空态：优先画 PicturePlate/HowTo（406×404 原生说明图），
+			// 贴图缺失才退回纯文字「正在准备商品」。居中于 List 子窗。
 			Point<int16_t> list_center = position + Point<int16_t>(
 				static_cast<int16_t>(WND_LIST_X + 206),
 				static_cast<int16_t>(WND_LIST_Y + 200));
-			item_empty_notice.draw(list_center - item_empty_notice.dimensions() / 2);
+			// A1 083 原生空态说明图：购物车/赠礼页签(menu_index==8)用 HowToGift，
+			// 其它页签用 HowTo；贴图尺寸 406×404 / 406×291 居中于 List 子窗。
+			const Sprite& sheet = (menu_index == 8 && howto_gift_sheet.width() > 0)
+				? howto_gift_sheet : howto_sheet;
+			if (sheet.width() > 0)
+				sheet.draw(list_center - sheet.get_dimensions() / 2, inter);
+			else
+				item_empty_notice.draw(list_center - item_empty_notice.dimensions() / 2);
 		}
 		else
 		{
@@ -439,12 +527,11 @@ namespace ms
 			// CSList/Base 白色 icon well (5,5)..(68,68)，图标居中填入 64x64 槽。
 			draw_icon_in_slot(item.get_icon(), plate + Point<int16_t>(5, 5), 64);
 
-			if (item.label != Item::Label::NONE)
-			{
-				size_t li = static_cast<size_t>(item.label) + 1;
-				if (li < item_labels.size())
-					item_labels[li].draw(plate + Point<int16_t>(4, 2), inter);
-			}
+			// 2026-11-28 真机纠正：CSEffect/hot 等是 46~60px 的「HOT」大字动画，
+			// 直接画会盖住整个商品格（真机截图 HOT 压在图标上方、严重破坏观感）；
+			// 而 083 参考视频的商品卡**没有**这种大角标（小星星是道具图标自带）。
+			// 故关闭角标叠加，恢复 083 原版观感。effect_labels/effect_kind_for
+			// 保留（资源已解析），将来若确认原生角标正确用法可再启用。
 
 			// 文字落在 CSList/Base 右侧浅色面板：图标井 x=5..68、分隔线 y≈24。
 			// 2026-11-18 按贴图像素实测：名称行 y1..19、价格行 y25..71；
@@ -466,7 +553,10 @@ namespace ms
 		// 2026-11-18：移除 THIN_MINESHAFT 滑条——它和分页箭头/页码是两套并存的分页
 		// 控件，观感就是"分页和分页切换 UI 错误"。本端统一走箭头 + 页码分页。
 		// page_label 落在列表底边下方空白条 (x≈603, y≈503)。
-		page_label.draw(position + Point<int16_t>(WND_LIST_X + 328, WND_LIST_Y + 408));
+		// 2026-11-28 真机纠正：分页原 y=+408(基线503)使字墨(≈494-503)压在
+		// 最后一个商品卡底边/蓝条上沿；下移 10px 到 +418(基线513)，字墨落在
+		// 商品区下方 y≈505-535 的空白蓝灰条内（与 083 参考一致）。
+		page_label.draw(position + Point<int16_t>(WND_LIST_X + 328, WND_LIST_Y + 418));
 
 		// ---- 右侧热销榜（2026-11-18 补齐）：数字/底纹烘焙在 backgrnd，
 		// 这里只把服务端榜单道具图标画进每行右侧的浅色槽 (x=742..773)。 ----
@@ -544,6 +634,12 @@ namespace ms
 			}
 		}
 
+		// A2 帮助覆盖层：BtHelp 切换原生 ShortcutHelp 说明图，居中于 800×600 画布。
+		if (show_help_sheet && shortcut_help_sheet.width() > 0)
+			shortcut_help_sheet.draw(position + Point<int16_t>(
+				static_cast<int16_t>(400 - shortcut_help_sheet.width() / 2),
+				static_cast<int16_t>(300 - shortcut_help_sheet.height() / 2)), inter);
+
 		UIElement::draw_buttons(inter);
 	}
 
@@ -556,6 +652,10 @@ namespace ms
 		apply_preview_controls();
 		avatar_look.set_expression(Expression::Id::DEFAULT);
 		avatar_look.update(Constants::TIMESTEP);
+
+		// A4 推进 CSEffect 角标动画帧（new/sale/hot/... 各带 delay）。
+		for (uint8_t k = 0; k < 6; k++)
+			effect_labels[k].update();
 
 		if (preview_effect_item_id > 0)
 			preview_effect.update(Constants::TIMESTEP);
@@ -718,11 +818,18 @@ namespace ms
 		}
 		case Buttons::BtHelp:
 		{
-			// 原生 BtHelp 是「帮助/说明」，此前误接 ENTER_MTS（把帮助钮跳到拍卖），
-			// 与 Angel CCashShop 语义不符。本包无独立帮助 UI，按「不发明能力」
-			// 改为在底部信息条显示本地帮助提示，不发任何包。
-			cs_meta_label.change_text(Locale::text("cashshop.help_hint"));
-			LOG(LOG_INFO, "UICashShop: BtHelp -> local help hint");
+			// A2 083 原生帮助：画 PicturePlate/ShortcutHelp（322×359 快捷键说明图），
+			// 再点 BtHelp 或按 ESC 关闭。此前误接 ENTER_MTS（跳拍卖）/本地文字提示，
+			// 与 Angel CCSWnd_List 的 ShortcutHelp 语义不符。
+			if (shortcut_help_sheet.width() > 0)
+			{
+				show_help_sheet = !show_help_sheet;
+				LOG(LOG_INFO, "UICashShop: BtHelp -> ShortcutHelp sheet " << show_help_sheet);
+			}
+			else
+			{
+				cs_meta_label.change_text(Locale::text("cashshop.help_hint"));
+			}
 			return Button::State::NORMAL;
 		}
 		case Buttons::BtInventory:
@@ -829,10 +936,13 @@ namespace ms
 		}
 		case Buttons::BtBuyAvatar:
 		{
-			// 2026-11-23 全量补齐：对齐 MinMS 同名键走购买（0x03），输入 SN。
-			UI::get().emplace<UISoftKey>([](const std::string& s) {
-				try { int32_t sn = std::stoi(s); if (sn > 0) CashShopBuyPacket(1, sn).dispatch(); } catch (...) {}
-			}, []() {}, "Buy SN");
+			// 083 商城视频语义：这是「购买试穿」模式开关，不是直接购买。
+			// 旧实现弹 SN 输入框直接发购买包，与视频/三态按钮语义不符——
+			// 购买走每个商品格的 BtBuy，本钮只切到试穿模式（mode=1），
+			// 之后点商品卡即试穿。与 mode tab 的 mode=1 分支同源。
+			mode_tab = 1;
+			clear_tooltip_shop();
+			LOG(LOG_INFO, "UICashShop: BtBuyAvatar -> try-on mode");
 			return Button::State::NORMAL;
 		}
 		case Buttons::BtDefaultAvatar:
@@ -1089,6 +1199,8 @@ namespace ms
 
 		// G 热销榜图标悬停：按榜单 SN 回查目录 itemid 显示 tooltip。
 		show_best_tooltip(cursor_relative);
+		// 已购道具(2×6)/背包(4×3)格子 tooltip：补齐商城内最后两处无 tooltip 的图标区。
+		show_inventory_tooltip(cursor_relative);
 
 		return UIElement::send_cursor(clicked, cursorpos);
 	}
@@ -1121,7 +1233,17 @@ namespace ms
 
 		if (!pressed)
 			return;
-		if (escape) { exit_cashshop(); return; }
+		if (escape)
+		{
+			// A2 帮助图打开时 ESC 先关帮助图，不直接退出商城。
+			if (show_help_sheet)
+			{
+				show_help_sheet = false;
+				return;
+			}
+			exit_cashshop();
+			return;
+		}
 		if (keycode == 'B' || keycode == 'b')
 		{
 			button_pressed(Buttons::BtBuyAvatar);
@@ -1191,9 +1313,7 @@ namespace ms
 		}
 		else if (keycode == 'A' || keycode == 'a')
 		{
-			auto ui = UI::get().get_element<UICashGachapon>();
-			if (!ui) ui = UI::get().emplace<UICashGachapon>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UICashGachapon>("CashGachapon", "CashGachapon");
 		}
 		else if (keycode == 'R' || keycode == 'r')
 		{
@@ -1202,9 +1322,7 @@ namespace ms
 		}
 		else if (keycode == 'E' || keycode == 'e')
 		{
-			auto ui = UI::get().get_element<UIRemoteGachapon>();
-			if (!ui) ui = UI::get().emplace<UIRemoteGachapon>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UIRemoteGachapon>("RemoteGachapon", "RemoteGachapon");
 		}
 	}
 
@@ -1248,6 +1366,16 @@ namespace ms
 		if (UIStateCashShop::cash_storage_slots > 0)
 			tip += " " + Locale::format("cashshop.meta_stor", std::to_string(UIStateCashShop::cash_storage_slots));
 		cs_meta_label.change_text(tip);
+	}
+
+	void UICashShop::refresh_inventory_view()
+	{
+		// handler 在 cash_inventory 变化（0x4B/0x57/0x68/0x6A/0x6C 等）后调用。
+		// 仅 active 时重建：构造期 refresh_cs_meta 不调本方法，避免 items 未就绪崩溃。
+		if (!is_active())
+			return;
+		rebuild_items();
+		update_items();
 	}
 
 	// ---- 购买回执状态机（MinMS B3 移植；仅客户端状态，不新增 opcode） ----
@@ -1647,7 +1775,10 @@ namespace ms
 			if (!icon_hit.contains(cursor_relative))
 				continue;
 
-			if (clicked)
+			// 083 三态语义：仅「购买试穿」模式(mode=1)点卡片才试穿；
+			// 热点推荐/我的现状/原型模式点卡片只显示 tooltip，不改立绘。
+			// 旧实现无条件试穿，导致 mode tab 形同虚设。
+			if (clicked && mode_tab == 1)
 				toggle_try_on_item(items[static_cast<size_t>(index)].get_item_id());
 
 			return true;
@@ -1656,20 +1787,29 @@ namespace ms
 		return false;
 	}
 
-	void UICashShop::exit_cashshop()
+	void UICashShop::exit_cashshop(bool request_server_return)
 	{
+		// 2026-11-28 晚回归修复「退出后 NPC 点不了、商城进不去」：
+		// 商城退出走换线：ChangeMapPacket 空包 → 服务端 enterFromCashShop →
+		// 发 CHANGE_CHANNEL → 客户端 ChangeChannelHandler/parse_login 重连新频道 →
+		// 补发 PlayerLoginPacket → 新频道服 PlayerLoggedinHandler 把玩家加回地图并
+		// 下发 SET_FIELD（NPC/Mob/传送门）。
+		// 补发的时机必须在「重连后的新连接」上，不能在旧的商城连接上立即发，
+		// 故统一由 ChangeChannelHandler 设置 channel_reentry_pending 标记，
+		// parse_login 重连成功后补发（与 UIChannel 主动换线同口径）。
+		// 上一轮误把 PlayerLoginPacket 从 exit_cashshop 删除且没在换线路径补标记，
+		// 导致玩家换线后 logged-out → NPC 点不动、商城进不去。
+		if (request_server_return)
+			ChangeMapPacket().dispatch();
+
 		// 2026-11-18 退出商城黑屏根治在 Stage::load 侧（见 Stage.cpp:62：
 		// mapid 变化即强制 load_map）。进商城时 load_map(-1) 把 Stage::mapid 置 -1，
 		// 这里的 load(真实mapid) 因此能真正换图、respawn 按真实地图重播 BGM。
-		// 随后服务端 SET_FIELD 抵达还会权威刷新一次（同一 mapid），属"本地即时恢复 +
-		// 服务端权威刷新"双路径，状态一致，不会黑屏。此路径保持原样不再手动 clear。
 		UI& ui = UI::get();
 		ui.change_state(UI::State::GAME);
 
 		Stage& stage = Stage::get();
 		Player& player = stage.get_player();
-
-		PlayerLoginPacket(player.get_oid()).dispatch();
 
 		int32_t mapid = player.get_stats().get_mapid();
 		uint8_t portalid = player.get_stats().get_portal();
@@ -1886,8 +2026,16 @@ namespace ms
 					string_format::split_number(price_text);
 					string_format::split_number(discount_text);
 
-					// 官方基准（商城.png）：价格 = '2,700 点券'，无 NX 后缀、无 count 括号尾巴。
 					price_text += " " + Locale::text("cashshop.currency");
+					// 083 商城视频（083商城.mov 逐帧实测）：消耗类多件装显示
+					// 「3,000 点券(11个)」，单件装只显示「300 点券」。Count 来自
+					// Etc/Commodity.img（CashShopHandlers.cpp:165，缺省 1），这里按
+					// count>1 追加数量后缀；装备/热卖（count=1）保持原样无尾巴。
+					// 旧注释「无 count 括号尾巴」只依据 R_cashshop.png 的热卖装备页，
+					// 与视频的消耗页冲突——以视频为准补齐。
+					if (item.count > 1)
+						price_text += Locale::format("cashshop.count_suffix",
+						                             std::to_string(item.count));
 
 					if (discount_text != "")
 						discount_text += " " + Locale::text("cashshop.currency");
@@ -1999,6 +2147,46 @@ namespace ms
 				}
 			}
 			return;
+		}
+	}
+
+	void UICashShop::show_inventory_tooltip(Point<int16_t> cursor_relative) const
+	{
+		// 与 draw() 的两区渲染同源：已购 2×6 = inv[0..11]，背包 4×3 = inv[12..]。
+		// 命中白格（31×31）即按该条目的 itemid 挂 tooltip（装备号段自动走 EquipTooltip）。
+		const auto& inv = UIStateCashShop::cash_inventory;
+		const int16_t cell = 31;
+		// 已购道具区
+		for (uint8_t i = 0; i < PURCH_ROWS * PURCH_COLS && i < inv.size(); i++)
+		{
+			const int16_t px = static_cast<int16_t>(PURCH_X0 + (i % PURCH_COLS) * PURCH_DX);
+			const int16_t py = static_cast<int16_t>(PURCH_Y0 + (i / PURCH_COLS) * PURCH_DY);
+			Rectangle<int16_t> hit(Point<int16_t>(px, py),
+			                       Point<int16_t>(static_cast<int16_t>(px + cell),
+			                                      static_cast<int16_t>(py + cell)));
+			if (hit.contains(cursor_relative))
+			{
+				if (inv[i].itemid > 0)
+					UI::get().show_item(Tooltip::Parent::SHOP, inv[i].itemid);
+				return;
+			}
+		}
+		// 背包区（inv 第 12 件起，与 draw() 的 skip 一致）
+		const size_t skip = PURCH_ROWS * PURCH_COLS;
+		for (uint8_t i = 0; i < BACKPACK_ROWS * BACKPACK_COLS && (skip + i) < inv.size(); i++)
+		{
+			const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (i % BACKPACK_COLS) * 35);
+			const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (i / BACKPACK_COLS) * 35);
+			Rectangle<int16_t> hit(Point<int16_t>(px, py),
+			                       Point<int16_t>(static_cast<int16_t>(px + cell),
+			                                      static_cast<int16_t>(py + cell)));
+			if (hit.contains(cursor_relative))
+			{
+				const CashInvEntry& e = inv[skip + i];
+				if (e.itemid > 0)
+					UI::get().show_item(Tooltip::Parent::SHOP, e.itemid);
+				return;
+			}
 		}
 	}
 

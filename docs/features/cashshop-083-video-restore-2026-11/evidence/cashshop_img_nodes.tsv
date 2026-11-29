@@ -1,0 +1,1188 @@
+/	IMAGE
+CashItem	LIST_PROPERTY
+CashItem/0	CANVAS_PROPERTY 13x13
+CashItem/0/origin	VECTOR_PROPERTY=None
+CashItem/1	CANVAS_PROPERTY 12x12
+CashItem/1/origin	VECTOR_PROPERTY=None
+CashItem/2	CANVAS_PROPERTY 11x11
+CashItem/2/origin	VECTOR_PROPERTY=None
+CashItem/3	CANVAS_PROPERTY 12x12
+CashItem/3/origin	VECTOR_PROPERTY=None
+CS3thEvent	LIST_PROPERTY
+CS3thEvent/0	CANVAS_PROPERTY 79x70
+CS3thEvent/0/origin	VECTOR_PROPERTY=None
+CSChangeName	LIST_PROPERTY
+CSChangeName/Base	LIST_PROPERTY
+CSChangeName/Base/backgrnd	CANVAS_PROPERTY 266x124
+CSChangeName/Base/backgrnd/origin	VECTOR_PROPERTY=None
+CSChangeName/Base/backgrndnotice	CANVAS_PROPERTY 406x424
+CSChangeName/Base/backgrndnotice/origin	VECTOR_PROPERTY=None
+CSChangeName/BtCheck	LIST_PROPERTY
+CSChangeName/BtCheck/normal	LIST_PROPERTY
+CSChangeName/BtCheck/normal/0	CANVAS_PROPERTY 39x17
+CSChangeName/BtCheck/pressed	LIST_PROPERTY
+CSChangeName/BtCheck/pressed/0	CANVAS_PROPERTY 39x17
+CSChangeName/BtCheck/disabled	LIST_PROPERTY
+CSChangeName/BtCheck/disabled/0	CANVAS_PROPERTY 39x17
+CSChangeName/BtCheck/mouseOver	LIST_PROPERTY
+CSChangeName/BtCheck/mouseOver/0	CANVAS_PROPERTY 39x17
+CSChar	LIST_PROPERTY
+CSChar/BtBuyAvatar	LIST_PROPERTY
+CSChar/BtBuyAvatar/normal	LIST_PROPERTY
+CSChar/BtBuyAvatar/normal/0	CANVAS_PROPERTY 60x19
+CSChar/BtBuyAvatar/pressed	LIST_PROPERTY
+CSChar/BtBuyAvatar/pressed/0	CANVAS_PROPERTY 60x19
+CSChar/BtBuyAvatar/disabled	LIST_PROPERTY
+CSChar/BtBuyAvatar/disabled/0	CANVAS_PROPERTY 60x19
+CSChar/BtBuyAvatar/mouseOver	LIST_PROPERTY
+CSChar/BtBuyAvatar/mouseOver/0	CANVAS_PROPERTY 60x19
+CSChar/BtDefaultAvatar	LIST_PROPERTY
+CSChar/BtDefaultAvatar/normal	LIST_PROPERTY
+CSChar/BtDefaultAvatar/normal/0	CANVAS_PROPERTY 60x19
+CSChar/BtDefaultAvatar/pressed	LIST_PROPERTY
+CSChar/BtDefaultAvatar/pressed/0	CANVAS_PROPERTY 60x19
+CSChar/BtDefaultAvatar/disabled	LIST_PROPERTY
+CSChar/BtDefaultAvatar/disabled/0	CANVAS_PROPERTY 60x19
+CSChar/BtDefaultAvatar/mouseOver	LIST_PROPERTY
+CSChar/BtDefaultAvatar/mouseOver/0	CANVAS_PROPERTY 60x19
+CSChar/BtTakeoffAvatar	LIST_PROPERTY
+CSChar/BtTakeoffAvatar/normal	LIST_PROPERTY
+CSChar/BtTakeoffAvatar/normal/0	CANVAS_PROPERTY 36x19
+CSChar/BtTakeoffAvatar/pressed	LIST_PROPERTY
+CSChar/BtTakeoffAvatar/pressed/0	CANVAS_PROPERTY 36x19
+CSChar/BtTakeoffAvatar/disabled	LIST_PROPERTY
+CSChar/BtTakeoffAvatar/disabled/0	CANVAS_PROPERTY 36x19
+CSChar/BtTakeoffAvatar/mouseOver	LIST_PROPERTY
+CSChar/BtTakeoffAvatar/mouseOver/0	CANVAS_PROPERTY 36x19
+CSDiscount	LIST_PROPERTY
+CSDiscount/w	CANVAS_PROPERTY 2x12
+CSDiscount/w/origin	VECTOR_PROPERTY=None
+CSDiscount/e	CANVAS_PROPERTY 19x12
+CSDiscount/e/origin	VECTOR_PROPERTY=None
+CSDiscount/0	CANVAS_PROPERTY 5x12
+CSDiscount/0/origin	VECTOR_PROPERTY=None
+CSDiscount/1	CANVAS_PROPERTY 5x12
+CSDiscount/1/origin	VECTOR_PROPERTY=None
+CSDiscount/2	CANVAS_PROPERTY 5x12
+CSDiscount/2/origin	VECTOR_PROPERTY=None
+CSDiscount/3	CANVAS_PROPERTY 5x12
+CSDiscount/3/origin	VECTOR_PROPERTY=None
+CSDiscount/4	CANVAS_PROPERTY 5x12
+CSDiscount/4/origin	VECTOR_PROPERTY=None
+CSDiscount/5	CANVAS_PROPERTY 5x12
+CSDiscount/5/origin	VECTOR_PROPERTY=None
+CSDiscount/6	CANVAS_PROPERTY 5x12
+CSDiscount/6/origin	VECTOR_PROPERTY=None
+CSDiscount/7	CANVAS_PROPERTY 5x12
+CSDiscount/7/origin	VECTOR_PROPERTY=None
+CSDiscount/8	CANVAS_PROPERTY 5x12
+CSDiscount/8/origin	VECTOR_PROPERTY=None
+CSDiscount/9	CANVAS_PROPERTY 5x12
+CSDiscount/9/origin	VECTOR_PROPERTY=None
+CSDiscount/arrow	CANVAS_PROPERTY 9x9
+CSDiscount/arrow/origin	VECTOR_PROPERTY=None
+CSDiscount/Line	CANVAS_PROPERTY 194x1
+CSDiscount/Line/origin	VECTOR_PROPERTY=None
+CSDiscount/backgrnd	CANVAS_PROPERTY 34x34
+CSDiscount/backgrnd/origin	VECTOR_PROPERTY=None
+CSDiscount/total	CANVAS_PROPERTY 39x7
+CSDiscount/total/origin	VECTOR_PROPERTY=None
+CSDiscount/bonus	CANVAS_PROPERTY 38x18
+CSDiscount/bonus/origin	VECTOR_PROPERTY=None
+CSEffect	LIST_PROPERTY
+CSEffect/new	LIST_PROPERTY
+CSEffect/new/0	CANVAS_PROPERTY 40x13
+CSEffect/new/0/origin	VECTOR_PROPERTY=None
+CSEffect/new/0/delay	INT_PROPERTY=100
+CSEffect/new/1	CANVAS_PROPERTY 49x16
+CSEffect/new/1/origin	VECTOR_PROPERTY=None
+CSEffect/new/1/delay	INT_PROPERTY=100
+CSEffect/new/2	CANVAS_PROPERTY 55x18
+CSEffect/new/2/origin	VECTOR_PROPERTY=None
+CSEffect/new/2/delay	INT_PROPERTY=100
+CSEffect/new/3	CANVAS_PROPERTY 63x21
+CSEffect/new/3/origin	VECTOR_PROPERTY=None
+CSEffect/new/3/delay	INT_PROPERTY=1000
+CSEffect/sale	LIST_PROPERTY
+CSEffect/sale/0	CANVAS_PROPERTY 55x13
+CSEffect/sale/0/origin	VECTOR_PROPERTY=None
+CSEffect/sale/0/delay	INT_PROPERTY=100
+CSEffect/sale/1	CANVAS_PROPERTY 62x15
+CSEffect/sale/1/origin	VECTOR_PROPERTY=None
+CSEffect/sale/1/delay	INT_PROPERTY=100
+CSEffect/sale/2	CANVAS_PROPERTY 71x17
+CSEffect/sale/2/origin	VECTOR_PROPERTY=None
+CSEffect/sale/2/delay	INT_PROPERTY=100
+CSEffect/sale/3	CANVAS_PROPERTY 79x19
+CSEffect/sale/3/origin	VECTOR_PROPERTY=None
+CSEffect/sale/3/delay	INT_PROPERTY=1000
+CSEffect/hot	LIST_PROPERTY
+CSEffect/hot/0	CANVAS_PROPERTY 46x15
+CSEffect/hot/0/origin	VECTOR_PROPERTY=None
+CSEffect/hot/0/delay	INT_PROPERTY=100
+CSEffect/hot/1	CANVAS_PROPERTY 49x16
+CSEffect/hot/1/origin	VECTOR_PROPERTY=None
+CSEffect/hot/1/delay	INT_PROPERTY=100
+CSEffect/hot/2	CANVAS_PROPERTY 54x18
+CSEffect/hot/2/origin	VECTOR_PROPERTY=None
+CSEffect/hot/2/delay	INT_PROPERTY=100
+CSEffect/hot/3	CANVAS_PROPERTY 60x20
+CSEffect/hot/3/origin	VECTOR_PROPERTY=None
+CSEffect/hot/3/delay	INT_PROPERTY=1000
+CSEffect/event	LIST_PROPERTY
+CSEffect/event/0	CANVAS_PROPERTY 57x14
+CSEffect/event/0/origin	VECTOR_PROPERTY=None
+CSEffect/event/0/delay	INT_PROPERTY=100
+CSEffect/event/1	CANVAS_PROPERTY 66x16
+CSEffect/event/1/origin	VECTOR_PROPERTY=None
+CSEffect/event/1/delay	INT_PROPERTY=100
+CSEffect/event/2	CANVAS_PROPERTY 74x18
+CSEffect/event/2/origin	VECTOR_PROPERTY=None
+CSEffect/event/2/delay	INT_PROPERTY=100
+CSEffect/event/3	CANVAS_PROPERTY 80x20
+CSEffect/event/3/origin	VECTOR_PROPERTY=None
+CSEffect/event/3/delay	INT_PROPERTY=1000
+CSEffect/time	LIST_PROPERTY
+CSEffect/time/0	CANVAS_PROPERTY 74x74
+CSEffect/time/0/origin	VECTOR_PROPERTY=None
+CSEffect/time/0/delay	INT_PROPERTY=140
+CSEffect/time/1	CANVAS_PROPERTY 74x74
+CSEffect/time/1/origin	VECTOR_PROPERTY=None
+CSEffect/time/1/delay	INT_PROPERTY=140
+CSEffect/time/2	CANVAS_PROPERTY 74x74
+CSEffect/time/2/origin	VECTOR_PROPERTY=None
+CSEffect/time/2/delay	INT_PROPERTY=140
+CSEffect/time/3	CANVAS_PROPERTY 74x74
+CSEffect/time/3/origin	VECTOR_PROPERTY=None
+CSEffect/time/3/delay	INT_PROPERTY=140
+CSEffect/time/4	CANVAS_PROPERTY 74x74
+CSEffect/time/4/origin	VECTOR_PROPERTY=None
+CSEffect/time/4/delay	INT_PROPERTY=140
+CSEffect/time/5	UOL_PROPERTY
+CSEffect/time/6	UOL_PROPERTY
+CSEffect/time/7	UOL_PROPERTY
+CSEffect/time/8	UOL_PROPERTY
+CSEffect/time/9	UOL_PROPERTY
+CSEffect/time/10	CANVAS_PROPERTY 74x74
+CSEffect/time/10/origin	VECTOR_PROPERTY=None
+CSEffect/time/10/delay	INT_PROPERTY=500
+CSEffect/effect	LIST_PROPERTY
+CSEffect/effect/0	CANVAS_PROPERTY 18x17
+CSEffect/effect/0/origin	VECTOR_PROPERTY=None
+CSEffect/effect/1	CANVAS_PROPERTY 18x17
+CSEffect/effect/1/origin	VECTOR_PROPERTY=None
+CSGift	LIST_PROPERTY
+CSGift/backgrnd	CANVAS_PROPERTY 266x169
+CSGift/backgrnd/origin	VECTOR_PROPERTY=None
+CSGift/backgrnd1	CANVAS_PROPERTY 473x169
+CSGift/backgrnd1/origin	VECTOR_PROPERTY=None
+CSGift/BtBuddy	LIST_PROPERTY
+CSGift/BtBuddy/normal	LIST_PROPERTY
+CSGift/BtBuddy/normal/0	CANVAS_PROPERTY 53x18
+CSGift/BtBuddy/normal/0/origin	VECTOR_PROPERTY=None
+CSGift/BtBuddy/pressed	LIST_PROPERTY
+CSGift/BtBuddy/pressed/0	CANVAS_PROPERTY 53x18
+CSGift/BtBuddy/pressed/0/origin	VECTOR_PROPERTY=None
+CSGift/BtBuddy/disabled	LIST_PROPERTY
+CSGift/BtBuddy/disabled/0	CANVAS_PROPERTY 53x18
+CSGift/BtBuddy/disabled/0/origin	VECTOR_PROPERTY=None
+CSGift/BtBuddy/mouseOver	LIST_PROPERTY
+CSGift/BtBuddy/mouseOver/0	CANVAS_PROPERTY 53x18
+CSGift/BtBuddy/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSGift/BtGuild	LIST_PROPERTY
+CSGift/BtGuild/normal	LIST_PROPERTY
+CSGift/BtGuild/normal/0	CANVAS_PROPERTY 53x18
+CSGift/BtGuild/normal/0/origin	VECTOR_PROPERTY=None
+CSGift/BtGuild/pressed	LIST_PROPERTY
+CSGift/BtGuild/pressed/0	CANVAS_PROPERTY 53x18
+CSGift/BtGuild/pressed/0/origin	VECTOR_PROPERTY=None
+CSGift/BtGuild/disabled	LIST_PROPERTY
+CSGift/BtGuild/disabled/0	CANVAS_PROPERTY 53x18
+CSGift/BtGuild/disabled/0/origin	VECTOR_PROPERTY=None
+CSGift/BtGuild/mouseOver	LIST_PROPERTY
+CSGift/BtGuild/mouseOver/0	CANVAS_PROPERTY 53x18
+CSGift/BtGuild/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSGift/BtHide	LIST_PROPERTY
+CSGift/BtHide/normal	LIST_PROPERTY
+CSGift/BtHide/normal/0	CANVAS_PROPERTY 17x16
+CSGift/BtHide/normal/0/origin	VECTOR_PROPERTY=None
+CSGift/BtHide/pressed	LIST_PROPERTY
+CSGift/BtHide/pressed/0	CANVAS_PROPERTY 17x16
+CSGift/BtHide/pressed/0/origin	VECTOR_PROPERTY=None
+CSGift/BtHide/disabled	LIST_PROPERTY
+CSGift/BtHide/disabled/0	CANVAS_PROPERTY 17x16
+CSGift/BtHide/disabled/0/origin	VECTOR_PROPERTY=None
+CSGift/BtHide/mouseOver	LIST_PROPERTY
+CSGift/BtHide/mouseOver/0	CANVAS_PROPERTY 17x16
+CSGift/BtHide/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSGift/Line	LIST_PROPERTY
+CSGift/Line/0	CANVAS_PROPERTY 153x4
+CSGift/Line/0/origin	VECTOR_PROPERTY=None
+CSGift/Line/0/z	INT_PROPERTY=0
+CSGift/Line/1	CANVAS_PROPERTY 153x17
+CSGift/Line/1/origin	VECTOR_PROPERTY=None
+CSGift/Line/1/z	INT_PROPERTY=0
+CSGift/Line/2	CANVAS_PROPERTY 153x3
+CSGift/Line/2/origin	VECTOR_PROPERTY=None
+CSGift/Line/2/z	INT_PROPERTY=0
+CSIcon	LIST_PROPERTY
+CSIcon/0	CANVAS_PROPERTY 15x14
+CSIcon/0/origin	VECTOR_PROPERTY=None
+CSIcon/1	CANVAS_PROPERTY 15x14
+CSIcon/1/origin	VECTOR_PROPERTY=None
+CSInventory	LIST_PROPERTY
+CSInventory/BtExEquip	LIST_PROPERTY
+CSInventory/BtExEquip/normal	LIST_PROPERTY
+CSInventory/BtExEquip/normal/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEquip/pressed	LIST_PROPERTY
+CSInventory/BtExEquip/pressed/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEquip/disabled	LIST_PROPERTY
+CSInventory/BtExEquip/disabled/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEquip/mouseOver	LIST_PROPERTY
+CSInventory/BtExEquip/mouseOver/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExConsume	LIST_PROPERTY
+CSInventory/BtExConsume/normal	LIST_PROPERTY
+CSInventory/BtExConsume/normal/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExConsume/pressed	LIST_PROPERTY
+CSInventory/BtExConsume/pressed/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExConsume/disabled	LIST_PROPERTY
+CSInventory/BtExConsume/disabled/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExConsume/mouseOver	LIST_PROPERTY
+CSInventory/BtExConsume/mouseOver/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExInstall	LIST_PROPERTY
+CSInventory/BtExInstall/normal	LIST_PROPERTY
+CSInventory/BtExInstall/normal/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExInstall/pressed	LIST_PROPERTY
+CSInventory/BtExInstall/pressed/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExInstall/disabled	LIST_PROPERTY
+CSInventory/BtExInstall/disabled/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExInstall/mouseOver	LIST_PROPERTY
+CSInventory/BtExInstall/mouseOver/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEtc	LIST_PROPERTY
+CSInventory/BtExEtc/normal	LIST_PROPERTY
+CSInventory/BtExEtc/normal/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEtc/pressed	LIST_PROPERTY
+CSInventory/BtExEtc/pressed/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEtc/disabled	LIST_PROPERTY
+CSInventory/BtExEtc/disabled/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExEtc/mouseOver	LIST_PROPERTY
+CSInventory/BtExEtc/mouseOver/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExTrunk	LIST_PROPERTY
+CSInventory/BtExTrunk/normal	LIST_PROPERTY
+CSInventory/BtExTrunk/normal/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExTrunk/pressed	LIST_PROPERTY
+CSInventory/BtExTrunk/pressed/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExTrunk/disabled	LIST_PROPERTY
+CSInventory/BtExTrunk/disabled/0	CANVAS_PROPERTY 64x21
+CSInventory/BtExTrunk/mouseOver	LIST_PROPERTY
+CSInventory/BtExTrunk/mouseOver/0	CANVAS_PROPERTY 64x21
+CSItemSearch	LIST_PROPERTY
+CSItemSearch/PopUp	LIST_PROPERTY
+CSItemSearch/PopUp/backgrnd	CANVAS_PROPERTY 265x135
+CSItemSearch/PopUp/Box	LIST_PROPERTY
+CSItemSearch/PopUp/Box/0	CANVAS_PROPERTY 139x17
+CSItemSearch/PopUp/BtComboBox	LIST_PROPERTY
+CSItemSearch/PopUp/BtComboBox/normal	LIST_PROPERTY
+CSItemSearch/PopUp/BtComboBox/normal/0	CANVAS_PROPERTY 18x17
+CSItemSearch/PopUp/BtComboBox/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp/BtComboBox/pressed	LIST_PROPERTY
+CSItemSearch/PopUp/BtComboBox/pressed/0	CANVAS_PROPERTY 18x17
+CSItemSearch/PopUp/BtComboBox/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp/BtComboBox/disabled	LIST_PROPERTY
+CSItemSearch/PopUp/BtComboBox/disabled/0	CANVAS_PROPERTY 18x17
+CSItemSearch/PopUp/BtComboBox/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp/BtComboBox/mouseOver	LIST_PROPERTY
+CSItemSearch/PopUp/BtComboBox/mouseOver/0	CANVAS_PROPERTY 18x17
+CSItemSearch/PopUp/BtComboBox/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1	LIST_PROPERTY
+CSItemSearch/PopUp1/backgrnd	CANVAS_PROPERTY 264x274
+CSItemSearch/PopUp1/BtCancel	LIST_PROPERTY
+CSItemSearch/PopUp1/BtCancel/normal	LIST_PROPERTY
+CSItemSearch/PopUp1/BtCancel/normal/0	CANVAS_PROPERTY 28x12
+CSItemSearch/PopUp1/BtCancel/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/BtCancel/pressed	LIST_PROPERTY
+CSItemSearch/PopUp1/BtCancel/pressed/0	CANVAS_PROPERTY 28x12
+CSItemSearch/PopUp1/BtCancel/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/BtCancel/disabled	LIST_PROPERTY
+CSItemSearch/PopUp1/BtCancel/disabled/0	CANVAS_PROPERTY 28x12
+CSItemSearch/PopUp1/BtCancel/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/BtCancel/mouseOver	LIST_PROPERTY
+CSItemSearch/PopUp1/BtCancel/mouseOver/0	CANVAS_PROPERTY 28x12
+CSItemSearch/PopUp1/BtCancel/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll	LIST_PROPERTY
+CSItemSearch/PopUp1/Scroll/normal	LIST_PROPERTY
+CSItemSearch/PopUp1/Scroll/normal/prev	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/normal/prev/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/normal/prev/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/normal/next	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/normal/next/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/normal/next/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/normal/thumb	CANVAS_PROPERTY 13x25
+CSItemSearch/PopUp1/Scroll/normal/thumb/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/normal/thumb/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/normal/base	CANVAS_PROPERTY 15x167
+CSItemSearch/PopUp1/Scroll/normal/base/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/normal/base/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/pressed	LIST_PROPERTY
+CSItemSearch/PopUp1/Scroll/pressed/prev	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/pressed/prev/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/pressed/prev/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/pressed/next	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/pressed/next/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/pressed/next/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/pressed/thumb	CANVAS_PROPERTY 13x25
+CSItemSearch/PopUp1/Scroll/pressed/thumb/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/pressed/thumb/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/pressed/base	CANVAS_PROPERTY 15x167
+CSItemSearch/PopUp1/Scroll/pressed/base/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/pressed/base/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/disabled	LIST_PROPERTY
+CSItemSearch/PopUp1/Scroll/disabled/prev	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/disabled/prev/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/disabled/prev/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/disabled/next	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/disabled/next/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/disabled/next/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/disabled/thumb	CANVAS_PROPERTY 13x25
+CSItemSearch/PopUp1/Scroll/disabled/thumb/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/disabled/thumb/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/disabled/base	CANVAS_PROPERTY 15x167
+CSItemSearch/PopUp1/Scroll/disabled/base/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/disabled/base/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/mouseOver	LIST_PROPERTY
+CSItemSearch/PopUp1/Scroll/mouseOver/prev	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/mouseOver/prev/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/mouseOver/prev/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/mouseOver/next	CANVAS_PROPERTY 13x14
+CSItemSearch/PopUp1/Scroll/mouseOver/next/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/mouseOver/next/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/mouseOver/thumb	CANVAS_PROPERTY 13x25
+CSItemSearch/PopUp1/Scroll/mouseOver/thumb/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/mouseOver/thumb/z	INT_PROPERTY=0
+CSItemSearch/PopUp1/Scroll/mouseOver/base	CANVAS_PROPERTY 15x167
+CSItemSearch/PopUp1/Scroll/mouseOver/base/origin	VECTOR_PROPERTY=None
+CSItemSearch/PopUp1/Scroll/mouseOver/base/z	INT_PROPERTY=0
+CSItemSearch/BtSearch	LIST_PROPERTY
+CSItemSearch/BtSearch/normal	LIST_PROPERTY
+CSItemSearch/BtSearch/normal/0	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/pressed	LIST_PROPERTY
+CSItemSearch/BtSearch/pressed/0	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/disabled	LIST_PROPERTY
+CSItemSearch/BtSearch/disabled/0	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/mouseOver	LIST_PROPERTY
+CSItemSearch/BtSearch/mouseOver/0	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani	LIST_PROPERTY
+CSItemSearch/BtSearch/ani/0	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/ani/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/0/head	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/0/delay	INT_PROPERTY=150
+CSItemSearch/BtSearch/ani/1	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/ani/1/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/1/head	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/1/delay	INT_PROPERTY=220
+CSItemSearch/BtSearch/ani/2	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/ani/2/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/2/head	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/2/delay	INT_PROPERTY=150
+CSItemSearch/BtSearch/ani/3	CANVAS_PROPERTY 89x22
+CSItemSearch/BtSearch/ani/3/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/3/head	VECTOR_PROPERTY=None
+CSItemSearch/BtSearch/ani/3/delay	INT_PROPERTY=220
+CSItemSearch/BtAllItem	LIST_PROPERTY
+CSItemSearch/BtAllItem/normal	LIST_PROPERTY
+CSItemSearch/BtAllItem/normal/0	CANVAS_PROPERTY 61x17
+CSItemSearch/BtAllItem/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtAllItem/pressed	LIST_PROPERTY
+CSItemSearch/BtAllItem/pressed/0	CANVAS_PROPERTY 61x17
+CSItemSearch/BtAllItem/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtAllItem/disabled	LIST_PROPERTY
+CSItemSearch/BtAllItem/disabled/0	CANVAS_PROPERTY 61x17
+CSItemSearch/BtAllItem/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtAllItem/mouseOver	LIST_PROPERTY
+CSItemSearch/BtAllItem/mouseOver/0	CANVAS_PROPERTY 61x17
+CSItemSearch/BtAllItem/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtBuy	LIST_PROPERTY
+CSItemSearch/BtBuy/normal	LIST_PROPERTY
+CSItemSearch/BtBuy/normal/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtBuy/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtBuy/pressed	LIST_PROPERTY
+CSItemSearch/BtBuy/pressed/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtBuy/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtBuy/disabled	LIST_PROPERTY
+CSItemSearch/BtBuy/disabled/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtBuy/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtBuy/mouseOver	LIST_PROPERTY
+CSItemSearch/BtBuy/mouseOver/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtBuy/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtCancel	LIST_PROPERTY
+CSItemSearch/BtCancel/normal	LIST_PROPERTY
+CSItemSearch/BtCancel/normal/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtCancel/normal/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtCancel/pressed	LIST_PROPERTY
+CSItemSearch/BtCancel/pressed/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtCancel/pressed/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtCancel/disabled	LIST_PROPERTY
+CSItemSearch/BtCancel/disabled/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtCancel/disabled/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/BtCancel/mouseOver	LIST_PROPERTY
+CSItemSearch/BtCancel/mouseOver/0	CANVAS_PROPERTY 38x17
+CSItemSearch/BtCancel/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSItemSearch/Price	LIST_PROPERTY
+CSItemSearch/Price/0	LIST_PROPERTY
+CSItemSearch/Price/0/0	INT_PROPERTY=0
+CSItemSearch/Price/0/1	INT_PROPERTY=1000
+CSItemSearch/Price/1	LIST_PROPERTY
+CSItemSearch/Price/1/0	INT_PROPERTY=1000
+CSItemSearch/Price/1/1	INT_PROPERTY=3000
+CSItemSearch/Price/2	LIST_PROPERTY
+CSItemSearch/Price/2/0	INT_PROPERTY=3000
+CSItemSearch/Price/2/1	INT_PROPERTY=5000
+CSItemSearch/Price/3	LIST_PROPERTY
+CSItemSearch/Price/3/0	INT_PROPERTY=5000
+CSItemSearch/Price/3/1	INT_PROPERTY=50000
+CSList	LIST_PROPERTY
+CSList/Base	CANVAS_PROPERTY 200x80
+CSList/BtBuy	LIST_PROPERTY
+CSList/BtBuy/normal	LIST_PROPERTY
+CSList/BtBuy/normal/0	CANVAS_PROPERTY 37x19
+CSList/BtBuy/pressed	LIST_PROPERTY
+CSList/BtBuy/pressed/0	CANVAS_PROPERTY 37x19
+CSList/BtBuy/disabled	LIST_PROPERTY
+CSList/BtBuy/disabled/0	CANVAS_PROPERTY 37x19
+CSList/BtBuy/mouseOver	LIST_PROPERTY
+CSList/BtBuy/mouseOver/0	CANVAS_PROPERTY 37x19
+CSList/BtBuy/keyFocused	LIST_PROPERTY
+CSList/BtBuy/keyFocused/0	CANVAS_PROPERTY 41x23
+CSList/BtBuy/keyFocused/0/origin	VECTOR_PROPERTY=None
+CSList/BtGift	LIST_PROPERTY
+CSList/BtGift/normal	LIST_PROPERTY
+CSList/BtGift/normal/0	CANVAS_PROPERTY 37x19
+CSList/BtGift/pressed	LIST_PROPERTY
+CSList/BtGift/pressed/0	CANVAS_PROPERTY 37x19
+CSList/BtGift/disabled	LIST_PROPERTY
+CSList/BtGift/disabled/0	CANVAS_PROPERTY 37x19
+CSList/BtGift/mouseOver	LIST_PROPERTY
+CSList/BtGift/mouseOver/0	CANVAS_PROPERTY 37x19
+CSList/BtGift/keyFocused	LIST_PROPERTY
+CSList/BtGift/keyFocused/0	CANVAS_PROPERTY 41x23
+CSList/BtGift/keyFocused/0/origin	VECTOR_PROPERTY=None
+CSList/BtReserve	LIST_PROPERTY
+CSList/BtReserve/normal	LIST_PROPERTY
+CSList/BtReserve/normal/0	CANVAS_PROPERTY 37x19
+CSList/BtReserve/pressed	LIST_PROPERTY
+CSList/BtReserve/pressed/0	CANVAS_PROPERTY 37x19
+CSList/BtReserve/disabled	LIST_PROPERTY
+CSList/BtReserve/disabled/0	CANVAS_PROPERTY 37x19
+CSList/BtReserve/mouseOver	LIST_PROPERTY
+CSList/BtReserve/mouseOver/0	CANVAS_PROPERTY 37x19
+CSList/BtReserve/keyFocused	LIST_PROPERTY
+CSList/BtReserve/keyFocused/0	CANVAS_PROPERTY 41x23
+CSList/BtReserve/keyFocused/0/origin	VECTOR_PROPERTY=None
+CSList/BtRemove	LIST_PROPERTY
+CSList/BtRemove/normal	LIST_PROPERTY
+CSList/BtRemove/normal/0	CANVAS_PROPERTY 37x19
+CSList/BtRemove/pressed	LIST_PROPERTY
+CSList/BtRemove/pressed/0	CANVAS_PROPERTY 37x19
+CSList/BtRemove/disabled	LIST_PROPERTY
+CSList/BtRemove/disabled/0	CANVAS_PROPERTY 37x19
+CSList/BtRemove/mouseOver	LIST_PROPERTY
+CSList/BtRemove/mouseOver/0	CANVAS_PROPERTY 37x19
+CSList/BtRemove/keyFocused	LIST_PROPERTY
+CSList/BtRemove/keyFocused/0	CANVAS_PROPERTY 41x23
+CSList/BtRemove/keyFocused/0/origin	VECTOR_PROPERTY=None
+CSList/ItemIcon	CANVAS_PROPERTY 72x72
+CSLocker	LIST_PROPERTY
+CSLocker/BtRebate	LIST_PROPERTY
+CSLocker/BtRebate/normal	LIST_PROPERTY
+CSLocker/BtRebate/normal/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate/pressed	LIST_PROPERTY
+CSLocker/BtRebate/pressed/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate/disabled	LIST_PROPERTY
+CSLocker/BtRebate/disabled/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate/mouseOver	LIST_PROPERTY
+CSLocker/BtRebate/mouseOver/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate2	LIST_PROPERTY
+CSLocker/BtRebate2/normal	LIST_PROPERTY
+CSLocker/BtRebate2/normal/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate2/pressed	LIST_PROPERTY
+CSLocker/BtRebate2/pressed/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate2/disabled	LIST_PROPERTY
+CSLocker/BtRebate2/disabled/0	CANVAS_PROPERTY 86x19
+CSLocker/BtRebate2/mouseOver	LIST_PROPERTY
+CSLocker/BtRebate2/mouseOver/0	CANVAS_PROPERTY 86x19
+CSMemberShop	LIST_PROPERTY
+CSMemberShop/backgrnd	CANVAS_PROPERTY 400x500
+CSMemberShop/backgrnd/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtAgree	LIST_PROPERTY
+CSMemberShop/BtAgree/normal	LIST_PROPERTY
+CSMemberShop/BtAgree/normal/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtAgree/normal/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtAgree/pressed	LIST_PROPERTY
+CSMemberShop/BtAgree/pressed/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtAgree/pressed/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtAgree/disabled	LIST_PROPERTY
+CSMemberShop/BtAgree/disabled/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtAgree/disabled/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtAgree/mouseOver	LIST_PROPERTY
+CSMemberShop/BtAgree/mouseOver/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtAgree/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtDisagree	LIST_PROPERTY
+CSMemberShop/BtDisagree/normal	LIST_PROPERTY
+CSMemberShop/BtDisagree/normal/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtDisagree/normal/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtDisagree/pressed	LIST_PROPERTY
+CSMemberShop/BtDisagree/pressed/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtDisagree/pressed/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtDisagree/disabled	LIST_PROPERTY
+CSMemberShop/BtDisagree/disabled/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtDisagree/disabled/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtDisagree/mouseOver	LIST_PROPERTY
+CSMemberShop/BtDisagree/mouseOver/0	CANVAS_PROPERTY 59x17
+CSMemberShop/BtDisagree/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/backgrnd1	CANVAS_PROPERTY 266x285
+CSMemberShop/backgrnd1/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtTested	LIST_PROPERTY
+CSMemberShop/BtTested/normal	LIST_PROPERTY
+CSMemberShop/BtTested/normal/0	CANVAS_PROPERTY 88x17
+CSMemberShop/BtTested/normal/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtTested/pressed	LIST_PROPERTY
+CSMemberShop/BtTested/pressed/0	CANVAS_PROPERTY 88x17
+CSMemberShop/BtTested/pressed/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtTested/disabled	LIST_PROPERTY
+CSMemberShop/BtTested/disabled/0	CANVAS_PROPERTY 88x17
+CSMemberShop/BtTested/disabled/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtTested/mouseOver	LIST_PROPERTY
+CSMemberShop/BtTested/mouseOver/0	CANVAS_PROPERTY 88x17
+CSMemberShop/BtTested/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtOK	LIST_PROPERTY
+CSMemberShop/BtOK/normal	LIST_PROPERTY
+CSMemberShop/BtOK/normal/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtOK/normal/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtOK/pressed	LIST_PROPERTY
+CSMemberShop/BtOK/pressed/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtOK/pressed/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtOK/disabled	LIST_PROPERTY
+CSMemberShop/BtOK/disabled/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtOK/disabled/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtOK/mouseOver	LIST_PROPERTY
+CSMemberShop/BtOK/mouseOver/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtOK/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtCancel	LIST_PROPERTY
+CSMemberShop/BtCancel/normal	LIST_PROPERTY
+CSMemberShop/BtCancel/normal/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtCancel/normal/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtCancel/pressed	LIST_PROPERTY
+CSMemberShop/BtCancel/pressed/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtCancel/pressed/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtCancel/disabled	LIST_PROPERTY
+CSMemberShop/BtCancel/disabled/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtCancel/disabled/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/BtCancel/mouseOver	LIST_PROPERTY
+CSMemberShop/BtCancel/mouseOver/0	CANVAS_PROPERTY 39x18
+CSMemberShop/BtCancel/mouseOver/0/origin	VECTOR_PROPERTY=None
+CSMemberShop/Article	LIST_PROPERTY
+CSMemberShop/Article/0	STRING_PROPERTY=제1조(목적)
+CSMemberShop/Article/1	NULL_PROPERTY
+CSMemberShop/Article/2	STRING_PROPERTY=① 이 약관은 ㈜넥슨모바일(이하 '회사'라 함)에서 제공하는
+CSMemberShop/Article/3	STRING_PROPERTY=인터넷 서비스를 이용함에 있어 회사와 회원의 권리·의무
+CSMemberShop/Article/4	STRING_PROPERTY=및 책임사항을 규정함을 목적으로 합니다.
+CSMemberShop/Article/5	STRING_PROPERTY=② 회원이 되고자 하는 자가 회사가 정한 소정의 절차를 거
+CSMemberShop/Article/6	STRING_PROPERTY=쳐서 `등록하기` 단추를 누르면 본 약관에 동의하는 것으로
+CSMemberShop/Article/7	STRING_PROPERTY=간주합니다. 본 약관에 정하는 이외의 회원과 회사의 권리,
+CSMemberShop/Article/8	STRING_PROPERTY=의무 및 책임사항에 관해서는 전기통신사업법 기타 대한민국
+CSMemberShop/Article/9	STRING_PROPERTY=의 관련 법령 및 상관습에 의합니다.
+CSMemberShop/Article/10	NULL_PROPERTY
+CSMemberShop/Article/11	NULL_PROPERTY
+CSMemberShop/Article/12	STRING_PROPERTY=제2조(정의)
+CSMemberShop/Article/13	NULL_PROPERTY
+CSMemberShop/Article/14	STRING_PROPERTY=① `이용자` 란 본 약관에 따라 회사가 제공하는 서비스를
+CSMemberShop/Article/15	STRING_PROPERTY=받는 자를 말합니다.
+CSMemberShop/Article/16	STRING_PROPERTY=② `회원`이라 함은 회사에 개인정보를 제공하여 회원등록을
+CSMemberShop/Article/17	STRING_PROPERTY=한 자로서 회사가 제공하는 서비스를 계속적으로 이용할 수
+CSMemberShop/Article/18	STRING_PROPERTY=있는 자를 말합니다.
+CSMemberShop/Article/19	STRING_PROPERTY=③ '서비스' 란 본 약관 제4조에 따라 회사가 이용자에게 제
+CSMemberShop/Article/20	STRING_PROPERTY=공하는 서비스를 말합니다.
+CSMemberShop/Article/21	STRING_PROPERTY=④ '이용계약' 이란 서비스를 제공받기 위해 회사와 이용자
+CSMemberShop/Article/22	STRING_PROPERTY=가 체결하는 계약을 말합니다.
+CSMemberShop/Article/23	STRING_PROPERTY=⑤ '아이디' 란 이용자의 식별과 서비스 이용을 위하여 이용
+CSMemberShop/Article/24	STRING_PROPERTY=자가 선정하고 회사가 사용을 승인한 문자와 숫자의 조합을
+CSMemberShop/Article/25	STRING_PROPERTY=말합니다.
+CSMemberShop/Article/26	STRING_PROPERTY=⑥ '비밀번호' 란 이용자의 확인 및 권익보호를 위해 이용자
+CSMemberShop/Article/27	STRING_PROPERTY=가 선정한 영문자와 숫자의 조합을 말합니다.
+CSMemberShop/Article/28	STRING_PROPERTY=⑦ '월정액 서비스' 란 한 달을 기준으로 하여 회사가 미리
+CSMemberShop/Article/29	STRING_PROPERTY=책정한 요금을 지불하고, 해당요금에 해당하는 기간만큼 서
+CSMemberShop/Article/30	STRING_PROPERTY=비스를 이용하는 요금제도를 말합니다. 단, 모바일 멤버샵의
+CSMemberShop/Article/31	STRING_PROPERTY=경우는 매월 가입일에 해당하는 날에 회사가 제공하는 캐릭
+CSMemberShop/Article/32	STRING_PROPERTY=터 또는 아이템이나 게임내 가상화폐를 지급받는 요금제도를
+CSMemberShop/Article/33	STRING_PROPERTY=의미합니다.
+CSMemberShop/Article/34	NULL_PROPERTY
+CSMemberShop/Article/35	NULL_PROPERTY
+CSMemberShop/Article/36	STRING_PROPERTY=제3조 (약관의 명시와 개정)
+CSMemberShop/Article/37	NULL_PROPERTY
+CSMemberShop/Article/38	STRING_PROPERTY=① 본 약관은 회사의 홈페이지(www.nexonmobile.co.kr 이하
+CSMemberShop/Article/39	STRING_PROPERTY='홈페이지'라 함)에 공지사항을 통해 온라인으로 공시하거나
+CSMemberShop/Article/40	STRING_PROPERTY=모바일페이지(휴대폰으로 **072 누른후 통화키 . 이하 '모바
+CSMemberShop/Article/41	STRING_PROPERTY=일페이지'라 함) 첫 화면에 공시하며, 합리적인 사유가 발생
+CSMemberShop/Article/42	STRING_PROPERTY=할 경우에는 변경될 수 있습니다. 회사는 약관이 변경되는
+CSMemberShop/Article/43	STRING_PROPERTY=경우에 변경된 약관의 내용과 적용일을 정하여, 그 적용일로
+CSMemberShop/Article/44	STRING_PROPERTY=부터 7일전까지 홈페이지 또는 모바일페이지 첫 화면에 공시
+CSMemberShop/Article/45	STRING_PROPERTY=하거나 전자우편으로 고지 또는 회원의 휴대폰으로 문자메세
+CSMemberShop/Article/46	STRING_PROPERTY=지(SMS)를 전송하는 방법으로 회원에게 고지합니다. 변경된
+CSMemberShop/Article/47	STRING_PROPERTY=약관은 공시하거나 고지한 적용일로부터 효력을 발생합니다.
+CSMemberShop/Article/48	NULL_PROPERTY
+CSMemberShop/Article/49	STRING_PROPERTY=② 회원은 변경된 약관 사항에 동의하지 않을 시, 서비스 이
+CSMemberShop/Article/50	STRING_PROPERTY=용을 중단하고 회원탈퇴를 통해 이용 계약을 해지할 수 있습
+CSMemberShop/Article/51	STRING_PROPERTY=니다. 유료서비스이용료를 선납한 회원은 본 약관의 규정에
+CSMemberShop/Article/52	STRING_PROPERTY=의하여 환불을 받으실 수 있습니다.
+CSMemberShop/Article/53	STRING_PROPERTY=③ 개정된 약관 공시내용을 알지 못해 발생하는 회원의 피해
+CSMemberShop/Article/54	STRING_PROPERTY=에 대해서는 회사에서 책임지지 않습니다.
+CSMemberShop/Article/55	STRING_PROPERTY=④ 이 약관에서 정하지 아니한 사항과 이 약관의 해석에 관
+CSMemberShop/Article/56	STRING_PROPERTY=하여는 정부가 제정한 전자거래소비자보호지침 및 관계법령
+CSMemberShop/Article/57	STRING_PROPERTY=또는 상관례에 따릅니다.
+CSMemberShop/Article/58	NULL_PROPERTY
+CSMemberShop/Article/59	NULL_PROPERTY
+CSMemberShop/Article/60	STRING_PROPERTY=제4조(서비스의 제공 및 변경)
+CSMemberShop/Article/61	NULL_PROPERTY
+CSMemberShop/Article/62	STRING_PROPERTY=① 회사는 다음과 같은 업무를 수행합니다.
+CSMemberShop/Article/63	STRING_PROPERTY=1. 게임에 대한 정보 서비스
+CSMemberShop/Article/64	STRING_PROPERTY=2. 메시지 전송, 메일 통보, 등을 내용으로 하는 정보 서비
+CSMemberShop/Article/65	STRING_PROPERTY=스
+CSMemberShop/Article/66	STRING_PROPERTY=3. 개인 이동통신(핸드폰/PCS)으로 문자메세지를 발송할 수
+CSMemberShop/Article/67	STRING_PROPERTY=있는 SMS서비스를 비롯한 무선인터넷 서비스
+CSMemberShop/Article/68	STRING_PROPERTY=4. 기타 회사가 자체 개발하거나 다른 회사와의 협력계약 등
+CSMemberShop/Article/69	STRING_PROPERTY=을 통해 회원들에게 제공할 일체의 서비스
+CSMemberShop/Article/70	STRING_PROPERTY=② 서비스는 회사의 업무상 또는 기술상의 장애, 기타 특별
+CSMemberShop/Article/71	STRING_PROPERTY=한 사유가 없는 한 연중무휴, 1일 24시간 이용할 수 있습니
+CSMemberShop/Article/72	STRING_PROPERTY=다. 다만 설비의 점검 등 회사가 필요한 경우 또는 설비의
+CSMemberShop/Article/73	STRING_PROPERTY=장애, 서비스 이용의 폭주 등 불가항력으로 인하여 서비스
+CSMemberShop/Article/74	STRING_PROPERTY=이용에 지장이 있는 경우 홈페이지 또는 모바일페이지를 통
+CSMemberShop/Article/75	STRING_PROPERTY=해 사전고지후 서비스 이용의 전부 또는 일부에 대하여 제한
+CSMemberShop/Article/76	STRING_PROPERTY=할 수 있습니다. 단, 사전고지를 할 수 없는 불가피한 사정
+CSMemberShop/Article/77	STRING_PROPERTY=이 있는 경우는 사후에 고지합니다.
+CSMemberShop/Article/78	STRING_PROPERTY=③ 회사는 서비스의 향상 또는 문제 해결을 위해 이를 사전
+CSMemberShop/Article/79	STRING_PROPERTY=에 고지하고 내용의 일부 등을 변경할 수 있습니다. 단, 사
+CSMemberShop/Article/80	STRING_PROPERTY=전고지를 할 수 없는 불가피한 사정이 있는 경우는 사후에
+CSMemberShop/Article/81	STRING_PROPERTY=고지합니다.
+CSMemberShop/Article/82	STRING_PROPERTY=④ 회사가 제공하는 서비스를 사용하기 위해서는 해당 서비
+CSMemberShop/Article/83	STRING_PROPERTY=스에 명시된 요금을 지불하여야 합니다.
+CSMemberShop/Article/84	NULL_PROPERTY
+CSMemberShop/Article/85	NULL_PROPERTY
+CSMemberShop/Article/86	STRING_PROPERTY=제5조(서비스의 중단)
+CSMemberShop/Article/87	NULL_PROPERTY
+CSMemberShop/Article/88	STRING_PROPERTY=회사는 컴퓨터 등 정보통신설비의 보수점검·교체 및 고장,
+CSMemberShop/Article/89	STRING_PROPERTY=통신의 두절 등의 사유가 발생한 경우와 전시, 사변, 천재지
+CSMemberShop/Article/90	STRING_PROPERTY=변 또는 이에 준하는 국가 비상사태가 발생할 우려가 있는
+CSMemberShop/Article/91	STRING_PROPERTY=경우 서비스의 전부 또는 일부를 제한 하거나 정지할 수 있
+CSMemberShop/Article/92	STRING_PROPERTY=습니다.
+CSMemberShop/Article/93	NULL_PROPERTY
+CSMemberShop/Article/94	NULL_PROPERTY
+CSMemberShop/Article/95	STRING_PROPERTY=제6조(회원가입 및 관리)
+CSMemberShop/Article/96	NULL_PROPERTY
+CSMemberShop/Article/97	STRING_PROPERTY=① 이용자는 약관에 동의한다는 의사표시를 함으로써 회사가
+CSMemberShop/Article/98	STRING_PROPERTY=정한 가입양식에 따라 회원정보를 기입한 후 회원가입을 신
+CSMemberShop/Article/99	STRING_PROPERTY=청합니다.
+CSMemberShop/Article/100	STRING_PROPERTY=② 회사는 다음의 각 호에 해당하는 이용신청에 대해서는 승
+CSMemberShop/Article/101	STRING_PROPERTY=인을 하지 않거나, 추후에 해당 승인을 취소할 수 있습니다.
+CSMemberShop/Article/102	NULL_PROPERTY
+CSMemberShop/Article/103	STRING_PROPERTY=1. 등록 내용에 허위, 기재누락, 오기가 있는 경우
+CSMemberShop/Article/104	STRING_PROPERTY=2. 기타 회원으로 등록하는 것이 회사의 기술상 현저히 지장
+CSMemberShop/Article/105	STRING_PROPERTY=이 있다고 판단되는 경우
+CSMemberShop/Article/106	STRING_PROPERTY=3. 다른 사람의 명의를 사용하여 신청한 경우
+CSMemberShop/Article/107	STRING_PROPERTY=4. 사회의 안녕과 질서 또는 미풍양속을 저해할 목적으로 신
+CSMemberShop/Article/108	STRING_PROPERTY=청한 경우
+CSMemberShop/Article/109	STRING_PROPERTY=5. 유료서비스를 이용할 목적으로 신청하였으나, 이용 요금
+CSMemberShop/Article/110	STRING_PROPERTY=을 납부하지 않은 경우 또는 납부자를 확인할 수 없는 경우
+CSMemberShop/Article/111	STRING_PROPERTY=6. 기타 이용신청자의 귀책사유로 승인이 불가능하다고 판단
+CSMemberShop/Article/112	STRING_PROPERTY=되는 경우
+CSMemberShop/Article/113	STRING_PROPERTY=③ 회사는 다음의 각 호에 해당하는 경우에는 이용신청에 대
+CSMemberShop/Article/114	STRING_PROPERTY=한 승인제한 사유가 소멸할 때까지 승인을 제한하거나 보류
+CSMemberShop/Article/115	STRING_PROPERTY=할 수 있습니다.
+CSMemberShop/Article/116	STRING_PROPERTY=1. 서비스 설비가 부족하여 만족스러운 서비스를 제공할 수
+CSMemberShop/Article/117	STRING_PROPERTY=없다고 판단될 경우
+CSMemberShop/Article/118	STRING_PROPERTY=2. 서비스상의 장애가 발생한 경우
+CSMemberShop/Article/119	STRING_PROPERTY=④ 회사의 귀책사유없이 승인이 지연될 경우 이는 서비스 제
+CSMemberShop/Article/120	STRING_PROPERTY=공기간에 속하지 않습니다. 그러므로, 회사는 개통이 지연되
+CSMemberShop/Article/121	STRING_PROPERTY=는 기간동안 회원에게 유료서비스 이용요금을 청구할 수 없
+CSMemberShop/Article/122	STRING_PROPERTY=으며, 또한 서비스 개통지연에 대한 보상을 하지 않습니다.
+CSMemberShop/Article/123	STRING_PROPERTY=⑤ 회원은 등록사항에 변경이 있는 경우, 이를 즉시 회사에
+CSMemberShop/Article/124	STRING_PROPERTY=알려야 합니다. 변경을 하지 않아 생기는 문제의 책임은 회
+CSMemberShop/Article/125	STRING_PROPERTY=원에게 있습니다.
+CSMemberShop/Article/126	NULL_PROPERTY
+CSMemberShop/Article/127	NULL_PROPERTY
+CSMemberShop/Article/128	STRING_PROPERTY=제7조(회원 탈퇴 및 자격 상실 등)
+CSMemberShop/Article/129	NULL_PROPERTY
+CSMemberShop/Article/130	STRING_PROPERTY=① 회원은 회사에게 언제든지 탈퇴를 요청할 수 있으며 회사
+CSMemberShop/Article/131	STRING_PROPERTY=는 회원의 의사를 확인하는 즉시 회원탈퇴를 처리합니다.
+CSMemberShop/Article/132	STRING_PROPERTY=② 회원은 모바일페이지에서 '해지하기' 버튼을 누르거나,
+CSMemberShop/Article/133	STRING_PROPERTY=핸드폰에서 114를 누른 후 연결되는 이동통신사 고객센터에
+CSMemberShop/Article/134	STRING_PROPERTY=서 서비스에 대한 해지를 신청하여 회원탈퇴를 할 수 있으며
+CSMemberShop/Article/135	STRING_PROPERTY=, 회사의 고객센터에 전화 (02-928-7623) 또는 팩스 (02-928
+CSMemberShop/Article/136	STRING_PROPERTY=-9561)를 이용하여 회원탈퇴를 할 수 있습니다.
+CSMemberShop/Article/137	STRING_PROPERTY=③ 회원이 다음 각 호의 사유에 해당하는 경우, 회사는 이용
+CSMemberShop/Article/138	STRING_PROPERTY=계약을 해지하거나 또는 기간을 정하여 서비스 이용을 중지
+CSMemberShop/Article/139	STRING_PROPERTY=할 수 있습니다.
+CSMemberShop/Article/140	STRING_PROPERTY=1. 가입 신청 시에 허위 내용을 등록한 경우
+CSMemberShop/Article/141	STRING_PROPERTY=2. 타인의 서비스 아이디 및 비밀번호, 휴대폰 번호를 도용
+CSMemberShop/Article/142	STRING_PROPERTY=한 경우
+CSMemberShop/Article/143	STRING_PROPERTY=3. 서비스 운영을 고의로 방해한 경우
+CSMemberShop/Article/144	STRING_PROPERTY=4. 경고 후에도 음담패설이나 욕설 등을 하거나, 다른 회원
+CSMemberShop/Article/145	STRING_PROPERTY=을 희롱, 위협하는 등 물리적, 정신적 가해행위를 하는 경우
+CSMemberShop/Article/146	NULL_PROPERTY
+CSMemberShop/Article/147	STRING_PROPERTY=5. 타인의 명예를 손상시키거나 불이익을 주는 행위를 한 경
+CSMemberShop/Article/148	STRING_PROPERTY=우
+CSMemberShop/Article/149	STRING_PROPERTY=6. 회사의 운영진이나 회사 직원을 사칭하는 경우
+CSMemberShop/Article/150	STRING_PROPERTY=7. 서비스의 안정적 운영을 방해할 목적으로 다량의 정보를
+CSMemberShop/Article/151	STRING_PROPERTY=전송하거나 광고성 정보를 전송하는 경우
+CSMemberShop/Article/152	STRING_PROPERTY=8. 정보통신설비의 오작동이나 정보 등의 파괴를 유발시키는
+CSMemberShop/Article/153	STRING_PROPERTY=컴퓨터 바이러스 프로그램 등을 유포하는 경우
+CSMemberShop/Article/154	STRING_PROPERTY=9. 허가 없이 회사의 클라이언트 프로그램을 변경하거나 서
+CSMemberShop/Article/155	STRING_PROPERTY=버를 해킹하는 행위
+CSMemberShop/Article/156	STRING_PROPERTY=10. 프로그램상의 버그를 악용하는 행위
+CSMemberShop/Article/157	STRING_PROPERTY=11. 회사 및 다른 회원 또는 타인의 지적재산권을 침해하는
+CSMemberShop/Article/158	STRING_PROPERTY=경우
+CSMemberShop/Article/159	STRING_PROPERTY=12. 타인의 사적인 정보나 사생활 보호에 위배되는 정보를
+CSMemberShop/Article/160	STRING_PROPERTY=유출시키거나 매매하는 행위
+CSMemberShop/Article/161	STRING_PROPERTY=13. 정보통신윤리위원회 등 회부기관의 시정요구가 있거나
+CSMemberShop/Article/162	STRING_PROPERTY=불법선거 운동과 관련하여 선관리위원회의 유권해석을 받은
+CSMemberShop/Article/163	STRING_PROPERTY=경우
+CSMemberShop/Article/164	STRING_PROPERTY=14. 회사의 서비스 정보를 이용하여 얻은 정보를 회사의 사
+CSMemberShop/Article/165	STRING_PROPERTY=전 승낙없이 복제 또는 유통시키거나 상업적으로 이용하는
+CSMemberShop/Article/166	STRING_PROPERTY=경우
+CSMemberShop/Article/167	STRING_PROPERTY=15. 음란물을 게재하거나 음란사이트를 링크하는 경우
+CSMemberShop/Article/168	STRING_PROPERTY=16. 회사가 제공하는 서비스를 통하여 취득한 아이템이나 캐
+CSMemberShop/Article/169	STRING_PROPERTY=릭터 또는 게임ID를 회사의 허락없이 매매 기타 영리행위를
+CSMemberShop/Article/170	STRING_PROPERTY=위해 이용하거나 제3자로 하여금 이용하게 하는 경우
+CSMemberShop/Article/171	STRING_PROPERTY=④ 회사는 이용제한의 사유가 소멸한 회원에 한하여 제한을
+CSMemberShop/Article/172	STRING_PROPERTY=해제할 수 있습니다.
+CSMemberShop/Article/173	NULL_PROPERTY
+CSMemberShop/Article/174	NULL_PROPERTY
+CSMemberShop/Article/175	STRING_PROPERTY=제8조(개인정보보호)
+CSMemberShop/Article/176	NULL_PROPERTY
+CSMemberShop/Article/177	STRING_PROPERTY=① 회사는 회원의 정보수집 시 회원에게 제공되는 각종 편의
+CSMemberShop/Article/178	STRING_PROPERTY=서비스의 이용 및 구매계약 이행에 필요한 최소한의 정보를
+CSMemberShop/Article/179	STRING_PROPERTY=수집합니다.
+CSMemberShop/Article/180	STRING_PROPERTY=② 회사는 회원의 개인식별이 가능한 개인정보를 수집하는
+CSMemberShop/Article/181	STRING_PROPERTY=때에는 반드시 당해 이용자의 동의를 받습니다.
+CSMemberShop/Article/182	STRING_PROPERTY=③ 회사는 회원이 서비스를 이용함에 있어 회사의 고의 또는
+CSMemberShop/Article/183	STRING_PROPERTY=중대한 과실로 인하여 입은 손해를 배상할 책임을 부담합니
+CSMemberShop/Article/184	STRING_PROPERTY=다.
+CSMemberShop/Article/185	STRING_PROPERTY=④ 회사는 회원의 개인정보보호를 위해 개인정보보호정책을
+CSMemberShop/Article/186	STRING_PROPERTY=공시하고 준수합니다.
+CSMemberShop/Article/187	NULL_PROPERTY
+CSMemberShop/Article/188	NULL_PROPERTY
+CSMemberShop/Article/189	STRING_PROPERTY=제9조(회사의 의무)
+CSMemberShop/Article/190	NULL_PROPERTY
+CSMemberShop/Article/191	STRING_PROPERTY=① 회사는 법령과 이 약관이 금지하거나 공서양속에 반하는
+CSMemberShop/Article/192	STRING_PROPERTY=행위를 하지 않으며 이 약관이 정하는 바에 따라 지속적이고
+CSMemberShop/Article/193	STRING_PROPERTY=, 안정적으로 재화·용역을 제공하는 데 최선을 다하여야 합
+CSMemberShop/Article/194	STRING_PROPERTY=니다. 다만, 처리가 곤란할 경우에는 회원에게 그 사유와 처
+CSMemberShop/Article/195	STRING_PROPERTY=리 일정을 서면, 전자우편 또는 전화, 휴대폰문자메세지(SMS
+CSMemberShop/Article/196	STRING_PROPERTY=) 등으로 통보하거나 홈페이지 또는 모바일페이지에 공시합
+CSMemberShop/Article/197	STRING_PROPERTY=니다.
+CSMemberShop/Article/198	STRING_PROPERTY=② 회사는 서비스 제공과 관련하여 취득한 회원의 정보를 본
+CSMemberShop/Article/199	STRING_PROPERTY=인의 사전 동의 없이 어떠한 목적으로도 사용할 수 없습니다
+CSMemberShop/Article/200	STRING_PROPERTY=. 다만, 관계법령에 의해 수사상의 목적으로 요청받은 경우
+CSMemberShop/Article/201	STRING_PROPERTY=는 예외로 합니다.
+CSMemberShop/Article/202	STRING_PROPERTY=③ 회사는 회원이 서비스 이용 중 필요가 있다고 인정되는
+CSMemberShop/Article/203	STRING_PROPERTY=다양한 정보를 회원의 신청에 따라 소정의 절차를 거쳐 전자
+CSMemberShop/Article/204	STRING_PROPERTY=우편이나 서신 등으로 제공합니다.
+CSMemberShop/Article/205	NULL_PROPERTY
+CSMemberShop/Article/206	NULL_PROPERTY
+CSMemberShop/Article/207	NULL_PROPERTY
+CSMemberShop/Article/208	STRING_PROPERTY=제10조(회원의 ID 및 비밀번호, 휴대폰번호에 대한 의무)
+CSMemberShop/Article/209	NULL_PROPERTY
+CSMemberShop/Article/210	STRING_PROPERTY=① ID와 비밀번호, 휴대폰번호에 관한 관리책임은 회원에게
+CSMemberShop/Article/211	STRING_PROPERTY=있습니다.
+CSMemberShop/Article/212	STRING_PROPERTY=② 회원은 자신의 ID 및 비밀번호, 휴대폰번호를 제3자에게
+CSMemberShop/Article/213	STRING_PROPERTY=이용하게 해서는 안됩니다. 회사의 귀책사유가 없는 제3자에
+CSMemberShop/Article/214	STRING_PROPERTY=의한 부정사용등에 대한 책임은 이용고객에게 있으며 회사는
+CSMemberShop/Article/215	STRING_PROPERTY=그에 대한 책임을 부담하지 않습니다.
+CSMemberShop/Article/216	STRING_PROPERTY=③ 회원이 자신의 ID 및 비밀번호, 휴대폰번호를 도난 당하
+CSMemberShop/Article/217	STRING_PROPERTY=거나 제3자가 사용하고 있음을 인지한 경우에는 바로 회사에
+CSMemberShop/Article/218	STRING_PROPERTY=통보하고 안내가 있는 경우에는 그에 따라야 합니다.
+CSMemberShop/Article/219	NULL_PROPERTY
+CSMemberShop/Article/220	NULL_PROPERTY
+CSMemberShop/Article/221	STRING_PROPERTY=제11조(회원의 의무)
+CSMemberShop/Article/222	NULL_PROPERTY
+CSMemberShop/Article/223	STRING_PROPERTY=① 회원은 다음 행위를 하여서는 안됩니다. 사실과는 다른
+CSMemberShop/Article/224	STRING_PROPERTY=허위정보를 입력하였을 경우, 경품이나 각종 이벤트에 당첨
+CSMemberShop/Article/225	STRING_PROPERTY=되더라도 그 사실이 발견된 시점에서 취소될 수 있습니다.
+CSMemberShop/Article/226	STRING_PROPERTY=1. 신청 또는 변경 시 허위내용의 등록
+CSMemberShop/Article/227	STRING_PROPERTY=2. 다른 회원의 아이디나 비밀번호, 휴대폰번호를 부정하게
+CSMemberShop/Article/228	STRING_PROPERTY=사용하는 행위
+CSMemberShop/Article/229	STRING_PROPERTY=3. 회사가 게시된 정보의 변경
+CSMemberShop/Article/230	STRING_PROPERTY=4. 회사가 정한 정보 이외의 정보(컴퓨터 프로그램 등)의 송
+CSMemberShop/Article/231	STRING_PROPERTY=신 또는 게시
+CSMemberShop/Article/232	STRING_PROPERTY=5. 서비스에서 얻은 정보를 회사의 사전승낙 없이 회원의 이
+CSMemberShop/Article/233	STRING_PROPERTY=용이외의 목적으로 복제 하거나 이를 변경, 출판 및 방송 등
+CSMemberShop/Article/234	STRING_PROPERTY=에 사용하거나 타인에게 제공하는 행위
+CSMemberShop/Article/235	STRING_PROPERTY=6. 회사 및 제3자의 저작권 등 지적재산권에 대한 침해
+CSMemberShop/Article/236	STRING_PROPERTY=7. 회사 및 제3자의 명예를 손상시키거나 업무를 방해하는
+CSMemberShop/Article/237	STRING_PROPERTY=행위
+CSMemberShop/Article/238	STRING_PROPERTY=8. 음란 또는 폭력적인 메시지·화상·음성 기타 공서양속에
+CSMemberShop/Article/239	STRING_PROPERTY=반하는 정보, 문장, 도형 등을 공개 또는 게시하거나 타인에
+CSMemberShop/Article/240	STRING_PROPERTY=게 유포하는 행위
+CSMemberShop/Article/241	STRING_PROPERTY=9. 범죄와 결부된다고 객관적으로 판단되는 행위
+CSMemberShop/Article/242	STRING_PROPERTY=10. 공공의 안녕, 질서 및 미풍양속을 저해하는 행위
+CSMemberShop/Article/243	STRING_PROPERTY=11. 기타 관계법령에 위배되는 행위
+CSMemberShop/Article/244	NULL_PROPERTY
+CSMemberShop/Article/245	STRING_PROPERTY=② 회원은 관계법령, 이 약관에서 규정하는 사항, 서비스 이
+CSMemberShop/Article/246	STRING_PROPERTY=용 안내 및 주의 사항을 준수하여야 하며, 서비스에 지장을
+CSMemberShop/Article/247	STRING_PROPERTY=초래하는 행위를 해서는 안됩니다.
+CSMemberShop/Article/248	STRING_PROPERTY=③ 회원은 수시로 회사의 홈페이지 또는 모바일페이지를 방
+CSMemberShop/Article/249	STRING_PROPERTY=문하여 공지사항을 확인하여야 하며, 내용별로 회사가 공지
+CSMemberShop/Article/250	STRING_PROPERTY=사항에 게시하거나 별도로 공지한 이용 제한 사항을 준수하
+CSMemberShop/Article/251	STRING_PROPERTY=여야 합니다.
+CSMemberShop/Article/252	STRING_PROPERTY=④ 모바일 멤버샵 같은 중개서비스의 경우, 회원은 넥슨닷컴
+CSMemberShop/Article/253	STRING_PROPERTY=(www.nexon.com) 과 해당통신사의 홈페이지 (www.sktelecom.
+CSMemberShop/Article/254	STRING_PROPERTY=com, www.ktf.co.kr, www.lgt.co.kr)를 방문하여 각 사의 약
+CSMemberShop/Article/255	STRING_PROPERTY=관을 숙지하고 준수하여야 합니다.
+CSMemberShop/Article/256	STRING_PROPERTY=⑤ 회원은 회사의 사전 승낙 없이 서비스를 이용하여 불법
+CSMemberShop/Article/257	STRING_PROPERTY=상품을 판매하는 영업활동을 할 수 없으며 특히 해킹, 돈벌
+CSMemberShop/Article/258	STRING_PROPERTY=기 광고, 음란사이트를 통한 상업행위, 상용 S/W 불법배포
+CSMemberShop/Article/259	STRING_PROPERTY=등을 할 수 없습니다. 이를 어기고 발생한 영업활동의 결과
+CSMemberShop/Article/260	STRING_PROPERTY=및 손실, 관계기관에 의한 구속 등 법적 조치등에 관해서는
+CSMemberShop/Article/261	STRING_PROPERTY=회사가 책임을 지지 않습니다.
+CSMemberShop/Article/262	STRING_PROPERTY=⑥ 회원은 회사가 제공하는 서비스를 통하여 취득한 아이템
+CSMemberShop/Article/263	STRING_PROPERTY=이나 캐릭터 또는 게임ID를 회사의 허락없이 매매 기타 영리
+CSMemberShop/Article/264	STRING_PROPERTY=행위를 위해 이용하거나 제3자로 하여금 이용하게 할 수 없
+CSMemberShop/Article/265	STRING_PROPERTY=습니다.
+CSMemberShop/Article/266	NULL_PROPERTY
+CSMemberShop/Article/267	NULL_PROPERTY
+CSMemberShop/Article/268	STRING_PROPERTY=제12조(저작권의 귀속 및 이용제한)
+CSMemberShop/Article/269	NULL_PROPERTY
+CSMemberShop/Article/270	STRING_PROPERTY=① 회사가 작성한 저작물에 대한 저작권 기타 지적재산권은
+CSMemberShop/Article/271	STRING_PROPERTY=회사에 귀속 합니다.
+CSMemberShop/Article/272	STRING_PROPERTY=② 회원은 회사의 서비스를 이용하면서 취득한 정보와 회사
+CSMemberShop/Article/273	STRING_PROPERTY=의 저작물을 회사의 사전 승낙 없이 복제, 송신, 출판, 배포
+CSMemberShop/Article/274	STRING_PROPERTY=, 방송 기타 방법에 의하여 영리목적으로 이용하거나 제3자
+CSMemberShop/Article/275	STRING_PROPERTY=에게 이용하게 하여서는 안됩니다.
+CSMemberShop/Article/276	STRING_PROPERTY=③ ㈜넥슨이 제공하는 서비스, 그에 필요한 소프트웨어, 이
+CSMemberShop/Article/277	STRING_PROPERTY=미지, 마크, 로고, 디자인, 서비스명칭, 정보 및 상표 등과
+CSMemberShop/Article/278	STRING_PROPERTY=관련된 지적재산권 및 기타 권리는
+CSMemberShop/Article/279	STRING_PROPERTY=㈜넥슨에게 소유권이 있습니다. 회원은 ㈜넥슨에서 명시적으
+CSMemberShop/Article/280	STRING_PROPERTY=로 승인한 경우를 제외하고는 상기한 ㈜넥슨의 재산에 대한
+CSMemberShop/Article/281	STRING_PROPERTY=전부 또는 일부의 수정, 대여, 대출, 판매, 배포, 제작, 양
+CSMemberShop/Article/282	STRING_PROPERTY=도, 재라이센스, 담보권 설정행위 기타 상업적 이용행위를
+CSMemberShop/Article/283	STRING_PROPERTY=할 수 없으며, 제3자로 하여금 이와 같은 행위를 하도록 허
+CSMemberShop/Article/284	STRING_PROPERTY=락할 수 없습니다. 특히, 회원은 서비스에서 제공되는 쿠폰
+CSMemberShop/Article/285	STRING_PROPERTY=이나 아이템 등을 ㈜넥슨에서 허락한 경우를 제외하고 매매
+CSMemberShop/Article/286	STRING_PROPERTY=나 담보설정 기타 이용자의 영리행위를 위해 사용할 수 없습
+CSMemberShop/Article/287	STRING_PROPERTY=니다.
+CSMemberShop/Article/288	NULL_PROPERTY
+CSMemberShop/Article/289	STRING_PROPERTY=제13조(정보의 제공)
+CSMemberShop/Article/290	NULL_PROPERTY
+CSMemberShop/Article/291	STRING_PROPERTY=넥슨모바일은 서비스 개선 및 회원 대상의 서비스 소개 등의
+CSMemberShop/Article/292	STRING_PROPERTY=목적으로 회원의 동의하에 추가적인 개인 정보를 요구할 수
+CSMemberShop/Article/293	STRING_PROPERTY=있습니다.
+CSMemberShop/Article/294	NULL_PROPERTY
+CSMemberShop/Article/295	NULL_PROPERTY
+CSMemberShop/Article/296	STRING_PROPERTY=제14조 (SMS수신)
+CSMemberShop/Article/297	STRING_PROPERTY=① 회원이 서비스에 가입할 경우 휴대폰문자메세지(SMS)수신
+CSMemberShop/Article/298	STRING_PROPERTY=에 자동으로 가입되며, 각종 정보를 SMS를 통해 이용하실 수
+CSMemberShop/Article/299	STRING_PROPERTY=있습니다.
+CSMemberShop/Article/300	STRING_PROPERTY=② 수신거부를 원하는 회원은 회사의 고객센터(02-928-7623)
+CSMemberShop/Article/301	STRING_PROPERTY=를 통하여 언제든지 수신을 거부할 수 있습니다.
+CSMemberShop/Article/302	NULL_PROPERTY
+CSMemberShop/Article/303	NULL_PROPERTY
+CSMemberShop/Article/304	STRING_PROPERTY=제15조(회원 게시물의 삭제)
+CSMemberShop/Article/305	NULL_PROPERTY
+CSMemberShop/Article/306	STRING_PROPERTY=회원의 공개 게시물의 내용이 다음의 경우에 해당될 경우 사
+CSMemberShop/Article/307	STRING_PROPERTY=전통지 없이 삭제할 수 있으며 해당 이용자의 회원 자격을
+CSMemberShop/Article/308	STRING_PROPERTY=제한하거나, 정지 또는 상실 시킬 수 있습니다.
+CSMemberShop/Article/309	STRING_PROPERTY=1. 다른 회원이나 타인을 비방하거나, 프라이버시를 침해하
+CSMemberShop/Article/310	STRING_PROPERTY=거나, 중상모략으로 명예를 손상시키는 내용인 경우
+CSMemberShop/Article/311	STRING_PROPERTY=2. 서비스의 안정적인 운영에 지장을 주거나 줄 우려가 있는
+CSMemberShop/Article/312	STRING_PROPERTY=경우
+CSMemberShop/Article/313	STRING_PROPERTY=3. 범죄적 행위에 관련된다고 인정되는 내용일 경우
+CSMemberShop/Article/314	STRING_PROPERTY=4. 넥슨모바일 및 제 3자의 지적재산권 등 기타 권리를 침해
+CSMemberShop/Article/315	STRING_PROPERTY=하는 내용인 경우
+CSMemberShop/Article/316	STRING_PROPERTY=5. 기타 본 약관 제6조 제2항 또는 제11조의 각호에 해당하
+CSMemberShop/Article/317	STRING_PROPERTY=는 경우
+CSMemberShop/Article/318	NULL_PROPERTY
+CSMemberShop/Article/319	NULL_PROPERTY
+CSMemberShop/Article/320	STRING_PROPERTY=제16조 (유료서비스의 개시 및 연장)
+CSMemberShop/Article/321	STRING_PROPERTY=① 회사는 회사로부터 이용신청에 대한 승인을 받고 결제완
+CSMemberShop/Article/322	STRING_PROPERTY=료가 확인된 회원에 한하여, 1시간이내에 해당 유료서비스가
+CSMemberShop/Article/323	STRING_PROPERTY=제공되도록 합니다. 월 이용 기간은 한 달로 산정함을 원칙
+CSMemberShop/Article/324	STRING_PROPERTY=으로 합니다. 단, 개별 서비스별로 이용 기간을 다르게 정한
+CSMemberShop/Article/325	STRING_PROPERTY=경우는 그에 따릅니다.
+CSMemberShop/Article/326	STRING_PROPERTY=② 월정액 서비스를 이용하는 회원의 경우, 서비스 이용기간
+CSMemberShop/Article/327	STRING_PROPERTY=이 종료되면 회원이 별도의 해지의 의사표시를 하지 않는 이
+CSMemberShop/Article/328	STRING_PROPERTY=상 자동으로 서비스이용이 연장됩니다. 월정액 서비스 해지
+CSMemberShop/Article/329	STRING_PROPERTY=를 원하는 고객은 가입후 익일부터 언제든지 해지가 가능합
+CSMemberShop/Article/330	STRING_PROPERTY=니다.
+CSMemberShop/Article/331	NULL_PROPERTY
+CSMemberShop/Article/332	NULL_PROPERTY
+CSMemberShop/Article/333	STRING_PROPERTY=제17조 (유료서비스이용회원의 탈퇴시의 요금반환)
+CSMemberShop/Article/334	STRING_PROPERTY=① 서비스 이용기간 중에 서비스를 이용하지 않은 회원이 회
+CSMemberShop/Article/335	STRING_PROPERTY=원탈퇴를 할 경우 납입금을 환불 신청하시면 정해진 기간에
+CSMemberShop/Article/336	STRING_PROPERTY=반환합니다.
+CSMemberShop/Article/337	STRING_PROPERTY=② 제1항의 회원이 연속하여 2개월이상 서비스를 이용하지
+CSMemberShop/Article/338	STRING_PROPERTY=않은 경우는 최종월 결제요금만 반환합니다.
+CSMemberShop/Article/339	STRING_PROPERTY=③ 서비스 이용기간 중에 서비스를 이미 이용한 회원이 회원
+CSMemberShop/Article/340	STRING_PROPERTY=탈퇴를 할 경우 환불을 받으실 수 없습니다.
+CSMemberShop/Article/341	STRING_PROPERTY=④ 서비스에서 구매한 쿠폰번호를 해당 게임에서 사용한 경
+CSMemberShop/Article/342	STRING_PROPERTY=우 환불을 받으실 수 없습니다.
+CSMemberShop/Article/343	STRING_PROPERTY=⑤ 회사는 회사에서 공지한 시점 (매월 말일)에 환불을 이행
+CSMemberShop/Article/344	STRING_PROPERTY=하되 송금수수료는 회사가 부담합니다.
+CSMemberShop/Article/345	STRING_PROPERTY=⑥ 회원의 귀책사유로 입금착오 및 그로 인한 등록지연이나
+CSMemberShop/Article/346	STRING_PROPERTY=회원탈퇴지연이 발생할 경우, 회사는 이에 대해 책임을 지지
+CSMemberShop/Article/347	STRING_PROPERTY=않습니다.
+CSMemberShop/Article/348	NULL_PROPERTY
+CSMemberShop/Article/349	NULL_PROPERTY
+CSMemberShop/Article/350	STRING_PROPERTY=제18조 (손해배상)
+CSMemberShop/Article/351	STRING_PROPERTY=① 회사는 회사의 귀책사유로 인한 회원의 손해를 배상할 책
+CSMemberShop/Article/352	STRING_PROPERTY=임이 있습니다.
+CSMemberShop/Article/353	STRING_PROPERTY=② 다음에 해당하는 경우 회사는 회원에 대하여 배상 책임을
+CSMemberShop/Article/354	STRING_PROPERTY=면할 수 있습니다.
+CSMemberShop/Article/355	STRING_PROPERTY=1. 전시, 사변, 천재지변, 국가비상사태 및 기타 불가항력적
+CSMemberShop/Article/356	STRING_PROPERTY=인 사유에 의한 경우
+CSMemberShop/Article/357	STRING_PROPERTY=2. 이용고객의 고의 또는 과실로 인하여 발생한 경우
+CSMemberShop/Article/358	STRING_PROPERTY=3. 기간통신 사업자가 전기통신 서비스를 중지하였거나 정상
+CSMemberShop/Article/359	STRING_PROPERTY=적인 역무를 제공하지 못하여 발생한 경우
+CSMemberShop/Article/360	STRING_PROPERTY=4. 사전에 고지한 서비스용 설비의 보수, 정기점검, 공사 등
+CSMemberShop/Article/361	STRING_PROPERTY=부득이한 경우
+CSMemberShop/Article/362	STRING_PROPERTY=③ 회원이 본 약관의 의무를 위반하거나 서비스를 이용함에
+CSMemberShop/Article/363	STRING_PROPERTY=있어 회사에 손해를 입힌 경우에는 회원은 회사에 그 손해를
+CSMemberShop/Article/364	STRING_PROPERTY=배상할 책임이 있습니다.
+CSMemberShop/Article/365	NULL_PROPERTY
+CSMemberShop/Article/366	NULL_PROPERTY
+CSMemberShop/Article/367	STRING_PROPERTY=제19조 (상품 및 경품)
+CSMemberShop/Article/368	STRING_PROPERTY=① 각종 경품 및 상품을 수령하는 회원이 회원가입시 입력한
+CSMemberShop/Article/369	STRING_PROPERTY=회원 정보에서 허위로 기재한 사항이 있을 경우 모든 권리(
+CSMemberShop/Article/370	STRING_PROPERTY=경품 및 수상 포함)가 박탈되며 회원에서 삭제됩니다.
+CSMemberShop/Article/371	STRING_PROPERTY=② 별도로 정한 기준에 의거 부여하는 각종 경품과 상금은
+CSMemberShop/Article/372	STRING_PROPERTY=미리 정해진 날에 본인 확인 후 제공하거나 또는 온라인 송
+CSMemberShop/Article/373	STRING_PROPERTY=금됩니다. 상금의 경우 지급되는 금액은 각종 제세금을 제외
+CSMemberShop/Article/374	STRING_PROPERTY=한 금액을 지급합니다. 경품의 경우도 각종 제세금은 수령자
+CSMemberShop/Article/375	STRING_PROPERTY=인 회원의 부담입니다.
+CSMemberShop/Article/376	STRING_PROPERTY=③ 해당 이용자가 만20세미만인 경우 반드시 회사의 안내에
+CSMemberShop/Article/377	STRING_PROPERTY=따라 법정대리인의 동의를 얻어 수령하여야 합니다.
+CSMemberShop/Article/378	NULL_PROPERTY
+CSMemberShop/Article/379	NULL_PROPERTY
+CSMemberShop/Article/380	STRING_PROPERTY=제20조 (재판관할)
+CSMemberShop/Article/381	STRING_PROPERTY=회사와 이용자간에 발생한 서비스 이용에 관한 분쟁에 대하
+CSMemberShop/Article/382	STRING_PROPERTY=여는 대한민국 법을 적용하며, 본 분쟁으로 인한 소는 민사
+CSMemberShop/Article/383	STRING_PROPERTY=소송법상의 관할을 가지는 대한민국의 법원에 제기합니다.
+CSMemberShop/Article/384	NULL_PROPERTY
+CSMemberShop/Article/385	NULL_PROPERTY
+CSMemberShop/Article/386	NULL_PROPERTY
+CSMemberShop/Article/387	STRING_PROPERTY=부칙1
+CSMemberShop/Article/388	STRING_PROPERTY=본 약관은 2006년 3월 2일부터 적용됩니다.
+CSNotice	LIST_PROPERTY
+CSNotice/0	LIST_PROPERTY
+CSNotice/0/0	CANVAS_PROPERTY 286x21
+CSNotice/0/0/origin	VECTOR_PROPERTY=None
+CSNotice/0/1	CANVAS_PROPERTY 286x40
+CSNotice/0/1/origin	VECTOR_PROPERTY=None
+CSNotice/0/2	CANVAS_PROPERTY 286x5
+CSNotice/0/2/origin	VECTOR_PROPERTY=None
+CSNotice/0/3	CANVAS_PROPERTY 286x19
+CSNotice/0/3/origin	VECTOR_PROPERTY=None
+CSNotice/0/4	CANVAS_PROPERTY 286x104
+CSNotice/0/4/origin	VECTOR_PROPERTY=None
+CSNotice/1	LIST_PROPERTY
+CSNotice/1/backgrnd	CANVAS_PROPERTY 266x126
+CSNotice/1/backgrnd/origin	VECTOR_PROPERTY=None
+CSNotice/2	LIST_PROPERTY
+CSNotice/2/backgrnd	CANVAS_PROPERTY 266x142
+CSNotice/2/backgrnd/origin	VECTOR_PROPERTY=None
+CSNotice/3	LIST_PROPERTY
+CSNotice/3/backgrnd	CANVAS_PROPERTY 266x250
+CSNotice/3/backgrnd/origin	VECTOR_PROPERTY=None
+CSNotice/4	LIST_PROPERTY
+CSNotice/4/0	CANVAS_PROPERTY 266x21
+CSNotice/4/0/origin	VECTOR_PROPERTY=None
+CSNotice/4/1	CANVAS_PROPERTY 266x40
+CSNotice/4/1/origin	VECTOR_PROPERTY=None
+CSNotice/4/2	CANVAS_PROPERTY 266x5
+CSNotice/4/2/origin	VECTOR_PROPERTY=None
+CSNotice/4/3	CANVAS_PROPERTY 266x19
+CSNotice/4/3/origin	VECTOR_PROPERTY=None
+CSNotice/4/4	CANVAS_PROPERTY 266x104
+CSNotice/4/4/origin	VECTOR_PROPERTY=None
+CSStatus	LIST_PROPERTY
+CSStatus/BtCharge	LIST_PROPERTY
+CSStatus/BtCharge/normal	LIST_PROPERTY
+CSStatus/BtCharge/normal/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCharge/pressed	LIST_PROPERTY
+CSStatus/BtCharge/pressed/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCharge/disabled	LIST_PROPERTY
+CSStatus/BtCharge/disabled/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCharge/mouseOver	LIST_PROPERTY
+CSStatus/BtCharge/mouseOver/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCheck	LIST_PROPERTY
+CSStatus/BtCheck/normal	LIST_PROPERTY
+CSStatus/BtCheck/normal/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCheck/pressed	LIST_PROPERTY
+CSStatus/BtCheck/pressed/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCheck/disabled	LIST_PROPERTY
+CSStatus/BtCheck/disabled/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCheck/mouseOver	LIST_PROPERTY
+CSStatus/BtCheck/mouseOver/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCoupon	LIST_PROPERTY
+CSStatus/BtCoupon/normal	LIST_PROPERTY
+CSStatus/BtCoupon/normal/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCoupon/pressed	LIST_PROPERTY
+CSStatus/BtCoupon/pressed/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCoupon/disabled	LIST_PROPERTY
+CSStatus/BtCoupon/disabled/0	CANVAS_PROPERTY 41x41
+CSStatus/BtCoupon/mouseOver	LIST_PROPERTY
+CSStatus/BtCoupon/mouseOver/0	CANVAS_PROPERTY 41x41
+CSStatus/BtExit	LIST_PROPERTY
+CSStatus/BtExit/normal	LIST_PROPERTY
+CSStatus/BtExit/normal/0	CANVAS_PROPERTY 168x49
+CSStatus/BtExit/pressed	LIST_PROPERTY
+CSStatus/BtExit/pressed/0	CANVAS_PROPERTY 168x49
+CSStatus/BtExit/disabled	LIST_PROPERTY
+CSStatus/BtExit/disabled/0	CANVAS_PROPERTY 168x49
+CSStatus/BtExit/mouseOver	LIST_PROPERTY
+CSStatus/BtExit/mouseOver/0	CANVAS_PROPERTY 168x49
+CSTab	LIST_PROPERTY
+CSTab/Tab	LIST_PROPERTY
+CSTab/Tab/1	CANVAS_PROPERTY 508x78
+CSTab/Tab/2	CANVAS_PROPERTY 508x78
+CSTab/Tab/3	CANVAS_PROPERTY 508x78
+CSTab/Tab/4	CANVAS_PROPERTY 508x78
+CSTab/Tab/5	CANVAS_PROPERTY 508x78
+CSTab/Tab/6	CANVAS_PROPERTY 508x78
+CSTab/Tab/7	CANVAS_PROPERTY 508x78
+CSTab/Tab/8	CANVAS_PROPERTY 508x78
+CSTab/Tab/9	CANVAS_PROPERTY 508x78
+CSTransferWorld	LIST_PROPERTY
+CSTransferWorld/Base	LIST_PROPERTY
+CSTransferWorld/Base/backgrnd	CANVAS_PROPERTY 209x101
+CSTransferWorld/Base/backgrnd/origin	VECTOR_PROPERTY=None
+CSTransferWorld/Base/backgrndnotice	CANVAS_PROPERTY 406x424
+CSTransferWorld/Base/backgrndnotice/origin	VECTOR_PROPERTY=None
+CSWebMsg	LIST_PROPERTY
+CSWebMsg/backgrnd	CANVAS_PROPERTY 330x153
+CSWebMsg/backgrnd/origin	VECTOR_PROPERTY=None
+CSWebMsg/backgrnd1	CANVAS_PROPERTY 330x199
+CSWebMsg/backgrnd1/origin	VECTOR_PROPERTY=None
+CSWebMsg/backgrnd1/z	INT_PROPERTY=0
+GuideWords	LIST_PROPERTY
+GuideWords/0	CANVAS_PROPERTY 117x17
+GuideWords/0/origin	VECTOR_PROPERTY=None
+GuideWords/1	CANVAS_PROPERTY 117x17
+GuideWords/1/origin	VECTOR_PROPERTY=None
+GuideWords/2	CANVAS_PROPERTY 111x21
+GuideWords/2/origin	VECTOR_PROPERTY=None
+GuideWords/3	CANVAS_PROPERTY 111x21
+GuideWords/3/origin	VECTOR_PROPERTY=None
+GuideWords/3/z	INT_PROPERTY=0
+NewItem	LIST_PROPERTY
+NewItem/0	CANVAS_PROPERTY 23x6
+NewItem/0/origin	VECTOR_PROPERTY=None
+NewItem/0/delay	INT_PROPERTY=400
+NewItem/1	CANVAS_PROPERTY 23x4
+NewItem/1/origin	VECTOR_PROPERTY=None
+NewItem/1/delay	INT_PROPERTY=150
+NewItem/2	CANVAS_PROPERTY 23x2
+NewItem/2/origin	VECTOR_PROPERTY=None
+NewItem/2/delay	INT_PROPERTY=150
+NewItem/3	CANVAS_PROPERTY 23x6
+NewItem/3/origin	VECTOR_PROPERTY=None
+NewItem/3/delay	INT_PROPERTY=400
+PicturePlate	LIST_PROPERTY
+PicturePlate/HowTo	CANVAS_PROPERTY 406x404
+PicturePlate/HowToGift	CANVAS_PROPERTY 406x291
+PicturePlate/NoItem	CANVAS_PROPERTY 406x242
+PicturePlate/NoItem0	CANVAS_PROPERTY 406x242
+PicturePlate/NoItem1	CANVAS_PROPERTY 406x242
+PicturePlate/ShortcutHelp	CANVAS_PROPERTY 322x359
+PicturePlate/ShortcutHelp/origin	VECTOR_PROPERTY=None
+PicturePlate/ShortcutHelp/z	INT_PROPERTY=0
+PicturePlate/BtJoin	LIST_PROPERTY
+PicturePlate/BtJoin/normal	LIST_PROPERTY
+PicturePlate/BtJoin/normal/0	CANVAS_PROPERTY 108x17
+PicturePlate/BtJoin/normal/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtJoin/pressed	LIST_PROPERTY
+PicturePlate/BtJoin/pressed/0	CANVAS_PROPERTY 108x17
+PicturePlate/BtJoin/pressed/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtJoin/disabled	LIST_PROPERTY
+PicturePlate/BtJoin/disabled/0	CANVAS_PROPERTY 108x17
+PicturePlate/BtJoin/disabled/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtJoin/mouseOver	LIST_PROPERTY
+PicturePlate/BtJoin/mouseOver/0	CANVAS_PROPERTY 108x17
+PicturePlate/BtJoin/mouseOver/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtShortcut	LIST_PROPERTY
+PicturePlate/BtShortcut/normal	LIST_PROPERTY
+PicturePlate/BtShortcut/normal/0	CANVAS_PROPERTY 94x17
+PicturePlate/BtShortcut/normal/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtShortcut/pressed	LIST_PROPERTY
+PicturePlate/BtShortcut/pressed/0	CANVAS_PROPERTY 94x17
+PicturePlate/BtShortcut/pressed/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtShortcut/disabled	LIST_PROPERTY
+PicturePlate/BtShortcut/disabled/0	CANVAS_PROPERTY 94x17
+PicturePlate/BtShortcut/disabled/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtShortcut/mouseOver	LIST_PROPERTY
+PicturePlate/BtShortcut/mouseOver/0	CANVAS_PROPERTY 94x17
+PicturePlate/BtShortcut/mouseOver/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtClose	LIST_PROPERTY
+PicturePlate/BtClose/normal	LIST_PROPERTY
+PicturePlate/BtClose/normal/0	CANVAS_PROPERTY 41x18
+PicturePlate/BtClose/normal/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtClose/pressed	LIST_PROPERTY
+PicturePlate/BtClose/pressed/0	CANVAS_PROPERTY 41x18
+PicturePlate/BtClose/pressed/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtClose/disabled	LIST_PROPERTY
+PicturePlate/BtClose/disabled/0	CANVAS_PROPERTY 41x18
+PicturePlate/BtClose/disabled/0/origin	VECTOR_PROPERTY=None
+PicturePlate/BtClose/mouseOver	LIST_PROPERTY
+PicturePlate/BtClose/mouseOver/0	CANVAS_PROPERTY 41x18
+PicturePlate/BtClose/mouseOver/0/origin	VECTOR_PROPERTY=None
+PrepaidCashItem	LIST_PROPERTY
+PrepaidCashItem/0	CANVAS_PROPERTY 16x14
+PrepaidCashItem/0/origin	VECTOR_PROPERTY=None
+Base	LIST_PROPERTY
+Base/backgrnd	CANVAS_PROPERTY 800x600
+Base/backgrnd1	CANVAS_PROPERTY 800x600
+Base/backgrnd2	CANVAS_PROPERTY 800x600
+Base/Preview	LIST_PROPERTY
+Base/Preview/0	CANVAS_PROPERTY 212x165
+Base/Preview/1	CANVAS_PROPERTY 212x165
+Base/Preview/2	CANVAS_PROPERTY 212x165
+Base/PreviewOnOff	LIST_PROPERTY
+Base/PreviewOnOff/On	LIST_PROPERTY
+Base/PreviewOnOff/On/0	CANVAS_PROPERTY 230x226
+Base/PreviewOnOff/Off	LIST_PROPERTY
+Base/PreviewOnOff/Off/0	CANVAS_PROPERTY 35x21
+Base/Tab	LIST_PROPERTY
+Base/Tab/Enable	LIST_PROPERTY
+Base/Tab/Enable/0	CANVAS_PROPERTY 25x25
+Base/Tab/Enable/1	CANVAS_PROPERTY 25x25
+Base/Tab/Enable/2	CANVAS_PROPERTY 25x25
+Base/Tab/Disable	LIST_PROPERTY
+Base/Tab/Disable/0	CANVAS_PROPERTY 25x18
+Base/Tab/Disable/1	CANVAS_PROPERTY 25x18
+Base/Tab/Disable/2	CANVAS_PROPERTY 25x18
+Base/Tab2	LIST_PROPERTY
+Base/Tab2/Enable	LIST_PROPERTY
+Base/Tab2/Enable/0	CANVAS_PROPERTY 27x16
+Base/Tab2/Enable/1	CANVAS_PROPERTY 27x16
+Base/Tab2/Enable/2	CANVAS_PROPERTY 27x15
+Base/Tab2/Enable/3	CANVAS_PROPERTY 27x15
+Base/Tab2/Enable/4	CANVAS_PROPERTY 27x16
+Base/Tab2/Disable	LIST_PROPERTY
+Base/Tab2/Disable/0	CANVAS_PROPERTY 26x14
+Base/Tab2/Disable/1	CANVAS_PROPERTY 26x14
+Base/Tab2/Disable/2	CANVAS_PROPERTY 26x14
+Base/Tab2/Disable/3	CANVAS_PROPERTY 26x14
+Base/Tab2/Disable/4	CANVAS_PROPERTY 27x14
+Base/WndBg	CANVAS_PROPERTY 760x495
+Base/BtBuy	LIST_PROPERTY
+Base/BtBuy/normal	CANVAS_PROPERTY 76x18
+Base/BtBuy/pressed	CANVAS_PROPERTY 76x18
+Base/BtBuy/disabled	CANVAS_PROPERTY 76x18
+Base/BtBuy/mouseOver	CANVAS_PROPERTY 76x18
+Base/BtCart	LIST_PROPERTY
+Base/BtCart/normal	CANVAS_PROPERTY 76x18
+Base/BtCart/pressed	CANVAS_PROPERTY 76x18
+Base/BtCart/disabled	CANVAS_PROPERTY 76x18
+Base/BtCart/mouseOver	CANVAS_PROPERTY 76x18
