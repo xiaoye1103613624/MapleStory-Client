@@ -172,7 +172,19 @@ namespace nl {
         case type::real:
             return static_cast<int64_t>(to_real());
         case type::string:
-            return std::stoll(to_string());
+            {
+                // 2026-11-28：WZ string 节点内容未必是合法数字（空串/路径/UOL），
+                // 无保护的 std::stoll 会抛 invalid_argument，导致读取该节点的
+                // UI 构造失败（实测大地图 emplace 崩溃链）。与 none/vector 等
+                // 分支一致：解析失败返回默认值，不抛异常。
+                try {
+                    size_t pos = 0;
+                    long long v = std::stoll(to_string(), &pos);
+                    return static_cast<int64_t>(v);
+                } catch (...) {
+                    return def;
+                }
+            }
         default:
             throw std::runtime_error("Unknown node type");
         }
@@ -191,7 +203,15 @@ namespace nl {
         case type::real:
             return to_real();
         case type::string:
-            return std::stod(to_string());
+            // 2026-11-28：同 get_integer，string 可能是非数字内容；stod 无保护
+            // 会抛 invalid_argument，统一返回默认值。
+            try {
+                size_t pos = 0;
+                double v = std::stod(to_string(), &pos);
+                return v;
+            } catch (...) {
+                return def;
+            }
         default:
             throw std::runtime_error("Unknown node type");
         }
