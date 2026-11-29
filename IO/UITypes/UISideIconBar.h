@@ -5,7 +5,7 @@
 
 #include "../UIElement.h"
 #include "../../Util/SideMenuConfig.h"
-#include "../../Graphics/Texture.h"
+#include "../../Graphics/Text.h"
 
 #include <string>
 #include <vector>
@@ -49,17 +49,14 @@ namespace ms
 			BT_FLY0 = 200
 		};
 
-		// 目录右侧 flyout：复用 192 ShortCutUI 三段底板与格距（贴目录右，非屏幕居中）。
+		// 目录右侧 flyout：1A 约定只横排成员图标（贴目录右，无底板/无出现动画）。
 		static constexpr int16_t SLOT_GAP = 4;
 		static constexpr int16_t FLY_GAP = 8;
-		static constexpr int16_t FLY_PANEL_W = 353;
-		static constexpr int16_t FLY_TOP_H = 33;
-		static constexpr int16_t FLY_MIDDLE_H = 92;
-		static constexpr int16_t FLY_BOTTOM_H = 33;
 		static constexpr int16_t FLY_PITCH_X = 56;
-		static constexpr int16_t FLY_PITCH_Y = 92;
-		static constexpr int16_t FLY_ICON_X_PAD = 10;
+		static constexpr int16_t FLY_PITCH_Y = 62;   // 图标 34 + 标题一行空间
 		static constexpr int16_t FLY_COLS = 6;
+		static constexpr int16_t ICON_SIZE = 34;    // 所有成员/目录图标统一渲染尺寸
+		static constexpr int16_t TITLE_H = 14;      // 成员底部标题行高
 		static constexpr int16_t MARGIN_X = 4;
 		static constexpr int16_t MAX_ROOT = 16;
 		static constexpr int16_t MAX_FLY = 24;
@@ -73,22 +70,21 @@ namespace ms
 		void close_flyout();
 		void dispatch_item(const SideMenuConfig::Item& item);
 		void dispatch_npc_script(const std::string& arg);
-		bool try_make_frame_button(uint16_t id, const std::string& icon_key, size_t atlas_slot);
+		bool try_make_frame_button(uint16_t id, const std::string& icon_key, size_t atlas_slot, bool has_update = false);
 		bool make_btmain_button();
-		void load_flyout_panel();
 
 		SideMenuConfig::Document doc;
 		std::vector<SideMenuConfig::Item> root;
 		std::vector<uint16_t> root_button_ids;
 		std::vector<SideMenuConfig::Item> fly_items;
 		std::vector<uint16_t> fly_button_ids;
+		std::vector<Text> fly_titles;        // 与 fly_button_ids 一一对应，图标底部标题
+		// 192 ShortCutUI/newIcon/{0..3} 更新角标（4 帧动画）
+		std::vector<Texture> new_icon_frames;
+		bool has_new_icon = false;
+		Text arrow_text;    // 192 成员展开箭头（有子项时显示）
 		std::string expanded_folder_id;
-		// flyout 底板相对本 element 原点的左上角；lines = middle 重复行数。
-		Point<int16_t> fly_panel_rel;
-		int16_t fly_panel_lines = 0;
-		Texture tex_fly_top;
-		Texture tex_fly_middle;
-		Texture tex_fly_bottom;
+		int16_t hover_folder_id_index = -1;  // 当前 hover 的目录（tooltip 去重）
 		int16_t view_w = 800;
 		int16_t view_h = 600;
 		int reload_cooldown = 0;

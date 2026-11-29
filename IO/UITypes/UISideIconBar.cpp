@@ -70,29 +70,22 @@ namespace ms
 	{
 		layout_policy = LayoutPolicy::None;
 		active = Setting<SideIconsEnabled>::get().load();
-		load_flyout_panel();
+		arrow_text = Text(Text::Font::A13M, Text::Alignment::LEFT, Color::Name::YELLOW, u8"▸");
+#ifdef USE_NX
+		// 192 原生「有更新」角标：ShortCutUI/newIcon/{0..3}，4 帧 17x17 动画。
+		nl::node ni = UiAssetResolve::window4("ShortCutUI")["newIcon"];
+		if (UiAssetResolve::usable(ni))
+		{
+			for (int i = 0; i < 4; ++i)
+				if (UiAssetResolve::usable(ni[i]))
+					new_icon_frames.push_back(Texture(ni[i]));
+			has_new_icon = !new_icon_frames.empty();
+		}
+#endif
 		reload_config();
 		update_screen(
 			Constants::Constants::get().get_viewwidth(),
 			Constants::Constants::get().get_viewheight());
-	}
-
-	void UISideIconBar::load_flyout_panel()
-	{
-#ifdef USE_NX
-		// 复用 ShortCutUI 三段底板；目录展开贴右侧，观感对齐高版本左侧功能框。
-		nl::node shortroot = UiAssetResolve::window4("ShortCutUI");
-		if (UiAssetResolve::usable(shortroot["top"]))
-			tex_fly_top = Texture(shortroot["top"]);
-		if (UiAssetResolve::usable(shortroot["middle"]))
-			tex_fly_middle = Texture(shortroot["middle"]);
-		if (UiAssetResolve::usable(shortroot["bottom"]))
-			tex_fly_bottom = Texture(shortroot["bottom"]);
-		if (!tex_fly_top.is_valid() || !tex_fly_middle.is_valid() || !tex_fly_bottom.is_valid())
-		{
-			LOG(LOG_WARN, "UISideIconBar: ShortCutUI top/middle/bottom missing; flyout panel bg incomplete");
-		}
-#endif
 	}
 
 	void UISideIconBar::reload_config()
@@ -106,14 +99,22 @@ namespace ms
 			<< " root=" << root.size());
 	}
 
-	bool UISideIconBar::try_make_frame_button(uint16_t id, const std::string& icon_key, size_t atlas_slot)
+	bool UISideIconBar::try_make_frame_button(uint16_t id, const std::string& icon_key, size_t atlas_slot, bool has_update)
 	{
 		std::vector<LocalPngTexture> defs, notis, apps;
 		const size_t atlas = ATLAS_BASE + atlas_slot * 64;
 		if (!LocalFrameButton::try_load(icon_key, atlas, defs, notis, apps))
 			return false;
-		buttons[id] = std::make_unique<LocalFrameButton>(
-			std::move(defs), std::move(notis), std::move(apps), Point<int16_t>(0, 0));
+		// 侧栏图标不播 Appear：展开/收起会 rebuild_buttons() 全量重建，若带
+		// Appear 帧则每次都重播 10 帧白光爆炸（实测 frame_009），与「往右展开
+		// 成员即可」的约定不符。传空 appears → current_frame() 直接用 Default。
+		auto btn = std::make_unique<LocalFrameButton>(
+			std::move(defs), std::move(notis), std::vector<LocalPngTexture>{}, Point<int16_t>(0, 0));
+		// 原始 PNG 尺寸 28x31~47x41 不一，统一到 ICON_SIZE 渲染，消除横排宽窄不齐。
+		btn->set_fixed_size(ICON_SIZE, ICON_SIZE);
+		if (has_update)
+			btn->set_notify_loop(true); // 192「有更新」：NORMAL 也循环 Notify 帧
+		buttons[id] = std::move(btn);
 		return true;
 	}
 
@@ -145,8 +146,6 @@ namespace ms
 	void UISideIconBar::close_flyout()
 	{
 		expanded_folder_id.clear();
-		fly_panel_lines = 0;
-		fly_panel_rel = Point<int16_t>(0, 0);
 		clear_flyout_buttons();
 	}
 
@@ -157,6 +156,7 @@ namespace ms
 		root_button_ids.clear();
 		fly_button_ids.clear();
 		fly_items.clear();
+		fly_titles.clear();
 
 #ifdef USE_NX
 		make_btmain_button();
@@ -167,7 +167,7 @@ namespace ms
 		{
 			const auto& item = root[i];
 			const uint16_t id = static_cast<uint16_t>(BT_ROOT0 + i);
-			if (!try_make_frame_button(id, item.icon_key, atlas_slot))
+			if (!try_make_frame_button(id, item.icon_key, atlas_slot, item.has_update))
 			{
 				nl::node basic = nl::nx::UI["Basic.img"];
 				nl::node icon = resolve_ui_path("UIWindow4.img/ShortCutUI/contentsIcon/default");
@@ -197,7 +197,7 @@ namespace ms
 			for (size_t i = 0; i < fn; ++i)
 			{
 				const uint16_t id = static_cast<uint16_t>(BT_FLY0 + i);
-				if (!try_make_frame_button(id, fly_items[i].icon_key, atlas_slot + i))
+				if (!try_make_frame_button(id, fly_items[i].icon_key, atlas_slot + i, fly_items[i].has_update))
 				{
 					// 与 root 相同的可见占位（BtClaim），不能用透明 AreaButton——
 					// 新树 iconKey（attendance/EventList/Achieve...）在本地无序列帧时会全部
@@ -218,6 +218,10 @@ namespace ms
 					}
 				}
 				fly_button_ids.push_back(id);
+				// 成员底部标题（类似名片），与按钮一一对应。
+				fly_titles.push_back(Text(
+					Text::Font::A11M, Text::Alignment::CENTER,
+					Color::Name::WHITE, fly_items[i].title));
 			}
 		}
 #endif
@@ -261,8 +265,6 @@ namespace ms
 
 	void UISideIconBar::layout_flyout()
 	{
-		fly_panel_lines = 0;
-		fly_panel_rel = Point<int16_t>(0, 0);
 		if (fly_button_ids.empty() || expanded_folder_id.empty())
 			return;
 
@@ -286,8 +288,8 @@ namespace ms
 
 		const Rectangle<int16_t> fb = fit->second->bounds(position);
 		// 避免 Win32 RECT 字段名宏/解析歧义：用 Point 访问而非 right()/top()。
-		int16_t panel_abs_x = static_cast<int16_t>(fb.get_right_bottom().x() + FLY_GAP);
-		int16_t panel_abs_y = fb.get_left_top().y();
+		int16_t start_x = static_cast<int16_t>(fb.get_right_bottom().x() + FLY_GAP);
+		int16_t start_y = fb.get_left_top().y();
 
 		const int16_t vw = view_w > 0
 			? view_w
@@ -296,27 +298,7 @@ namespace ms
 			? view_h
 			: Constants::Constants::get().get_viewheight();
 
-		const int16_t rows = static_cast<int16_t>(
-			(fly_button_ids.size() + static_cast<size_t>(FLY_COLS) - 1) / static_cast<size_t>(FLY_COLS));
-		fly_panel_lines = rows;
-		const int16_t panel_h = static_cast<int16_t>(
-			FLY_TOP_H + FLY_MIDDLE_H * rows + FLY_BOTTOM_H);
-
-		// 贴目录右侧；越界时整体左移/上移夹回视口。
-		if (panel_abs_x + FLY_PANEL_W > vw)
-			panel_abs_x = static_cast<int16_t>(std::max<int16_t>(0, vw - FLY_PANEL_W));
-		if (panel_abs_y + panel_h > vh)
-			panel_abs_y = static_cast<int16_t>(std::max<int16_t>(0, vh - panel_h));
-		if (panel_abs_y < 0)
-			panel_abs_y = 0;
-
-		fly_panel_rel = Point<int16_t>(
-			static_cast<int16_t>(panel_abs_x - position.x()),
-			static_cast<int16_t>(panel_abs_y - position.y()));
-
-		// 图标格点对齐 ShortCutUI IDA 公式（相对面板左上）：
-		//   x = ((56-iconW)>>1) + 56*col + 10
-		//   y = 92*row + 33
+		// 1A：成员图标贴目录右侧横排，无底板。固定 56 格距、6 列。
 		for (size_t i = 0; i < fly_button_ids.size(); ++i)
 		{
 			auto it = buttons.find(fly_button_ids[i]);
@@ -325,30 +307,33 @@ namespace ms
 
 			const int col = static_cast<int>(i % FLY_COLS);
 			const int row = static_cast<int>(i / FLY_COLS);
-			const int16_t icon_w = std::max<int16_t>(it->second->width(), 1);
-			const int16_t cell_x = static_cast<int16_t>(
-				((FLY_PITCH_X - icon_w) >> 1) + FLY_PITCH_X * col + FLY_ICON_X_PAD);
-			const int16_t cell_y = static_cast<int16_t>(FLY_PITCH_Y * row + FLY_TOP_H);
+			const int16_t x = static_cast<int16_t>(start_x + col * FLY_PITCH_X);
+			const int16_t y = static_cast<int16_t>(start_y + row * FLY_PITCH_Y);
 
-			const int16_t abs_x = static_cast<int16_t>(panel_abs_x + cell_x);
-			const int16_t abs_y = static_cast<int16_t>(panel_abs_y + cell_y);
-			const int16_t rel_x = static_cast<int16_t>(abs_x - position.x());
-			const int16_t rel_y = static_cast<int16_t>(abs_y - position.y());
+			// 图标坐标是相对 element 原点；按钮 set_position 用 element 局部坐标。
+			const int16_t rel_x = static_cast<int16_t>(x - position.x());
+			const int16_t rel_y = static_cast<int16_t>(y - position.y());
 
 			const Point<int16_t> org = it->second->origin();
 			it->second->set_position(Point<int16_t>(
 				static_cast<int16_t>(rel_x + org.x()),
 				static_cast<int16_t>(rel_y + org.y())));
 			it->second->set_active(true);
+
+			(void)vw;
+			(void)vh;
 		}
 
-		// 命中盒覆盖竖栏 + 右侧面板。
-		const int16_t fly_w = static_cast<int16_t>(FLY_GAP + FLY_PANEL_W);
-		const int16_t fly_bottom = static_cast<int16_t>(
-			(panel_abs_y - position.y()) + panel_h);
+		// 命中盒覆盖竖栏 + 右侧横排成员。
+		const int16_t cols_used = static_cast<int16_t>(
+			std::min<int16_t>(FLY_COLS, static_cast<int16_t>(fly_button_ids.size())));
+		const int16_t rows = static_cast<int16_t>(
+			(fly_button_ids.size() + static_cast<size_t>(FLY_COLS) - 1) / static_cast<size_t>(FLY_COLS));
+		const int16_t fly_w = static_cast<int16_t>(FLY_GAP + cols_used * FLY_PITCH_X);
+		const int16_t fly_h = static_cast<int16_t>((start_y - position.y()) + rows * FLY_PITCH_Y);
 		dimension = Point<int16_t>(
 			static_cast<int16_t>(dimension.x() + fly_w),
-			static_cast<int16_t>(std::max<int16_t>(dimension.y(), fly_bottom)));
+			static_cast<int16_t>(std::max<int16_t>(dimension.y(), fly_h)));
 	}
 
 	void UISideIconBar::defer_rebuild()
@@ -443,27 +428,62 @@ namespace ms
 	{
 		if (!active)
 			return;
+		// 1A 约定：点目录只往右横排成员图标，不画底板、不播出现动画。
+		UIElement::draw(inter);
 
-		// 先画 ShortCutUI 三段底板，再画竖栏/成员按钮（成员叠在框内）。
-		if (!expanded_folder_id.empty() && fly_panel_lines > 0
-			&& tex_fly_top.is_valid() && tex_fly_middle.is_valid() && tex_fly_bottom.is_valid())
+		// 192「有更新」角标：在 hasUpdate 的 root/fly 图标右上角画 newIcon 4 帧循环。
+		if (has_new_icon)
 		{
-			const float fade = fade_alpha();
-			const Point<int16_t> panel_pos(position + fly_panel_rel);
-			tex_fly_top.draw(DrawArgument(panel_pos) + fade);
-			for (int16_t r = 0; r < fly_panel_lines; ++r)
-			{
-				const Point<int16_t> row_pos(
-					panel_pos.x(),
-					static_cast<int16_t>(panel_pos.y() + FLY_TOP_H + FLY_MIDDLE_H * r));
-				tex_fly_middle.draw(DrawArgument(row_pos) + fade);
-			}
-			tex_fly_bottom.draw(DrawArgument(Point<int16_t>(
-				panel_pos.x(),
-				static_cast<int16_t>(panel_pos.y() + FLY_TOP_H + FLY_MIDDLE_H * fly_panel_lines))) + fade);
+			// 角标 4 帧循环（约 100ms/帧）；draw 是 const，用静态计数。
+			static size_t badge_frame = 0;
+			static int badge_tick = 0;
+			if (++badge_tick >= 6) { badge_tick = 0; ++badge_frame; }
+			const size_t frame = badge_frame % new_icon_frames.size();
+			auto draw_badge = [&](const std::vector<uint16_t>& ids, const std::vector<SideMenuConfig::Item>& items) {
+				for (size_t i = 0; i < ids.size() && i < items.size(); ++i)
+				{
+					if (!items[i].has_update) continue;
+					auto it = buttons.find(ids[i]);
+					if (it == buttons.end() || !it->second) continue;
+					const Rectangle<int16_t> b = it->second->bounds(position);
+					new_icon_frames[frame].draw(DrawArgument(
+						Point<int16_t>(b.get_right_bottom().x() - new_icon_frames[frame].width(),
+							b.get_left_top().y())));
+				}
+			};
+			draw_badge(root_button_ids, root);
+			if (!expanded_folder_id.empty()) draw_badge(fly_button_ids, fly_items);
 		}
 
-		UIElement::draw(inter);
+		// 192 成员展开箭头：有子项(show_arrow)且未展开的目录右侧画 ▸。
+		// 竖栏 root 层箭头：有子项(show_arrow)且当前未展开的目录右侧画 ▸。
+		for (size_t i = 0; i < root_button_ids.size() && i < root.size(); ++i)
+		{
+			if (!root[i].show_arrow || root[i].id == expanded_folder_id) continue;
+			auto it = buttons.find(root_button_ids[i]);
+			if (it == buttons.end() || !it->second) continue;
+			const Rectangle<int16_t> b = it->second->bounds(position);
+			arrow_text.draw(DrawArgument(
+				Point<int16_t>(b.get_right_bottom().x() + 2, b.get_left_top().y())));
+		}
+
+		// 成员图标底部标题（类似怪物名片）：画在各 flyout 按钮图标下方。
+		if (!expanded_folder_id.empty())
+		{
+			const float fade = fade_alpha();
+			for (size_t i = 0; i < fly_button_ids.size() && i < fly_titles.size(); ++i)
+			{
+				auto it = buttons.find(fly_button_ids[i]);
+				if (it == buttons.end() || !it->second)
+					continue;
+				const Rectangle<int16_t> b = it->second->bounds(position);
+				const Point<int16_t> lt = b.get_left_top();
+				// 文字以格中心对齐；Alignment::CENTER 的 Text 以给定点为水平中心。
+				fly_titles[i].draw(DrawArgument(
+					Point<int16_t>(lt.x() + ICON_SIZE / 2, lt.y() + ICON_SIZE + 1),
+					fade));
+			}
+		}
 	}
 
 	void UISideIconBar::update()
@@ -629,6 +649,7 @@ namespace ms
 
 		const uint32_t gen = buttons_generation;
 		Cursor::State ret = clicked ? Cursor::State::CLICKING : Cursor::State::IDLE;
+		int16_t hovered_root = -1; // 本帧 hover 的目录下标（tooltip 用）
 		for (uint16_t id : ids)
 		{
 			if (buttons_generation != gen)
@@ -639,6 +660,13 @@ namespace ms
 			Button* button = it->second.get();
 			if (button->is_active() && button->bounds(position).contains(cursorpos))
 			{
+				// 目录 hover tooltip：显示分类名（"标题放上去就行"）。
+				if (id >= BT_ROOT0 && id < BT_ROOT0 + MAX_ROOT)
+				{
+					const size_t ri = static_cast<size_t>(id - BT_ROOT0);
+					if (ri < root.size() && root[ri].kind == SideMenuConfig::Kind::Folder)
+						hovered_root = static_cast<int16_t>(ri);
+				}
 				if (button->get_state() == Button::State::NORMAL)
 				{
 					Sound(Sound::Name::BUTTONOVER).play();
@@ -683,12 +711,21 @@ namespace ms
 				button->set_state(Button::State::NORMAL);
 			}
 		}
+
+		// 目录 hover 变化时才弹 tooltip，避免每帧刷新。
+		if (hovered_root != hover_folder_id_index)
+		{
+			hover_folder_id_index = hovered_root;
+			if (hovered_root >= 0 && static_cast<size_t>(hovered_root) < root.size())
+				UI::get().show_text(Tooltip::Parent::TEXT, root[static_cast<size_t>(hovered_root)].title);
+		}
 		return ret;
 	}
 
 	void UISideIconBar::remove_cursor()
 	{
 		hover_main_opened = false;
+		hover_folder_id_index = -1;
 		UIElement::remove_cursor();
 	}
 }

@@ -344,6 +344,8 @@ namespace ms
 							item.order = as_i32(obj_get(it, "order"), as_i32(obj_get(it, "sort_order"), 0));
 							item.action = parse_action(as_str(obj_get(it, "action"), "Builtin"));
 							item.arg = as_str(obj_get(it, "arg"));
+						item.has_update = as_bool(obj_get(it, "hasUpdate"), false);
+						item.show_arrow = as_bool(obj_get(it, "showArrow"), false);
 							if (!item.id.empty())
 								out.items.push_back(std::move(item));
 						}
@@ -459,7 +461,6 @@ namespace ms
 			// 活动
 			leaf("leaf_cashwin", "folder_event", u8"现金商店窗", "19thEvent", "windowcashshop", 10);
 			leaf("leaf_emoticon", "folder_event", u8"聊天表情", "13thBalloon", "chatemoticon", 20);
-			leaf("leaf_mystic", "folder_event", u8"神秘徽章", "mapleHelper", "mysticbadge", 30);
 
 			// 工具
 			leaf("leaf_dye", "folder_tools", u8"装备染色", "mapleStyle", "colorprism", 10);
@@ -568,7 +569,9 @@ namespace ms
 					<< "\",\"iconKey\":\"" << json_escape(it.icon_key)
 					<< "\",\"order\":" << it.order
 					<< ",\"action\":\"" << action_name(it.action)
-					<< "\",\"arg\":\"" << json_escape(it.arg) << "\"}";
+					<< "\",\"arg\":\"" << json_escape(it.arg)
+					<< "\",\"hasUpdate\":" << (it.has_update ? "true" : "false")
+					<< ",\"showArrow\":" << (it.show_arrow ? "true" : "false") << "}";
 				out << (i + 1 < doc.items.size() ? ",\n" : "\n");
 			}
 			out << "  ]\n";

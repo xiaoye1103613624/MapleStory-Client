@@ -96,15 +96,6 @@ namespace ms
 				add("enhance", u8"强化", "Enhance", [] { UI::get().emplace<UIEnhance>(); });
 				add("alliance", u8"联盟", "Alliance", [] { UI::get().emplace<UIAlliance>(); });
 				add("chatemoticon", u8"聊天表情", "ChatEmoticon", [] { UI::get().emplace<UIChatEmoticon>(); });
-				add("mysticbadge", u8"神秘徽章", "MysticBadge", [] {
-					// 神秘徽章原生跟装备窗左侧停靠（sync_side_panels）；单独 emplace 会落在 (0,0)。
-					auto& inv = Stage::get().get_player().get_inventory();
-					auto eq = UI::get().get_element<UIEquipInventory>();
-					if (!eq)
-						eq = UI::get().emplace<UIEquipInventory>(inv);
-					if (eq)
-						eq->makeactive(); // makeactive → sync_side_panels → emplace/anchor mystic
-				});
 				add("medal", u8"勋章", "Medal", [] { UI::get().emplace<UIMedal>(); });
 				add("family", u8"家族", "Family", [] { UI::get().emplace<UIFamily>(); });
 				add("maker", u8"专业技术", "Maker", [] { UI::get().emplace<UIMaker>(); });

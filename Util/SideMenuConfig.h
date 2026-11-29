@@ -35,6 +35,10 @@ namespace ms
 			int32_t order = 0;
 			Action action = Action::Builtin;
 			std::string arg;        // feature id / "npcId" / "npcId:shop" / chat
+			// 192 原生语义：该入口「有更新」→ NORMAL 态也循环 Notify 序列帧 + 角标。
+			bool has_update = false;
+			// 有子项时显示展开箭头（192 contentsIcon 成员指示）。
+			bool show_arrow = false;
 		};
 
 		struct Document

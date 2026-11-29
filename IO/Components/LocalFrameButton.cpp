@@ -188,8 +188,8 @@ namespace ms
 		const std::vector<LocalPngTexture>* seq = &defaults;
 		if (!appear_done && !appears.empty())
 			seq = &appears;
-		else if ((state == Button::State::MOUSEOVER || state == Button::State::PRESSED)
-			&& !notifys.empty())
+		else if (!notifys.empty()
+			&& (notify_loop || state == Button::State::MOUSEOVER || state == Button::State::PRESSED))
 			seq = &notifys;
 		if (seq->empty())
 			return nullptr;
@@ -202,7 +202,12 @@ namespace ms
 		if (!active)
 			return;
 		if (const LocalPngTexture* f = current_frame())
-			f->draw(parentpos + pos);
+		{
+			if (fixed_w > 0 && fixed_h > 0)
+				f->draw(parentpos + pos, fixed_w, fixed_h); // 统一尺寸居中拉伸
+			else
+				f->draw(parentpos + pos);
+		}
 	}
 
 	void LocalFrameButton::update()
@@ -237,15 +242,16 @@ namespace ms
 
 	Rectangle<int16_t> LocalFrameButton::bounds(Point<int16_t> parentpos) const
 	{
-		const LocalPngTexture* f = current_frame();
-		const int16_t w = f ? f->width() : 32;
-		const int16_t h = f ? f->height() : 32;
+		const int16_t w = fixed_w > 0 ? fixed_w : (current_frame() ? current_frame()->width() : 32);
+		const int16_t h = fixed_h > 0 ? fixed_h : (current_frame() ? current_frame()->height() : 32);
 		Point<int16_t> lt = parentpos + pos;
 		return Rectangle<int16_t>(lt, lt + Point<int16_t>(w, h));
 	}
 
 	int16_t LocalFrameButton::width() const
 	{
+		if (fixed_w > 0)
+			return fixed_w;
 		if (const LocalPngTexture* f = current_frame())
 			return f->width();
 		return 32;
