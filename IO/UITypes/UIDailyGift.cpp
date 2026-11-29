@@ -53,6 +53,7 @@ namespace ms
 		open_alpha = 0.0f;
 		flash_slot = -1;
 		flash_remain = 0;
+		// B6：假日期仅在 0x3722 快照未到达时兜底；收到快照后由 apply_snapshot 回填真值。
 		date_month_start = 10;
 		date_day_start = 1;
 		date_month_end = 10;
@@ -125,6 +126,8 @@ namespace ms
 			dimension = Point<int16_t>(kWinW, kWinH);
 			dragarea = Point<int16_t>(kWinW, kTitleH);
 		}
+
+		center_if_position_unset(dimension);
 
 		// 构造即请求配置快照（侧栏点击发 OPEN → 0x3722/0 → handler emplace 本窗）。
 		// 若 handler 是 emplace 本窗后到达的快照，本次 OPEN 回包时本窗已存在，
@@ -204,7 +207,8 @@ namespace ms
 
 	void UIDailyGift::apply_snapshot(int8_t cd, int32_t mask, int8_t lmin, int8_t qdone,
 		int32_t kills, int8_t premium, const std::array<int32_t, kTotalDays>& ids,
-		const std::array<int32_t, kTotalDays>& counts)
+		const std::array<int32_t, kTotalDays>& counts,
+		int8_t start_month, int8_t start_day, int8_t end_month, int8_t end_day)
 	{
 		current_day = cd;
 		claimed_mask = mask;
@@ -214,6 +218,11 @@ namespace ms
 		premium_left = premium;
 		reward_item_ids = ids;
 		reward_counts = counts;
+		// B6：真日期回填（灰盒 draw_date_range 用；原生贴图烧录日期不受影响）。
+		date_month_start = start_month;
+		date_day_start = start_day;
+		date_month_end = end_month;
+		date_day_end = end_day;
 		has_snapshot = true;
 
 		refresh_icon_textures();
@@ -223,7 +232,9 @@ namespace ms
 		LOG(LOG_INFO, "[DailyGift] apply_snapshot day=" << static_cast<int>(cd)
 			<< " mask=" << mask << " levelMin=" << static_cast<int>(lmin)
 			<< " questDone=" << static_cast<int>(qdone) << " kills=" << kills
-			<< " premiumLeft=" << static_cast<int>(premium));
+			<< " premiumLeft=" << static_cast<int>(premium)
+			<< " date=" << static_cast<int>(date_month_start) << "/" << static_cast<int>(date_day_start)
+			<< "-" << static_cast<int>(date_month_end) << "/" << static_cast<int>(date_day_end));
 	}
 
 	void UIDailyGift::refresh_icon_textures()
@@ -282,8 +293,14 @@ namespace ms
 	{
 		const int16_t col = static_cast<int16_t>(day_index % kCols);
 		const int16_t row = static_cast<int16_t>(day_index / kCols);
-		const int16_t grid_top = kTitleH + kBannerH + 8;
+		// 原生 741x647 整窗：格子几何由 orange-wz 导出 PNG 像素实测，
+		// 物品图标须落在这些烧录好的格子里（灰盒坐标与原图不符导致"物品不在格中"）。
+		if (has_native_bg)
+			return Point<int16_t>(
+				static_cast<int16_t>(kNativeSlotX0 + col * kNativeSlotStepX),
+				static_cast<int16_t>(kNativeSlotY0 + row * kNativeSlotStepY));
 
+		const int16_t grid_top = kTitleH + kBannerH + 8;
 		return Point<int16_t>(
 			static_cast<int16_t>(kGridPadX + col * (kSlotW + kSlotGapX)),
 			static_cast<int16_t>(grid_top + kGridPadY + row * (kSlotH + kSlotGapY)));
@@ -292,7 +309,10 @@ namespace ms
 	Rectangle<int16_t> UIDailyGift::slot_bounds(int16_t day_index) const
 	{
 		Point<int16_t> o = slot_origin(day_index);
-		return Rectangle<int16_t>(o, o + Point<int16_t>(kSlotW, kSlotH));
+		const Point<int16_t> sz = has_native_bg
+			? Point<int16_t>(kNativeSlotW, kNativeSlotH)
+			: Point<int16_t>(kSlotW, kSlotH);
+		return Rectangle<int16_t>(o, o + sz);
 	}
 
 	int16_t UIDailyGift::slot_at(Point<int16_t> cursor_offset) const
@@ -387,14 +407,19 @@ namespace ms
 
 		if (has_native_bg)
 		{
-			// 192 原生整窗 backgrnd（741×647）：整窗一张贴图，格子/文字仍按其上布局绘制。
+			// 192 原生整窗 backgrnd（741×647）：横幅/日期条/28格标签/底部规则
+			// 全部已烧录进贴图，绝不能再叠自绘（此前红框错位根因）。
 			native_bg.draw(DrawArgument(position, alpha));
+			for (int16_t i = 0; i < kTotalDays; ++i)
+				draw_slot(i, alpha);
+			// 领奖结果（服务端事件驱动）叠在原生图底部文字区，避免完全无反馈。
+			result_text.draw(DrawArgument(position + Point<int16_t>(kNativeWinW / 2, kNativeWinH - 96), alpha));
+			UIElement::draw_buttons(alpha);
+			return;
 		}
-		else
-		{
-			window_bg.draw(DrawArgument(position, alpha));
-			title_bar.draw(DrawArgument(position, alpha));
-		}
+		// ↓ 灰盒回退：仅原生资源未入库时走全套自绘。
+		window_bg.draw(DrawArgument(position, alpha));
+		title_bar.draw(DrawArgument(position, alpha));
 		title_text.draw(DrawArgument(position + Point<int16_t>(kWinW / 2, 3), alpha));
 
 		const Point<int16_t> banner_pos = position + Point<int16_t>(4, kTitleH + 2);
@@ -436,48 +461,94 @@ namespace ms
 		const bool locked = state == CellVisual::Locked;
 		const bool available = state == CellVisual::Available;
 
-		if (available)
-			slot_highlight.draw(DrawArgument(abs, alpha)); // 可领格高亮
-		else
-			slot_border.draw(DrawArgument(abs, alpha));
+		// 格子尺寸：原生烧录格 vs 灰盒自绘格。
+		const int16_t cell_w = has_native_bg ? kNativeSlotW : kSlotW;
+		const int16_t cell_h = has_native_bg ? kNativeSlotH : kSlotH;
 
-		slot_fill.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha));
+		if (!has_native_bg)
+		{
+			if (available)
+				slot_highlight.draw(DrawArgument(abs, alpha)); // 可领格高亮
+			else
+				slot_border.draw(DrawArgument(abs, alpha));
+			slot_fill.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha));
+		}
 
 		// 真图标：服务端下发 rewardItemIds[day] → ItemData 图标画在格子内容区中央。
-		// 锁定格整体压暗（灰蒙），已领格另叠灰蒙 + 对勾。
+		// 原生模式只叠图标/数量，不画边框灰蒙（原图已烧录格子状态外观）。
 		const Texture& icon = reward_icons[day_index];
 		if (icon.is_valid())
 		{
 			const Point<int16_t> icon_pos(
-				static_cast<int16_t>((kSlotW - icon.width()) / 2),
-				26);
+				static_cast<int16_t>((cell_w - icon.width()) / 2),
+				static_cast<int16_t>((cell_h - icon.height()) / 2));
 			icon.draw(DrawArgument(abs + icon_pos, locked ? alpha * 0.35f : alpha));
+
+			// B2：原生模式点击反馈。旧实现 hover/pressed 框都在 !has_native_bg 门控内，
+			// 真机路径（有原生烧录背景）点击后无任何"圈住物品"反馈；用户误认 premium
+			// 金角为选中态。这里按 icon 实际尺寸 + 4px padding 画四条 1px 半透明描边，
+			// 覆盖图标轮廓而非整格，避免遮挡 192 原生格子的烧录外观。
+			if (has_native_bg && !claimed && !locked &&
+				(hover_slot == day_index || pressed_slot == day_index))
+			{
+				const bool pressed = pressed_slot == day_index;
+				const Color::Name edge = pressed ? Color::Name::YELLOW : Color::Name::WHITE;
+				const float edge_alpha = alpha * (pressed ? 0.65f : 0.35f);  // 上线级：半透明描边
+				const Point<int16_t> box = abs + icon_pos + Point<int16_t>(-4, -4);
+				const int16_t bw = static_cast<int16_t>(icon.width() + 8);
+				const int16_t bh = static_cast<int16_t>(icon.height() + 8);
+				ColorBox(bw, 1, edge, edge_alpha).draw(box);                       // 上
+				ColorBox(bw, 1, edge, edge_alpha).draw(box + Point<int16_t>(0, bh - 1)); // 下
+				ColorBox(1, bh, edge, edge_alpha).draw(box);                       // 左
+				ColorBox(1, bh, edge, edge_alpha).draw(box + Point<int16_t>(bw - 1, 0)); // 右
+			}
 		}
-		else
+		else if (!has_native_bg)
 		{
-			item_slot_empty.draw(DrawArgument(abs + Point<int16_t>((kSlotW - 36) / 2, 26), alpha));
+			item_slot_empty.draw(DrawArgument(abs + Point<int16_t>((cell_w - 36) / 2, 26), alpha));
 		}
 
-		if (locked)
+		// 数量：服务端已下发 reward_counts[28]，画在图标右下角（原生道具格惯例）。
+		// x 右对齐到格子右缘留 3px，y 在图标下方；count<=1 不画。
+		if (day_index < static_cast<int16_t>(reward_counts.size()))
 		{
-			// 未解锁：整格灰蒙，不带对勾。
-			ColorBox lock( kSlotW - 2, kSlotH - 2, Color::Name::DARKGREY, 0.65f);
-			lock.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha));
-		}
-		else if (claimed)
-		{
-			// 已领：灰蒙 + 对勾。
-			slot_claimed.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha * 0.9f));
-			claimed_badge.draw(DrawArgument(abs + Point<int16_t>(kSlotW - 22, 4), alpha));
-			claimed_mark.draw(DrawArgument(abs + Point<int16_t>(kSlotW - 13, 5), alpha));
+			const int32_t count = reward_counts[day_index];
+			if (count > 1)
+			{
+				const std::string cnt = std::to_string(count);
+				int16_t digits_w = static_cast<int16_t>(cnt.size() * kDigitAdvance);
+				Point<int16_t> c(
+					static_cast<int16_t>(abs.x() + cell_w - 3 - digits_w),
+					static_cast<int16_t>(abs.y() + cell_h - kDigitAdvance - 2));
+				for (char ch : cnt)
+				{
+					const int idx = (ch >= '0' && ch <= '9') ? (ch - '0') : 0;
+					digit_glyphs[idx].draw(DrawArgument(c, alpha));
+					c = c + Point<int16_t>(kDigitAdvance, 0);
+				}
+			}
 		}
 
-		if (hover_slot == day_index && !claimed && !locked)
-			slot_hover.draw(DrawArgument(abs, alpha));
-		if (pressed_slot == day_index && !claimed && !locked)
-			slot_pressed.draw(DrawArgument(abs, alpha));
-
-		draw_day_label(static_cast<int16_t>(day_index + 1), abs, alpha);
+		if (!has_native_bg)
+		{
+			// 仅灰盒模式画格子状态装饰；原生图的已领/未解锁外观已烧录，不再叠加。
+			if (locked)
+			{
+				ColorBox lock(cell_w - 2, cell_h - 2, Color::Name::DARKGREY, 0.65f);
+				lock.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha));
+			}
+			else if (claimed)
+			{
+				slot_claimed.draw(DrawArgument(abs + Point<int16_t>(1, 1), alpha * 0.9f));
+				claimed_badge.draw(DrawArgument(abs + Point<int16_t>(cell_w - 22, 4), alpha));
+				claimed_mark.draw(DrawArgument(abs + Point<int16_t>(cell_w - 13, 5), alpha));
+			}
+			if (hover_slot == day_index && !claimed && !locked)
+				slot_hover.draw(DrawArgument(abs, alpha));
+			if (pressed_slot == day_index && !claimed && !locked)
+				slot_pressed.draw(DrawArgument(abs, alpha));
+			draw_day_label(static_cast<int16_t>(day_index + 1), abs, alpha);
+		}
 
 		// premium 日金色角标（视觉装饰，与领取状态无关）。
 		if (is_highlight_day(static_cast<int16_t>(day_index + 1)))
@@ -573,6 +644,7 @@ namespace ms
 	{
 		UIDragElement::remove_cursor();
 		hover_slot = -1;
+		hover_slot_tip = -1;
 		pressed_slot = -1;
 		claim_hover = false;
 		claim_pressed = false;
@@ -598,6 +670,17 @@ namespace ms
 
 		int16_t slot = slot_at(local);
 		hover_slot = slot;
+
+		// hover 变化时弹道具 tooltip（物品名/数量/说明走原生 ItemTooltip）。
+		if (slot != hover_slot_tip)
+		{
+			hover_slot_tip = slot;
+			if (slot >= 0 && slot < static_cast<int16_t>(reward_item_ids.size())
+				&& reward_item_ids[slot] > 0)
+				UI::get().show_item(Tooltip::Parent::ITEMINVENTORY, reward_item_ids[slot]);
+			else
+				UI::get().clear_tooltip(Tooltip::Parent::ITEMINVENTORY);
+		}
 
 		if (clicked)
 		{

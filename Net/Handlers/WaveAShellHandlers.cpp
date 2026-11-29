@@ -3466,10 +3466,17 @@ namespace ms
 			icon_ids.push_back(recv.read_int());
 		for (int32_t i = 0; i < count && recv.available() >= 2; ++i)
 			tooltips.push_back(recv.read_string());
+		// 0x3718 包尾追加 28×int 签到数量（d=1..28，与 icon_ids 一一对应，
+		// 取当日 grants[0].qty()）。旧服务端无此段时 available()=0 → 保持空，
+		// UI 侧据此不画数量，向后兼容。
+		std::vector<int32_t> reward_counts;
+		reward_counts.reserve(count);
+		for (int32_t i = 0; i < count && recv.available() >= 4; ++i)
+			reward_counts.push_back(recv.read_int());
 		while (recv.available()) recv.skip_byte();
 
 		if (auto ui = UI::get().get_element<UIDailyCheckin>())
-			ui->apply_snapshot(current_day, mask, just_claimed, icon_ids, tooltips);
+			ui->apply_snapshot(current_day, mask, just_claimed, icon_ids, tooltips, reward_counts);
 		LOG(LOG_DEBUG, "DAILY_CHECKIN day=" << (int)current_day << " mask=" << mask
 			<< " icons=" << icon_ids.size() << " tips=" << tooltips.size());
 	}
@@ -3512,6 +3519,16 @@ namespace ms
 				reward_item_ids[i] = recv.read_int();
 			for (size_t i = 0; i < reward_counts.size() && recv.available() >= 4; ++i)
 				reward_counts[i] = recv.read_int();
+			// 0x3722 包尾追加 4×byte 活动日期区间（startMonth,startDay,endMonth,endDay）。
+			// 旧服务端无此段时 available()=0 → 保持构造期假日期，向后兼容。
+			int8_t date_start_month = 0, date_start_day = 0, date_end_month = 0, date_end_day = 0;
+			if (recv.available() >= 4)
+			{
+				date_start_month = static_cast<int8_t>(recv.read_byte());
+				date_start_day = static_cast<int8_t>(recv.read_byte());
+				date_end_month = static_cast<int8_t>(recv.read_byte());
+				date_end_day = static_cast<int8_t>(recv.read_byte());
+			}
 			while (recv.available())
 				recv.skip_byte();
 
@@ -3525,12 +3542,15 @@ namespace ms
 
 			if (ui)
 				ui->apply_snapshot(current_day, claimed_mask, level_min, quest_done,
-					kill_count, premium_left, reward_item_ids, reward_counts);
+					kill_count, premium_left, reward_item_ids, reward_counts,
+					date_start_month, date_start_day, date_end_month, date_end_day);
 
 			LOG(LOG_INFO, "[DailyGift] 0x3722 SNAPSHOT day=" << static_cast<int>(current_day)
 				<< " mask=" << claimed_mask << " levelMin=" << static_cast<int>(level_min)
 				<< " questDone=" << static_cast<int>(quest_done) << " kills=" << kill_count
-				<< " premiumLeft=" << static_cast<int>(premium_left));
+				<< " premiumLeft=" << static_cast<int>(premium_left)
+				<< " date=" << static_cast<int>(date_start_month) << "/" << static_cast<int>(date_start_day)
+				<< "-" << static_cast<int>(date_end_month) << "/" << static_cast<int>(date_end_day));
 			return;
 		}
 

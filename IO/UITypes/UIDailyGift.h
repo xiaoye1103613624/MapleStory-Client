@@ -62,10 +62,13 @@ namespace ms
 
 		// --- 协议入口 ---
 		// 0x3722/respType=0：配置快照。数组定长 28（与协议 int[28] 对齐）。
+		// B6：服务端在快照包尾追加 4×byte 真日期（起月/起日/止月/止日），放在 counts 之后；
+		// 未收到快照前保留构造函数中的假日期 10/1/10/31。
 		void apply_snapshot(int8_t current_day, int32_t claimed_mask,
 			int8_t level_min, int8_t quest_done, int32_t kill_count, int8_t premium_left,
 			const std::array<int32_t, kTotalDays>& reward_item_ids,
-			const std::array<int32_t, kTotalDays>& reward_counts);
+			const std::array<int32_t, kTotalDays>& reward_counts,
+			int8_t start_month, int8_t start_day, int8_t end_month, int8_t end_day);
 
 		// 0x3722/respType=1：领奖结果。result_code 0成功/1等级不足/2杀怪不足/3已领过/4非当前日/5月限尽。
 		void on_claim_result(int8_t result_code, int8_t day, int32_t item_id, int32_t count);
@@ -119,6 +122,17 @@ namespace ms
 		static constexpr int16_t kSlotH = 78;
 		static constexpr int16_t kSlotGapX = 4;
 		static constexpr int16_t kSlotGapY = 4;
+		// 192 原生 dailyGift 整窗 741x647 的 28 格几何（orange-wz 导出 PNG 像素实测）：
+		// 7 列 x 起点 12/115/218/321/424/527/630（步长 103，格宽~100）；
+		// 4 行 y 起点 141/244/346/449（步长 ~102，内容区高 72）。
+		static constexpr int16_t kNativeWinW = 741;
+		static constexpr int16_t kNativeWinH = 647;
+		static constexpr int16_t kNativeSlotX0 = 12;
+		static constexpr int16_t kNativeSlotY0 = 141;
+		static constexpr int16_t kNativeSlotStepX = 103;
+		static constexpr int16_t kNativeSlotStepY = 103;
+		static constexpr int16_t kNativeSlotW = 100;
+		static constexpr int16_t kNativeSlotH = 72;
 		static constexpr int16_t kDigitAdvance = 10;
 
 		static constexpr int16_t kHighlightDays[5] = { 9, 12, 17, 24, 26 };
@@ -188,6 +202,7 @@ namespace ms
 		bool has_newitem_flash;
 
 		int16_t hover_slot;
+		int16_t hover_slot_tip = -1;  // 上次弹 tooltip 的格子（去重，避免每帧刷）
 		int16_t pressed_slot;
 		bool claim_hover;
 		bool claim_pressed;

@@ -27,6 +27,8 @@ namespace ms
 		layout_policy = LayoutPolicy::SavedPosClamped;
 
 		hint = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "");
+		// B5：数量字用右对齐 A11M，绘制时按格子右下角定位（无需 digit_glyphs 数组）。
+		count_text = Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::WHITE, "");
 
 #ifdef USE_NX
 		nl::node dc = UiAssetResolve::window("DailyCheckin");
@@ -67,7 +69,8 @@ namespace ms
 	}
 
 	void UIDailyCheckin::apply_snapshot(int8_t cd, int32_t mask, int8_t jc,
-		const std::vector<int32_t>& icon_ids, const std::vector<std::string>& tooltips)
+		const std::vector<int32_t>& icon_ids, const std::vector<std::string>& tooltips,
+		const std::vector<int32_t>& counts)
 	{
 		current_day = cd;
 		claimed_mask = mask;
@@ -75,8 +78,13 @@ namespace ms
 		has_snapshot = true;
 		reward_icons = icon_ids;
 		reward_tips = tooltips;
+		reward_counts = counts;   // B5：服务端真数量，缺资源/0 时按 <=1 不绘制
 		refresh_icon_textures();
 		rebuild_cells();
+		// 上线级节点日志：快照落地，含天数与数量数组长度，便于和 0x3718 抓包对账。
+		LOG(LOG_INFO, "[DailyCheckin] apply_snapshot day=" << static_cast<int>(cd)
+			<< " mask=" << mask << " icons=" << reward_icons.size()
+			<< " counts=" << counts.size());
 	}
 
 	void UIDailyCheckin::refresh_icon_textures()
@@ -140,22 +148,41 @@ namespace ms
 				cell_mask.draw(DrawArgument(p) + fade);
 			}
 
-			// 主物品 icon：画在粉头"第N天"下方的内容区中央（v4 manifest: 粉头高19，单格67x71）。
-			// 之前按整格垂直居中会把 icon 压到粉头文字上（截图实证），这里改内容区居中。
+			// 主物品 icon：B1 修正为整格居中（旧内容区居中偏下约10px，见下方 iconp 注释）。
 			const size_t idx = static_cast<size_t>(d - 1);
 			if (idx < reward_icon_textures.size() && reward_icon_textures[idx])
 			{
 				const Texture& tex = reward_icon_textures[idx];
-				const int16_t body_h = CELL_H - CELL_HEADER_H;   // 52px
+				// B1：整格居中替代旧「内容区居中」，旧口径比整格偏下约 CELL_HEADER_H/2≈10px；
+				// 未解锁格按 UIDailyGift.cpp 的 locked 口径 fade*0.35 钝化，避免抢可领格注意力。
+				const bool locked = (!has_snapshot || d > current_day) && !claimed;
+				const float icon_alpha = locked ? fade * 0.35f : fade;
 				const Point<int16_t> iconp = p + Point<int16_t>(
 					(CELL_W - tex.width()) / 2,
-					CELL_HEADER_H + (body_h - tex.height()) / 2);
-				tex.draw(DrawArgument(iconp) + fade);
+					(CELL_H - tex.height()) / 2);   // 整格居中：不再减 CELL_HEADER_H
+				tex.draw(DrawArgument(iconp) + icon_alpha);
 			}
 		}
 
 		// 引导文字"每天回来领取更多奖励！"已烧进 v4 整窗蓝条，不再重复绘制 Text
 		// （之前 draw 在 WIN_H-16 还压住第4行格子底部、被裁切）。
+		// B5：数量画在每格图标右下角；count<=1 不画（与 UIDailyGift 口径一致）。
+		for (int16_t d = 1; d <= DAYS; ++d)
+		{
+			const size_t idx = static_cast<size_t>(d - 1);
+			if (idx >= reward_counts.size() || reward_counts[idx] <= 1) continue;
+			const int16_t col = static_cast<int16_t>((d - 1) % COLS);
+			const int16_t row = static_cast<int16_t>((d - 1) / COLS);
+			const Point<int16_t> cell = org + Point<int16_t>(
+				CELL_X0 + col * (CELL_W + CELL_GAP), CELL_Y0 + row * CELL_H);
+			const bool locked = (!has_snapshot || d > current_day) &&
+				((claimed_mask & (1 << (d - 1))) == 0);
+			count_text.change_text(std::to_string(reward_counts[idx]));
+			// x 右对齐到格子右缘留 3px，y 贴格子底留 14px；钝化 alpha 与 icon 一致。
+			count_text.draw(DrawArgument(
+				cell + Point<int16_t>(CELL_W - 3, CELL_H - 14),
+				locked ? fade * 0.35f : fade));
+		}
 		UIElement::draw_buttons(inter);
 	}
 

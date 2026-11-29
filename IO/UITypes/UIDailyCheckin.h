@@ -34,9 +34,12 @@ namespace ms
 		void remove_cursor() override;
 		UIElement::Type get_type() const override;
 
-		// 由 0x3718 handler 调用，落地快照（含 28 天 icon/tooltip）并刷新。
+		// 由 0x3718 handler 调用，落地快照（含 28 天 icon/tooltip/数量）并刷新。
+		// B5：服务端在快照包尾追加 28×int32 count，签名追加在 tooltips 之后；
+		// 客户端数量<=1 不绘制，与 UIDailyGift 数量口径保持一致。
 		void apply_snapshot(int8_t cd, int32_t mask, int8_t jc,
-			const std::vector<int32_t>& icon_ids, const std::vector<std::string>& tooltips);
+			const std::vector<int32_t>& icon_ids, const std::vector<std::string>& tooltips,
+			const std::vector<int32_t>& counts);
 
 	private:
 		enum Buttons : uint16_t { BtClose = 1000, BtCellBase = 2000 };
@@ -70,10 +73,12 @@ namespace ms
 		Texture cell_claimed;   // 67x71 已领取
 		Texture cell_label;     // 40x18 "已领取" 角标
 		Text hint;
+		mutable Text count_text;   // B5：数量绘制复用同一 Text，draw() const 内 change_text，需 mutable
 
 		// 服务端 28 天奖励展示（需求包 §6：每格一主 icon + hover 多件明细 tooltip）。
 		std::vector<int32_t> reward_icons;     // 28× iconItemId
 		std::vector<std::string> reward_tips;  // 28× tooltip 文本
+		std::vector<int32_t> reward_counts;    // B5：28× 数量（0x3718 包尾真数据）
 		std::vector<Texture> reward_icon_textures;
 		int16_t hover_day = -1;                // 当前 hover 的格子(0-based)，-1=无
 

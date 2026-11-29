@@ -1096,4 +1096,11 @@ namespace ms
 	public:
 		void handle(InPacket& recv) const override;
 	};
+
+	// 魔女森林全服获奖广播（0x371F）：写入聊天框历史。
+	class WitchForestBroadcastHandler : public PacketHandler
+	{
+	public:
+		void handle(InPacket& recv) const override;
+	};
 }
