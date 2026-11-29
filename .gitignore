@@ -220,3 +220,27 @@ docs/features/**/*.py
 docs/features/**/*.orig
 docs/features/**/*.js
 docs/features/**/*.diff
+
+# ===== 本轮本地构建/探针/临时产物（勿提交）=====
+/build_*.bat
+/deploy_*.bat
+/*_out/
+/*_int/
+*.bak_eqploc
+*.bak-*
+*.locked-old
+/owz_tools_tmp.json
+/tools/analyze_pageheap.py
+/tools/batch_capture.ps1
+/tools/capture_full_dump.bat
+/tools/click_at.ps1
+/tools/click_rel.ps1
+/tools/ida3.py
+/tools/move_and_capture.ps1
+/tools/one_shot_family_capture.ps1
+/tools/pageheap.bat
+/tools/printwindow_capture.ps1
+/tools/topmost_click_capture.ps1
+/tools/win_capture.ps1
+/tools/deploy_social_live_20261125.bat
+/关闭并删除
