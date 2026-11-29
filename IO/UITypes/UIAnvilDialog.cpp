@@ -6,13 +6,8 @@
 #include "../UI.h"
 #include "../Components/AreaButton.h"
 #include "../../Net/Packets/FusionAnvilPackets.h"
-#include "../../Util/UiAssetResolve.h"
-
-#include <algorithm>
-
-#ifdef USE_NX
-#include <nlnx/nx.hpp>
-#endif
+#include "../../Graphics/Geometry.h"
+#include "../../MapleStory.h"   // LOG：开窗里程碑（上线级 INFO）
 
 namespace ms
 {
@@ -22,15 +17,12 @@ namespace ms
 		dimension = Point<int16_t>(WIN_W, WIN_H);
 		dragarea = Point<int16_t>(WIN_W, 24);
 		layout_policy = LayoutPolicy::SavedPosClamped;
-#ifdef USE_NX
-		nl::node root = nl::nx::UI["UIWindowCN.img"]["CN_50100"];
-		if (!UiAssetResolve::usable(root)) root = UiAssetResolve::window("Admin")["Block"];
-		if (UiAssetResolve::usable(root["backgrnd"]))
-		{
-			backgrnd = Texture(root["backgrnd"]);
-			has_assets = true;
-		}
-#endif
+		// A1 整改：CN_50100 实为「192 魔女森林抽奖窗」底图（orange-wz 实测 803×713），
+		// 本窗无 Anvil 专属底图（UIWindow.img search 命中 0）；加载它会串入
+		// 黑花纹边框/女立绘/「发现了神秘的魔文森林」烧字，故改纯色自绘底。
+		window_bg = ColorBox(WIN_W, WIN_H, Color::Name::MINESHAFT, 0.95f);
+		title_bar = ColorBox(WIN_W, TITLE_H, Color::Name::DARKGREY, 1.0f);
+
 		refresh();
 
 		buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 24, 4), Point<int16_t>(20, 18));
@@ -39,6 +31,11 @@ namespace ms
 		buttons[BtBaseDec] = std::make_unique<AreaButton>(Point<int16_t>(100, 78), Point<int16_t>(24, 20));
 		buttons[BtBaseInc] = std::make_unique<AreaButton>(Point<int16_t>(128, 78), Point<int16_t>(24, 20));
 		buttons[BtApply] = std::make_unique<AreaButton>(Point<int16_t>(180, 64), Point<int16_t>(70, 24));
+
+		// 首次打开且未拖动过则按视口居中；用户手动摆位后不再干预。
+		center_if_position_unset(dimension);
+		LOG(LOG_INFO, "[AnvilDialog] opened; self-drawn bg " << WIN_W << "x" << WIN_H
+			<< "; CN_50100 removed");
 	}
 
 	void UIAnvilDialog::refresh()
@@ -51,12 +48,9 @@ namespace ms
 	void UIAnvilDialog::draw(float inter) const
 	{
 		UIDragElement<PosANVILDIALOG>::draw(inter);
-		if (has_assets)
-		{
-			const float sx = static_cast<float>(WIN_W) / std::max<int16_t>(1, backgrnd.width());
-			const float sy = static_cast<float>(WIN_H) / std::max<int16_t>(1, backgrnd.height());
-			backgrnd.draw(DrawArgument(position, sx, sy));
-		}
+		// 自绘深色底板 + 标题条替代被移除的 CN_50100 美术，避免串窗烧字。
+		window_bg.draw(DrawArgument(position));
+		title_bar.draw(DrawArgument(position));
 		info.draw(position + Point<int16_t>(10, 26));
 	}
 

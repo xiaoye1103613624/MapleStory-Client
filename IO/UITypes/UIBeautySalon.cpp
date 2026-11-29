@@ -6,13 +6,8 @@
 #include "../UI.h"
 #include "../Components/AreaButton.h"
 #include "../../Net/Packets/BeautyPackets.h"
-#include "../../Util/UiAssetResolve.h"
-
-#include <algorithm>
-
-#ifdef USE_NX
-#include <nlnx/nx.hpp>
-#endif
+#include "../../Graphics/Geometry.h"
+#include "../../MapleStory.h"   // LOG：开窗里程碑（上线级 INFO）
 
 namespace ms
 {
@@ -23,17 +18,20 @@ namespace ms
 		dimension = Point<int16_t>(WIN_W, WIN_H);
 		dragarea = Point<int16_t>(WIN_W, 24);
 		layout_policy = LayoutPolicy::SavedPosClamped;
-#ifdef USE_NX
-		nl::node root = nl::nx::UI["UIWindowCN.img"]["CN_50100"];
-		if (!UiAssetResolve::usable(root)) root = UiAssetResolve::window("Admin")["Block"];
-		if (UiAssetResolve::usable(root["backgrnd"]))
-		{
-			backgrnd = Texture(root["backgrnd"]);
-			has_assets = true;
-		}
-#endif
+		// A1 整改：CN_50100 实为「192 魔女森林抽奖窗」底图（orange-wz 实测 803×713），
+		// 本窗在 UIWindow.img 中无任何 Beauty 专属底图（search 命中 0）。
+		// 继续加载会把黑花纹边框/女立绘/「发现了神秘的魔文森林」烧字串进美容院，
+		// 故移除 WZ 底图加载，改为纯色自绘底板 + 标题条，保证内容文字可读。
+		window_bg = ColorBox(WIN_W, WIN_H, Color::Name::MINESHAFT, 0.95f);
+		title_bar = ColorBox(WIN_W, TITLE_H, Color::Name::DARKGREY, 1.0f);
+
 		BeautyRequestPacket().dispatch();
 		rebuild();
+
+		// 首次打开且未拖动过则按视口居中；用户手动摆位后不再干预。
+		center_if_position_unset(dimension);
+		LOG(LOG_INFO, "[BeautySalon] opened; self-drawn bg " << WIN_W << "x" << WIN_H
+			<< "; CN_50100 removed, centered=" << dimension.x() << "x" << dimension.y());
 	}
 
 	void UIBeautySalon::rebuild()
@@ -70,12 +68,9 @@ namespace ms
 	void UIBeautySalon::draw(float inter) const
 	{
 		UIDragElement<PosBEAUTYSALON>::draw(inter);
-		if (has_assets)
-		{
-			const float sx = static_cast<float>(WIN_W) / std::max<int16_t>(1, backgrnd.width());
-			const float sy = static_cast<float>(WIN_H) / std::max<int16_t>(1, backgrnd.height());
-			backgrnd.draw(DrawArgument(position, sx, sy));
-		}
+		// 自绘深色底板 + 标题条替代被移除的 CN_50100 美术，避免串窗烧字。
+		window_bg.draw(DrawArgument(position));
+		title_bar.draw(DrawArgument(position));
 		title.draw(position + Point<int16_t>(8, 4));
 		info.draw(position + Point<int16_t>(8, 28));
 		for (size_t i = 0; i < row_texts.size(); ++i)

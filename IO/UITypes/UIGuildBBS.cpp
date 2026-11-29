@@ -39,7 +39,8 @@ namespace ms
 		nl::node root = nl::nx::UI["GuildBBS.img"]["GuildBBS"];
 		if (!root)
 		{
-			LOG(LOG_WARN, "[GuildBBS] missing UI/GuildBBS.img/GuildBBS");
+			LOG(LOG_WARN, "[GuildBBS] missing — SoftKey shell 预留");
+			active = false;
 			UiAssetResolve::diag_once("guildbbs", "GuildBBS.img missing");
 			return;
 		}
@@ -109,6 +110,7 @@ namespace ms
 			emoticon_select = Texture(root["Emoticon"]["Select"]);
 
 		set_page(Page::List);
+		center_if_position_unset(dimension);
 		LOG(LOG_INFO, "[GuildBBS] open dim=" << dimension.x() << "x" << dimension.y());
 #endif
 	}

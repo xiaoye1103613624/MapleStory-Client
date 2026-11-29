@@ -109,8 +109,12 @@ namespace ms
 		static constexpr int16_t SLIDER_MIN = -100;
 		static constexpr int16_t SLIDER_MAX = 100;
 
-		// 底部四颗真按钮
-		static constexpr int16_t BTN_T = 360;
+		// 底部三颗真按钮：落在素材最底部蓝色带内。
+		// orange-wz 导出 ColoringPrism/backgrnd（300x398）像素实测：
+		// 蓝带自 y=372 起至 398（高 26px）；旧值 360 使按钮 360~380 跨在
+		// 第三条滑条下缘与蓝带上缘之间（用户"按钮没在底部蓝色区域"）。
+		// 下移到 374：按钮 374~394 完整落在蓝带内，上下各留 2px。
+		static constexpr int16_t BTN_T = 374;
 		static constexpr int16_t BTN_W = 52;
 		static constexpr int16_t BTN_H = 20;
 

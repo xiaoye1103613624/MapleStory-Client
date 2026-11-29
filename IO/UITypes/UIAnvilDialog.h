@@ -5,8 +5,8 @@
 #pragma once
 
 #include "../UIDragElement.h"
+#include "../../Graphics/Geometry.h"   // ColorBox：自绘底板/标题条
 #include "../../Graphics/Text.h"
-#include "../../Graphics/Texture.h"
 
 namespace ms
 {
@@ -35,11 +35,13 @@ namespace ms
 
 		static constexpr int16_t WIN_W = 300;
 		static constexpr int16_t WIN_H = 130;
+		static constexpr int16_t TITLE_H = 24;   // 标题条高度，与 dragarea 一致
 
 		int16_t skin_slot = -5;
 		int16_t base_slot = -11;
-		Texture backgrnd;   // 复用原生通用窗体底图，避免白字裸叠
-		bool has_assets = false;
+		// A1：CN_50100 是魔女森林底图，本窗专用资源缺失，改自绘深色底避免串窗。
+		ColorBox window_bg;   // MINESHAFT 0.95f 底板
+		ColorBox title_bar;   // DARKGREY 标题条
 		mutable Text info;
 		void refresh();
 	};

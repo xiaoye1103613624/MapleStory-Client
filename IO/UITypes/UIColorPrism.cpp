@@ -23,6 +23,7 @@
 #include "../../Net/Packets/ColorPrismPackets.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Graphics/TintContext.h"
+#include "../../Graphics/Geometry.h"
 #include "../../Util/Locale.h"
 #include "../../Util/UiAssetResolve.h"
 
@@ -122,7 +123,7 @@ namespace ms
 
 		// —— 真按钮：BtOK / BtCancel / BtOff / BtClose（MapleButton 四态）——
 		// try_maple_btn 传素材左上角，内部补 normal origin。命中区来自按钮自身
-		// bounds，且这些按钮不在 dragarea（TITLE_H=22，底部按钮 y>=360）→ 不会误拖窗。
+		// bounds，且这些按钮不在 dragarea（TITLE_H=22，底部按钮 y>=374）→ 不会误拖窗。
 		const Point<int16_t> BTN_POS[4] = {
 			Point<int16_t>(12, BTN_T),                       // BtOff
 			Point<int16_t>(WIN_W - 12 - BTN_W * 2 - 8, BTN_T),// BtCancel
@@ -444,8 +445,19 @@ namespace ms
 		for (int16_t r = 0; r < ROW_COUNT; ++r)
 		{
 			const int16_t y = row_top(r);
+			const Point<int16_t> track_pos(org + Point<int16_t>(TRACK_X, y + (ROW_H - TRACK_H) / 2));
 			if (track[r])
-				track[r].draw(DrawArgument(org + Point<int16_t>(TRACK_X, y + (ROW_H - TRACK_H) / 2)) + fade);
+				track[r].draw(DrawArgument(track_pos) + fade);
+			else
+			{
+				// live UIWindow.img/ColoringPrism 无 trackTone/Chroma/Bright 节点
+				// （orange-wz 全库搜索 0 命中），底板素材只在浅色区留了轨道位置，
+				// 不画槽则只剩悬浮 thumb——自绘一条凹槽补齐（比例条可见）。
+				ColorBox groove(TRACK_W, TRACK_H, Color::Name::DARKGREY, 0.55f);
+				groove.draw(DrawArgument(track_pos, fade));
+				ColorBox groove_inner(TRACK_W - 2, TRACK_H - 2, Color::Name::LIGHTGREY, 0.8f);
+				groove_inner.draw(DrawArgument(track_pos + Point<int16_t>(1, 1), fade));
+			}
 			const int16_t tx = thumb_x(r);
 			const Texture& th = (drag_row == r && thumb[1]) ? thumb[1] : thumb[0];
 			if (th)

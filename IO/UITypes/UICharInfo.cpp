@@ -246,6 +246,8 @@ namespace ms
 
 		dimension = backgrnd_dim;
 		dragarea = Point<int16_t>(dimension.x(), 20);
+		// 多分辨率：首次打开（未拖过）按当前视口居中。
+		center_if_position_unset(dimension);
 
 		target_character = Stage::get().get_character(cid).get();
 

@@ -60,13 +60,19 @@ namespace ms
 	{
 		dimension = Point<int16_t>(WIN_W, WIN_H);
 		dragarea = Point<int16_t>(WIN_W, HEADER_H);
-		layout_policy = LayoutPolicy::SavedPosClamped;
+		// B3：原 SavedPosClamped 沿用上次关闭坐标，首次/换分辨率后可能落在屏幕角落
+		// 且与聊天栏无关联；先改 Center 保证窗口一定可见（贴输入框属后续增强，
+		// 需引 HudGroup/ChatBar 位置常量，超出本次最小改动面）。
+		layout_policy = LayoutPolicy::Center;
 
 		buttons[BtClose] = std::make_unique<AreaButton>(
 			Point<int16_t>(WIN_W - 22, 4), Point<int16_t>(18, 18));
 		for (int16_t i = 0; i < TAB_COUNT; ++i)
 			buttons[static_cast<uint16_t>(BtTabBase + i)] = std::make_unique<AreaButton>(
 				Point<int16_t>(10 + i * 56, HEADER_H - 18), Point<int16_t>(52, 16));
+
+		// B3：页码文本常驻实例（原文件无此成员，见 .h），构造时给默认串。
+		page_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE, "");
 
 		build_ids();
 		load_page_icons();
@@ -149,6 +155,47 @@ namespace ms
 
 	void UIChatEmoticon::draw(float inter) const
 	{
+		// B3：旧实现只画 draw_buttons，而按钮全是不可见 AreaButton，
+		// load_page_icons() 载入的 e.icon 从未绘制 → 选择窗几乎全透明。
+		// 这里补齐「底板 + tab 标签 + 图标网格 + 页码」四层，与 cell_at 的网格口径完全一致。
+		const float fade = fade_alpha();
+		const Point<int16_t> org = position;
+
+		// 底板：深色半透明面板（无原生背景资源，用 ColorBox 自绘保证可见）。
+		ColorBox(WIN_W, WIN_H, Color::Name::BLACK, 0.82f).draw(DrawArgument(org) + fade);
+		ColorBox(WIN_W, HEADER_H, Color::Name::DARKGREY, 0.95f).draw(DrawArgument(org) + fade);
+
+		// Tab 标签：与按钮 hitbox（10 + i*56, HEADER_H-18, 52x16）对齐。
+		// 用局部 Text 绘制，避免为 4 个静态字增加成员（ UIChatBar.cpp:725 同款写法）。
+		static const char* const TAB_LABELS[TAB_COUNT] = { "Dynamic0", "Dynamic1", "Dynamic2", "Dynamic3" };
+		for (int16_t i = 0; i < TAB_COUNT; ++i)
+		{
+			Text label(Text::Font::A11M, Text::Alignment::CENTER,
+				i == tab ? Color::Name::YELLOW : Color::Name::WHITE, TAB_LABELS[i]);
+			label.draw(DrawArgument(org + Point<int16_t>(
+				10 + i * 56 + 26, HEADER_H - 18 + 8), fade));
+		}
+
+		// 图标网格：原点(10, HEADER_H)、CELL=40、7列×5行，与 cell_at 完全同口径。
+		for (size_t i = 0; i < page_entries.size(); ++i)
+		{
+			const EmoticonEntry& e = page_entries[i];
+			const Point<int16_t> cell = org + Point<int16_t>(
+				10 + static_cast<int16_t>(i % COLS) * CELL,
+				HEADER_H + static_cast<int16_t>(i / COLS) * CELL);
+			if (e.icon.is_valid())
+				e.icon.draw(DrawArgument(cell) + fade);
+			else
+				// 资源缺失时画占位框，避免空态无法辨识（skill: 空态须可见）。
+				ColorBox(CELL - 4, CELL - 4, Color::Name::DARKGREY, 0.6f)
+					.draw(DrawArgument(cell + Point<int16_t>(2, 2)) + fade);
+		}
+
+		// 页码文本（page_count() 至少 1，显示 1-based 便于玩家对应翻页）。
+		page_label.change_text(std::to_string(page + 1) + " / " + std::to_string(page_count()));
+		page_label.draw(DrawArgument(
+			org + Point<int16_t>(WIN_W / 2, WIN_H - 14), fade));
+
 		UIElement::draw_buttons(inter);
 	}
 

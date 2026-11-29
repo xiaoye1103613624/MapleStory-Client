@@ -5,8 +5,8 @@
 #pragma once
 
 #include "../UIDragElement.h"
+#include "../../Graphics/Geometry.h"   // ColorBox：自绘底板/标题条
 #include "../../Graphics/Text.h"
-#include "../../Graphics/Texture.h"
 #include "../../Util/BeautyState.h"
 
 #include <vector>
@@ -42,13 +42,15 @@ namespace ms
 
 		static constexpr int16_t WIN_W = 380;
 		static constexpr int16_t WIN_H = 320;
+		static constexpr int16_t TITLE_H = 24;   // 标题条高度，与 dragarea 一致
 		static constexpr int16_t ROW_H = 26;
 		static constexpr int16_t ROW_Y0 = 60;
 
 		int32_t tab = 0;
 		void rebuild();
-		Texture backgrnd;   // 复用原生通用窗体底图，避免白字裸叠
-		bool has_assets = false;
+		// A1：CN_50100 是魔女森林底图，本窗专用资源缺失，改自绘深色底避免串窗。
+		ColorBox window_bg;   // MINESHAFT 0.95f 底板
+		ColorBox title_bar;   // DARKGREY 标题条
 		mutable std::vector<Text> row_texts;
 		Text title;
 		Text info;

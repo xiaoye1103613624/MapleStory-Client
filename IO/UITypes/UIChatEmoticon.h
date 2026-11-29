@@ -9,6 +9,8 @@
 #pragma once
 
 #include "../UIDragElement.h"
+#include "../../Graphics/Geometry.h"
+#include "../../Graphics/Text.h"
 #include "../../Graphics/Texture.h"
 
 #include <cstdint>
@@ -66,6 +68,10 @@ namespace ms
 		void load_page_icons();
 		int32_t page_count() const;
 		int16_t cell_at(Point<int16_t> cursorpos) const;
+
+		// B3：绘制所需成员 —— 任务描述里的 "page_label" 原文件并不存在，这里新增。
+		// page_label 常驻实例避免每帧构造 Text；tab 标签为静态 4 个，draw 内按需构造。
+		mutable Text page_label;  // draw() const 内 change_text，需 mutable
 
 		int16_t tab = 0;
 		int16_t page = 0;
