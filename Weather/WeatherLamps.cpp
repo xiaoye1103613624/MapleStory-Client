@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include "../Util/DiagTrace.h"
 #include "../Util/Resource/ResourceService.h"
 #include <fstream>
 #include <iterator>
@@ -290,9 +291,21 @@ namespace ms
 				const bool has_below = below < bottom - 1;
 				const bool has_above = above > top + 1;
 
+				// 手工表 y 来自 wz cy，实测比平台线低 5~17px（FootholdTree::
+				// resolve_spawn_point 的 NPC「跑到路下面」同源坑）。当 y 落在某平台
+				// 线下方一小段（<= kWzCyBias）时，正确平台是「上方」那条，而不是
+				// get_y_below 选到的下一层——旧代码就近二选一会把灯柱底拽到下层，
+				// 表现「灯位置偏下、底陷进地板」。先按这段偏差优先认上方平台。
+				constexpr int kWzCyBias = 20;
 				int16_t surface;
 				if (has_below && has_above)
-					surface = (static_cast<int>(y) - above <= below - static_cast<int>(y)) ? above : below;
+				{
+					const int dy_above = y - above; // >=0：y 在上方平台线下方
+					if (dy_above >= 0 && dy_above <= kWzCyBias)
+						surface = above;             // wz-cy 偏差区，认上方平台
+					else
+						surface = (static_cast<int>(y) - above <= below - static_cast<int>(y)) ? above : below;
+				}
 				else if (has_below)
 					surface = below;
 				else if (has_above)
@@ -301,8 +314,8 @@ namespace ms
 					return y;   // 该 x 无平台：保留手工值，不硬拽到边界
 
 				const int diff = static_cast<int>(surface) - y;
-				// 防极端跳变：吸附超过 400px 说明手工 y 与该平台无关，保留手工值。
-				if (diff > 400 || diff < -400)
+				// 防极端跳变：吸附超过 480px 说明手工 y 与该平台无关，保留手工值。
+				if (diff > 480 || diff < -480)
 					return y;
 				return static_cast<int>(surface);
 			};
@@ -320,38 +333,75 @@ namespace ms
 				const Texture* tex = art ? lamp_texture(*art) : nullptr;
 				const float ga = lit * stagger;
 				const float glow_a = lit * stagger * night_;
+
+				// 柱底落地修正（真机 diag_trace 坐实）：sy 是 foothold 地面线，
+				// 但 Texture::draw 把 sy 对齐到 sprite 的 origin（DrawArgument::
+				// get_rectangle: rlt = pos - origin）。这些 art 的 origin 在 canvas
+				// 中部（如 henesys acc1/space21: canvas 77x153, origin=(38,76)），
+				// 于是柱底 = sy + (153-76)=sy+77 → 插进地里 77px。把 sprite 与
+				// emitter 光晕整体上移 base_offset = 高-origin.y，柱底正好落在地面线。
+				// emitter 的 dx/dy 是相对 origin 锚点逐像素测得的（lamptable.inc），
+				// 必须跟 sprite 一起平移，否则光晕与灯罩错位。
+				const double base_offset = tex
+					? static_cast<double>(tex->get_dimensions().y() - tex->get_origin().y())
+					: 0.0;
+				const double draw_y = sy - base_offset;
+
+				// [DIAG] 真机取证：灯柱底吸附前后 y、art/纹理是否有效、夜色强度。限频 40 条。
+				{
+					static int lamp_trace_n = 0;
+					if (lamp_trace_n < 40)
+					{
+						diag::trace("[LAMP] map=" + std::to_string(map_id) + " lamp_id=" + std::to_string(lamp_id)
+							+ " x=" + std::to_string(x) + " y_manual=" + std::to_string(y)
+							+ " y_grounded=" + std::to_string(grounded_y(x, y))
+							+ " base_off=" + std::to_string(static_cast<int>(base_offset))
+							+ " draw_y=" + std::to_string(static_cast<int>(draw_y))
+							+ " art=" + (art ? "OK" : "NULL") + " tex=" + (tex ? "OK" : "NULL")
+							+ " night=" + std::to_string(night_) + " ga=" + std::to_string(ga));
+						++lamp_trace_n;
+					}
+				}
+				// 原生 GLOW_ALPHA_MAX=95/255≈0.37（realism-design:39-41）：总光晕强度
+				// 封顶 ≈0.37，且 120px 内多灯泡互相压暗。旧值外0.55+内0.45=1.0 再加
+				// 8×8 实体核 → 加色叠加直接 clip 成白硬斑。这里外0.22+内0.15=0.37，
+				// 核心改用小尺寸柔光（soft=true）而非硬方块，光从灯芯羽化向外发散。
+				const uint8_t n_em = art ? art->n_emitters : 1;
+				const float crowd = 1.0f / (1.0f + 0.5f * (n_em - 1)); // 多灯泡互压
 				if (tex == nullptr)
 				{
 					GraphicsGL::get().drawrectangle(static_cast<int16_t>(sx) - 3, static_cast<int16_t>(sy) - 84,
 						6, 84, 0.16f, 0.14f, 0.12f, 0.95f * ga);
 					GraphicsGL::get().drawrectangle(static_cast<int16_t>(sx) - 10, static_cast<int16_t>(sy) - 104,
-						20, 22, 1.0f, 0.96f, 0.80f, 0.95f * ga);
+						20, 22, 1.0f, 0.96f, 0.80f, 0.72f * ga);
 					const int16_t fb_x = static_cast<int16_t>(sx);
 					const int16_t fb_y = static_cast<int16_t>(sy) - 93;
 					GraphicsGL::get().draw_glow(fb_x, fb_y, 150,
-						1.0f, 0.88f, 0.60f, glow_a * 0.55f);
-					GraphicsGL::get().draw_glow(fb_x, fb_y, 60,
-						1.0f, 0.94f, 0.70f, glow_a * 0.45f);
+						1.0f, 0.88f, 0.60f, glow_a * 0.22f, true);
+					GraphicsGL::get().draw_glow(fb_x, fb_y, 42,
+						1.0f, 0.94f, 0.70f, glow_a * 0.15f, true);
 					return;
 				}
 				tex->draw(DrawArgument(Point<int16_t>(
-					static_cast<int16_t>(sx), static_cast<int16_t>(sy)), ga));
+					static_cast<int16_t>(sx), static_cast<int16_t>(draw_y)), ga));
 				// 每个灯泡：光晕挂亮簇 (dx,dy)；灯丝挂灯罩中心 (cdx,cdy)。
+				// emitter 坐标相对 origin 锚点，跟着 sprite 一起用 draw_y 平移。
 				for (uint8_t e = 0; e < art->n_emitters && e < 4; e++)
 				{
 					const Emitter& em = art->emitters[e];
 					const int16_t ex = static_cast<int16_t>(sx) + em.dx;
-					const int16_t ey = static_cast<int16_t>(sy) + em.dy;
+					const int16_t ey = static_cast<int16_t>(draw_y) + em.dy;
 					const int16_t cx = static_cast<int16_t>(sx) + em.cdx;
-					const int16_t cy = static_cast<int16_t>(sy) + em.cdy;
-					GraphicsGL::get().drawrectangle(cx - 4, cy - 4, 8, 8,
-						1.0f, 0.90f, 0.71f, ga * 0.85f);
+					const int16_t cy = static_cast<int16_t>(draw_y) + em.cdy;
+					// 灯芯：小尺寸柔光羽化核心（替换原 8×8 硬方块）。
+					GraphicsGL::get().draw_glow(cx, cy, static_cast<int16_t>(em.radius * 2 + 8),
+						1.0f, 0.90f, 0.71f, ga * 0.30f * crowd, true);
 					const int16_t outer = static_cast<int16_t>(70 + em.radius * 6);
 					const int16_t inner = static_cast<int16_t>(em.radius * 3 + 10);
 					GraphicsGL::get().draw_glow(ex, ey, outer,
-						1.0f, 0.88f, 0.60f, glow_a * 0.55f);
+						1.0f, 0.88f, 0.60f, glow_a * 0.22f * crowd, true);
 					GraphicsGL::get().draw_glow(ex, ey, inner,
-						1.0f, 0.94f, 0.76f, glow_a * 0.45f);
+						1.0f, 0.94f, 0.76f, glow_a * 0.15f * crowd, true);
 				}
 			};
 

@@ -27,6 +27,14 @@
 
 namespace ms
 {
+	// 2026-11-29：现金道具角标（原生 MinMS Icon.cpp cash_mark_texture 同款）。
+	// UI/CashShop.img/CashItem/0 = 13x13, origin (12,12)，画在 32x32 格右下角。
+	static const Texture& cash_mark_texture()
+	{
+		static const Texture mark = nl::nx::UI["CashShop.img"]["CashItem"]["0"];
+		return mark;
+	}
+
 	Icon::Icon() : Icon(std::make_unique<NullType>(), {}, -1) {}
 
 	Icon::Icon(std::unique_ptr<Type> type, Texture t, int16_t c) : type(std::move(type)), texture(t), count(c)
@@ -83,6 +91,17 @@ namespace ms
 			);
 		}
 		texture.draw(DrawArgument(position + offset, draw_scale, draw_scale, opacity));
+
+		// 2026-11-29：现金道具右下角叠 CashItem 角标（原生行为）。
+		if (cash)
+		{
+			const Texture& mark = cash_mark_texture();
+			if (mark.is_valid())
+			{
+				const int16_t corner = static_cast<int16_t>(cell_width * draw_scale + 0.5f);
+				mark.draw(DrawArgument(position + Point<int16_t>(corner, corner), draw_scale, draw_scale, opacity));
+			}
+		}
 
 		if (showcount)
 		{

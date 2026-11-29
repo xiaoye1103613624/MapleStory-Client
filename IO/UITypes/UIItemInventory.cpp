@@ -614,6 +614,8 @@ namespace ms
 				std::make_unique<ItemIcon>(*this, tab, eqslot, slot, item_id, count, untradable, cashitem),
 				texture, count
 			);
+			// 2026-11-29：现金道具角标（ItemData::is_cashitem 已有，仅此前未用于绘制）。
+			icons[slot]->set_cash(cashitem);
 		}
 		else if (icons.count(slot))
 		{
@@ -881,7 +883,9 @@ namespace ms
 								break;
 							}
 
-							EquipItemPacket(slot, equipslot).dispatch();
+							// 2026-11-29：现金装备发镜像槽 -(100+BP)，不替换普通装备。
+							const bool is_cash_equip = EquipData::get(item_id).is_cash();
+							EquipItemPacket(slot, equipslot, is_cash_equip).dispatch();
 						}
 						break;
 					}
@@ -1508,7 +1512,7 @@ namespace ms
 					int32_t itemid = inventory.get_item_id(tab, slot);
 					EquipSlot::Id dest = inventory.find_equipslot(itemid);
 					if (dest != EquipSlot::Id::NONE) {
-						EquipItemPacket(slot, dest).dispatch();
+						EquipItemPacket(slot, dest, EquipData::get(itemid).is_cash()).dispatch();
 						LOG(LOG_DEBUG, "UIItemInventory: Equip selected slot=" << slot);
 					}
 				} else {
@@ -2241,7 +2245,7 @@ namespace ms
 			{
 				if (eqsource == eqslot)
 					if (parent.can_wear_equip(source))
-						EquipItemPacket(source, eqslot).dispatch();
+						EquipItemPacket(source, eqslot, cashitem).dispatch();
 
 				Sound(Sound::Name::DRAGEND).play();
 				break;

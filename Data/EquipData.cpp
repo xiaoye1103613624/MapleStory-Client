@@ -356,4 +356,9 @@ namespace ms
 	{
 		return itemdata;
 	}
+
+	bool EquipData::is_cash() const
+	{
+		return cash;
+	}
 }

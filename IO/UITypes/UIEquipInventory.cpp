@@ -476,6 +476,8 @@ namespace ms
 				texture,
 				-1
 				);
+			// 2026-11-29：现金（点装）装备右下角叠 CashItem 角标（原生行为）。
+			icons[slot]->set_cash(ItemData::get(item_id).is_cashitem());
 		}
 		else if (icons[slot])
 		{

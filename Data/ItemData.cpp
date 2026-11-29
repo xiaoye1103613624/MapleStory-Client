@@ -62,9 +62,22 @@ namespace ms
 				strsrc = nl::nx::String["Etc.img"]["Etc"][std::to_string(itemid)];
 				break;
 			case 5:
-				category = "Cash";
-				src = nl::nx::Item["Cash"][strprefix + ".img"][strid]["info"];
-				strsrc = nl::nx::String["Cash.img"][std::to_string(itemid)];
+				// 2026-11-29：宠物（5000000+，get_item_prefix==500）真资源在
+				// Item/Pet/<7位id>.img + String/Pet.img，旧逻辑一律当 Cash 读
+				// Item/Cash/0500.img（不存在）→ 商店里宠物无图标/无名字/无说明。
+				// Pet 下文件名是无前导 0 的 7 位 id，String 也是 Pet.img。
+				if (get_item_prefix(itemid) == 500)
+				{
+					category = "Pet";
+					src = nl::nx::Item["Pet"][std::to_string(itemid) + ".img"]["info"];
+					strsrc = nl::nx::String["Pet.img"][std::to_string(itemid)];
+				}
+				else
+				{
+					category = "Cash";
+					src = nl::nx::Item["Cash"][strprefix + ".img"][strid]["info"];
+					strsrc = nl::nx::String["Cash.img"][std::to_string(itemid)];
+				}
 				break;
 		}
 

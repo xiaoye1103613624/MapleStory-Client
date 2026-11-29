@@ -128,6 +128,8 @@ namespace ms
 		static constexpr int16_t cell_height = 32;
 
 		void set_cell(Point<int16_t> cell_position);
+		// 2026-11-29：现金（点装）道具在图标右下角叠 CashItem 角标。
+		void set_cash(bool cash_item) { cash = cash_item; }
 		// parent = 持有者窗口的 position；返回绝对命中矩形。
 		Rectangle<int16_t> rect(Point<int16_t> parent) const;
 		bool contains(Point<int16_t> parent, Point<int16_t> cursor) const;
@@ -151,6 +153,8 @@ namespace ms
 
 		Texture texture;
 		bool dragged;
+		// 2026-11-29：现金道具角标（UI/CashShop.img/CashItem/0，origin 12,12）。
+		bool cash = false;
 		Point<int16_t> cursoroffset;
 		Point<int16_t> cell;
 		// 大尺寸贴图（怪物卡 238 的 iconRaw）按格子自适应缩小，渲染时缩放绘制，不改 raw 源。

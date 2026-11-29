@@ -402,6 +402,13 @@ namespace ms
 	Cursor::State UIElement::send_cursor(bool clicked, Point<int16_t> cursor_position)
 	{
 		Cursor::State ret = clicked ? Cursor::State::CLICKING : Cursor::State::IDLE;
+		// 2026-11-29：单次点击只派发一个按钮。原生消息循环命中即消费；本端旧实现
+		// 遍历 std::map 全部按钮且无 break，导致「同坐标互斥按钮」被连续触发两次
+		// （典型：AskAvatar 原型/恢复现状 BtOff(id20)@(172,281) 与 BtOn(id21)@同点，
+		// 点一次先翻转 OFF 再翻转 ON → 净效果抵消，表现为「原型点了没反应」）。
+		// click_consumed 只对点击生效；hover 复位（MOUSEOVER→NORMAL）仍逐按钮执行，
+		// 正常「一个按钮命中」场景行为完全不变。
+		bool click_consumed = false;
 
 		for (auto& btit : buttons)
 		{
@@ -423,22 +430,25 @@ namespace ms
 					// button_pressed（用户真机反复反馈 + 自动化脚本 hover-trick 佐证）。
 					// 这里在 NORMAL+clicked 的同一次事件里补上触发，行为与 MOUSEOVER+clicked
 					// 完全一致；正常"先 hover 再点"流程不经过此分支，交互零变化。
-					if (clicked)
+					if (clicked && !click_consumed)
 					{
 						Sound(Sound::Name::BUTTONCLICK).play();
 						btit.second->set_state(button_pressed(btit.first));
 						ret = Cursor::State::IDLE;
+						click_consumed = true;
 					}
 				}
 				else if (btit.second->get_state() == Button::State::MOUSEOVER)
 				{
 					if (clicked)
 					{
-						Sound(Sound::Name::BUTTONCLICK).play();
-
-						btit.second->set_state(button_pressed(btit.first));
-
-						ret = Cursor::State::IDLE;
+						if (!click_consumed)
+						{
+							Sound(Sound::Name::BUTTONCLICK).play();
+							btit.second->set_state(button_pressed(btit.first));
+							ret = Cursor::State::IDLE;
+							click_consumed = true;
+						}
 					}
 					else
 					{

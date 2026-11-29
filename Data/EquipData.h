@@ -49,6 +49,9 @@ namespace ms
 		const std::string& get_type() const;
 		// Returns the general item data (name, price, etc.)
 		const ItemData& get_itemdata() const;
+		// 2026-11-29：是否为现金（点装）装备——穿戴需发 -(100+BP) 镜像槽，
+		// 否则会替换同槽普通装备。WZ info/cash 字段。
+		bool is_cash() const;
 
 	private:
 		// Allow the cache to use the constructor

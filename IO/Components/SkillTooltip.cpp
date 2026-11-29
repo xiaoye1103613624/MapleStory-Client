@@ -18,6 +18,7 @@
 #include "SkillTooltip.h"
 
 #include "../../Data/SkillData.h"
+#include "../../Util/Locale.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -66,6 +67,8 @@ namespace ms
 
 		if (masterlevel > 0 && !has_local_level_tag)
 		{
+			// 2026-11-29：标签走 locale（en-US=[Master Level: {}] / zh-CN=[最高等级: {}]），
+			// 下面 desc 内已有的英文 "[Master Level: N]" 替换逻辑保持按原数据匹配。
 			const std::string mltag = "Master Level";
 			const std::string mlstr = std::to_string(masterlevel);
 			size_t mlstart = descstr.find(mltag);
@@ -92,7 +95,8 @@ namespace ms
 			}
 			else
 			{
-				descstr.insert(0, "[" + mltag + ": " + mlstr + "]\\n");
+				// 无内嵌标签时整行用 locale 生成（中文走 [最高等级: N]）。
+				descstr.insert(0, Locale::format("skilltooltip.master", mlstr) + "\\n");
 			}
 		}
 
@@ -118,14 +122,15 @@ namespace ms
 		bool current = level > 0;
 		bool next = level < masterlevel;
 
+		// 2026-11-29：等级标签走 locale，随 en-US/zh-CN 切换（原硬编码英文）。
 		if (current)
-			levelstr += "[Current Level: " + std::to_string(level) + "]\\n" + data.get_level_desc(level);
+			levelstr += Locale::format("skilltooltip.current", std::to_string(level)) + "\\n" + data.get_level_desc(level);
 
 		if (current && next)
 			levelstr += "\\n";
 
 		if (next)
-			levelstr += "[Next Level: " + std::to_string(level + 1) + "]\\n" + data.get_level_desc(level + 1);
+			levelstr += Locale::format("skilltooltip.next", std::to_string(level + 1)) + "\\n" + data.get_level_desc(level + 1);
 
 		width = 292;
 		icon = data.get_icon(SkillData::Icon::NORMAL);
@@ -167,9 +172,16 @@ namespace ms
 		if (adj_y > 0)
 			pos.shift_y(adj_y * -1);
 
-		// 框体 = 内容包围盒外扩（Q1：程序描边，见 TextTooltip.h TooltipBackdrop）
-		backdrop.draw(pos + Point<int16_t>(-6, -6), width + 30, height + 20);
-		name.draw(pos + Point<int16_t>(102, 3));
+		// 2026-11-29：上下留白对称。旧值顶 -6/底 +14（-6+20）不对称，且
+		// leveldesc 还额外 +11 泄漏到 height 之外 → 文字贴底。统一顶底各 12px
+		// （口径同 EquipTooltip.cpp:284 TOOLTIP_VPAD=12）。
+		constexpr int16_t TIP_VPAD = 12;
+		backdrop.draw(pos + Point<int16_t>(-6, -TIP_VPAD), width + 30, height + 2 * TIP_VPAD);
+		// 2026-11-29：标题水平居中。name 是 CENTER 对齐（:132），锚点即中心线；
+		// 旧 x=102 是左对齐时代的正文列起点（commit 47fd9045 改 CENTER 未同步）。
+		// 框体水平范围 [-6, width+30-6]=[-6,316]，中心 = (width+30)/2-6 = 155。
+		constexpr int16_t TITLE_CENTER_X = 155;
+		name.draw(pos + Point<int16_t>(TITLE_CENTER_X, 3));
 
 		pos.shift_y(icon_offset);
 
@@ -184,6 +196,7 @@ namespace ms
 		pos.shift_y(level_offset);
 
 		line.draw(pos + Point<int16_t>(-2, 10));
-		leveldesc.draw(pos + Point<int16_t>(25, 11));
+		// 去掉原 +11：那会让最后一行文字溢出 height、贴住背板底边。
+		leveldesc.draw(pos + Point<int16_t>(25, 0));
 	}
 }

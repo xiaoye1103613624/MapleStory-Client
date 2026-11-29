@@ -68,12 +68,15 @@ namespace ms
 	// 2026-11-12：EquipSlot::Id 是连续数组索引，不是 wire BodyPart。
 	// 必须经 wire_bodypart() 转成官方负数位（SHOULDER→-20、PENDANT2→-51、
 	// TOTEM→-55..-58 等），否则服务端 EquipSlot.isAllowed() 会拒绝穿戴。
+	// 2026-11-29：现金（点装）装备走独立镜像槽 -(100+BP)（原生 v83 / MinMS
+	// EquipItemPacket cash=true 同款），否则会替换同槽普通装备；
+	// 服务端 EquipSlot.isAllowed() 的 `slot == allow-100` 已支持，无需改服务端。
 	class EquipItemPacket : public MoveItemPacket
 	{
 	public:
-		EquipItemPacket(int16_t src, EquipSlot::Id dest)
+		EquipItemPacket(int16_t src, EquipSlot::Id dest, bool cash = false)
 			: MoveItemPacket(InventoryType::Id::EQUIP, src,
-				-static_cast<int16_t>(EquipSlot::wire_bodypart(dest)), 1) {}
+				-static_cast<int16_t>(EquipSlot::wire_bodypart(dest) + (cash ? 100 : 0)), 1) {}
 	};
 
 	// Packet which requests that an item is unequipped
