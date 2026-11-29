@@ -20,6 +20,8 @@
 #include "../Configuration.h"
 #include "../IO/Window.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 
@@ -163,6 +165,16 @@ namespace ms
 
 	Error Sound::init()
 	{
+		// [DIAG-2026-11-28] 音频 A/B 隔离：设置 DSH_NO_AUDIO=1 时完全跳过 BASS，
+		// 用于验证「BASS 后台解码线程 memmove 越界」是否为崩溃真凶。
+		{
+			static const char* noaudio = std::getenv("DSH_NO_AUDIO");
+			if (noaudio && std::strcmp(noaudio, "1") == 0)
+			{
+				audio_log("[Sound][DIAG] DSH_NO_AUDIO=1, skip BASS init");
+				return Error::Code::NONE;
+			}
+		}
 #ifdef USE_BASS
 		void* hwnd = bass_window_handle();
 

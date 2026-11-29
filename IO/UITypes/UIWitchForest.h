@@ -39,9 +39,14 @@ namespace ms
 
 		// 0x371A handler：respType=0 状态(nx,draws,secs,miracle)；=1 抽奖结果。
 		void apply_state(int64_t nxcredit, int32_t totaldraws, int32_t secondsleft, int8_t miracle);
+		// 奖池预览（待抽奖格子显示各档代表道具）：前 normal_count 条普通池、后 advanced_count 条高级池。
+		void apply_preview(const std::vector<int32_t>& itemids, const std::vector<int8_t>& grades,
+			int32_t normal_count, int32_t advanced_count);
 		void apply_result(int8_t drawtype, int32_t count,
 			const std::vector<int32_t>& itemids, const std::vector<int32_t>& qtys,
 			const std::vector<int8_t>& grades, int64_t nxafter, bool special);
+		// 全服获奖广播（0x371F）：追加到右侧滚动历史。
+		void add_history(const std::string& line);
 
 	private:
 		enum Buttons : uint16_t {
@@ -54,6 +59,9 @@ namespace ms
 		static constexpr int16_t WIN_W = 803;
 		static constexpr int16_t WIN_H = 713;
 		static constexpr int16_t FX_FRAMES = 65;
+
+		// 抽奖演出状态机：IDLE=待抽奖，ANIM=65帧特效演出，RESULT=结果格（空格跳过动画）
+		enum class DrawState { IDLE, ANIM, RESULT };
 
 		bool has_assets = false;
 		Texture backgrnd;
@@ -99,13 +107,26 @@ namespace ms
 		std::vector<int32_t> result_qtys;
 		std::vector<int8_t> result_grades;
 
-		// 动画帧状态
+		// 奖池预览（服务状态下发，各档代表道具，待抽奖时展示）
+		std::vector<int32_t> preview_itemids;
+		std::vector<int8_t> preview_grades;
+		int32_t preview_normal_count = 0;
+		int32_t preview_advanced_count = 0;
+
+		// 右侧滚动历史（全服获奖广播），最多 40 条
+		std::vector<std::string> history_lines;
+		static constexpr size_t HISTORY_MAX = 40;
+
+		// 动画/状态机
+		DrawState draw_state = DrawState::IDLE;
 		size_t fx_frame = 0;
 		uint32_t fx_delay = 0;
 		uint32_t draw_tick = 0;        // update 里倒计时用
+		Text anim_hint;                // "按空格键立刻确认结果"
 
 		void close();
 		void refresh_result_text();
+		void update_button_visibility();
 		void draw_timer(const Point<int16_t>& org, float fade) const;
 		void draw_number(const Point<int16_t>& org, int32_t value, float fade) const;
 	};
