@@ -679,12 +679,13 @@ namespace ms
 					DrawArgument(input_pos + Point<int16_t>(0, UNDERLINE_Y), Point<int16_t>(dimension.x(), 0))
 				);
 
-			// 竖杠垂直居中：Textfield::draw 里 mpos.y = text_pos.y + marker_y(2) +
-			// marker_adjust.y；classic 的 text_pos.y = position.y()+2（bounds +6、
-			// draw -2、text_shift -2）。旧 adjust.y=8 得 mpos.y=+12，11px 竖杠占
-			// [12,23]，比文字墨迹 [8,19] 低 4px 且贴槽底；改 4 后竖杠落 [8,19]，
-			// 与文字墨迹完全重合、在 26px 白带内居中。modern 分支另一套几何不动。
-			input_text.draw(Point<int16_t>(1, -2), Point<int16_t>(1, 4));
+			// 竖杠垂直居中：2026-11-28 commit db97c385 把 Textfield::marker_y 从
+			// 常量 2 改成 textlabel.ink_offset()（=文字墨迹顶，A11M 为 6），
+			// 于是 caret 顶 = text_pos.y + ink_offset() + marker_adjust.y，
+			// 与文字墨迹顶的差就等于 marker_adjust.y。旧值 4 使竖杠比文字低 4px、
+			// 贴 26px 白带底边（用户截图反馈）。改为 0 后 caret 落 [8,19]，
+			// 与文字墨迹完全重合、在白带内垂直居中。modern 分支(:771)几何另算。
+			input_text.draw(Point<int16_t>(1, -2), Point<int16_t>(1, 0));
 			UIElement::draw(inter);
 
 			if (name_menu_open)
@@ -1905,6 +1906,18 @@ namespace ms
 					input_text.change_text("");
 					input_text.set_state(Textfield::State::FOCUSED);
 				}
+			}
+			else if (keycode == KeyAction::Id::LEFT || keycode == KeyAction::Id::RIGHT ||
+			         keycode == KeyAction::Id::UP || keycode == KeyAction::Id::DOWN ||
+			         keycode == KeyAction::Id::HOME || keycode == KeyAction::Id::END)
+			{
+				// 方向/HOME/END 是导航键，不是「开始打字」：空输入时不得激活输入态
+				// （原生 StartChat 只由回车/点击/按钮触发，见 chat-angel-calibration:16）。
+				// 旧 catch-all 会 change_text("")+set_state(FOCUSED) 误激活 SDL 文本输入。
+				// 仅当输入行已激活时把导航键转给 Textfield 移动 caret。
+				if (!view_input)
+					return;
+				input_text.send_key(KeyType::Id::ACTION, keycode, pressed);
 			}
 			else
 			{
