@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../OutPacket.h"
+#include "../../Gameplay/Stage.h"
 
 namespace ms
 {
@@ -16,7 +17,21 @@ namespace ms
 	class OpenFamilyPedigreePacket : public OutPacket
 	{
 	public:
-		OpenFamilyPedigreePacket() : OutPacket(OutPacket::Opcode::OPEN_FAMILY_PEDIGREE) {}
+		// s9 OpenFamilyPedigreeHandler:38 要 readString() 取目标角色名再 showPedigree。
+		// 旧实现发空包 → 服务端读不到 target → 不回 FAMILY_CHART_RESULT → 家谱白框永远 0。
+		// 对齐 s9 @0x91 契约：带角色名。默认空串=查自己（服务端 findByName("") 失败时兜底逻辑见 handler）。
+		// 默认查自己的家谱：s9 OpenFamilyPedigreeHandler findByName(readString())。
+		OpenFamilyPedigreePacket()
+			: OutPacket(OutPacket::Opcode::OPEN_FAMILY_PEDIGREE)
+		{
+			write_string(Stage::get().get_player().get_name());
+		}
+		// 查指定角色（CharInfo 预名 / 家谱导航）。
+		explicit OpenFamilyPedigreePacket(const std::string& name)
+			: OutPacket(OutPacket::Opcode::OPEN_FAMILY_PEDIGREE)
+		{
+			write_string(name);
+		}
 	};
 
 	class FamilyAddPacket : public OutPacket

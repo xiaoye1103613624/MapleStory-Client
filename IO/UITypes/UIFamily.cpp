@@ -13,6 +13,7 @@
 #include "../../Character/FamilyModel.h"
 #include "../../Net/Packets/FamilyPackets.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 #include "../../Util/Misc.h"
 
 #include "../../Util/Locale.h"
@@ -75,7 +76,12 @@ namespace ms
 		junior_label(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK),
 		rep_label(Text::Font::A12M, Text::Alignment::RIGHT, Color::Name::BLACK),
 		today_label(Text::Font::A12M, Text::Alignment::RIGHT, Color::Name::BLACK),
-		priv_title_label(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::BLACK),
+		// 四源深核 2026-11-24：原生标题走 get_basic_font(6) 褐色大字（Angel Draw@0x808f28 /
+		// 095 FONT_BASIC_RED@0x7b5136 / 192 @0x1235d1a），非普通黑色小字。用 A12B+TOBACCOBROWN 近似。
+		// 四源深核 2026-11-24：「名人冒险家特权」标题已烘焙在 backgrnd.png 内，
+		// 这里只画动态页码 [nn/NN]，右对齐贴标题右侧，不再重复画标题文字。
+		priv_title_label(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::TOBACCOBROWN),
+		priv_name_label(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK),
 		priv_cost_label(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK),
 		priv_limit_label(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK),
 		priv_desc_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "", 196)
@@ -86,7 +92,12 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Family");
-		if (!root) { LOG(LOG_WARN, "UIFamily: missing"); return; }
+		if (!root)
+		{
+			LOG(LOG_WARN, "UIFamily: missing — SoftKey shell 预留");
+			active = false;
+			return;
+		}
 		has_assets = true;
 		if (root["backgrnd"]) {
 			backgrnd = Texture(root["backgrnd"]);
@@ -101,13 +112,22 @@ namespace ms
 		// 落位 = academy_top/priv_3x 实测行带；IMG Family 子树橙色-wz 复核 2026-11-20。
 		put(BtClose, "BtClose", static_cast<int16_t>(dimension.x() - 21), 5);
 		put(BtOK, "BtOK", 92, static_cast<int16_t>(dimension.y() - 26));
-		put(BtTree, "BtTree", 166, 76);
-		put(BtLeft, "BtLeft", 12, 152);
-		put(BtRight, "BtRight", 196, 152);
-		put(BtJunior, "BtJuniorEntry", 96, 76);
-		put(BtPrecept, "BtFamilyPrecept", 160, 76);
+		// 四源深核 2026-11-24：Angel OnCreate@0x80862b 原生 BtTree(164,77)。
+		// 旧 BtTree(166,76) 与 BtPrecept(160,76) 只差 6px 重叠，点树入口弹成箴言框。
+		put(BtTree, "BtTree", 164, 77);
+		// 四源深核 2026-11-24 真机对拍：正确端左右翻页箭头在「特权名行」两侧
+		// （与 priv_name_label y≈171 对齐），不是标题行。旧 y=152 把箭头画在标题行
+		// 导致与标题文字重叠；下移到特权名行（Angel OnCreate@0x80862b 立即数 y≈177 同向）。
+		// 四源深核 2026-11-24：Angel OnCreate@0x808807/@0x808883 立即数 BtLeft(15,177)/BtRight(196,177)。
+		put(BtLeft, "BtLeft", 15, 177);
+		put(BtRight, "BtRight", 196, 177);
+		// Angel OnCreate@0x80862b：BtJunior(95,77)、BtPrecept(209,55)。
+		// 旧 BtPrecept(160,76) 压在 BtTree 上 → 按原生坐标归位。
+		put(BtJunior, "BtJuniorEntry", 95, 77);
+		put(BtPrecept, "BtFamilyPrecept", 209, 55);
 		put(BtSpecial, "BtSpecial", 150, 322);
 
+		center_if_position_unset(dimension);
 		refresh_from_model();
 		LOG(LOG_DEBUG, "UIFamily: open");
 #endif
@@ -134,12 +154,18 @@ namespace ms
 		if (!defs.empty())
 		{
 			const FamilyPrivilegeDef& d = defs[priv_index];
-			// 特权名旁附页码 [01/11]（底图计数框烘焙位；无独立 canvas 时文本叠绘）。
+			// 四源深核 2026-11-24 真机对拍：正确端特权框是两行——
+			//   标题行「名人冒险家特权 [nn/NN]」+ 特权名行「◀ 特权名 ▶」。
+			// 旧实现把 d.name 拼进标题行导致两行文字重叠（放大截图实证），拆开。
 			const int32_t page_n = static_cast<int32_t>(defs.size());
 			char pagebuf[24];
 			std::snprintf(pagebuf, sizeof(pagebuf), " [%02d/%02d]",
 				priv_index + 1, page_n);
-			priv_title_label.change_text(d.name + pagebuf);
+			// 标题「名人冒险家特权」已烘焙在 backgrnd，这里只画页码 [nn/NN]。
+			priv_title_label.change_text(pagebuf);
+			// 左右箭头由 BtLeft/BtRight 贴图绘制（位于特权名行两侧），文本只放特权名。
+			priv_name_label.change_text(d.name);
+			// 「消耗名声」「限制次数」标签已烘焙，这里只画动态数值。
 			priv_cost_label.change_text(std::to_string(d.rep_cost));
 			priv_limit_label.change_text(priv_used_text());
 			std::string desc;
@@ -152,7 +178,8 @@ namespace ms
 		}
 		else
 		{
-			priv_title_label.change_text(Locale::text("family.priv_none"));
+			priv_title_label.change_text(" [00/00]");
+			priv_name_label.change_text(Locale::text("family.priv_none"));
 			priv_cost_label.change_text("");
 			priv_limit_label.change_text("");
 			priv_desc_label.change_text("");
@@ -217,6 +244,40 @@ namespace ms
 		LOG(LOG_DEBUG, "UIFamily: Use ordinal=" << d.ordinal);
 	}
 
+	void UIFamily::update()
+	{
+		// 四源深核 2026-11-24 P0：原生每帧按条件 SetEnable（Angel Draw@0x808f1a /
+		// 095 SetEnable@0x7b5128 / 192 @0x1235cf5），初始全置灰（OnCreate +28(0)）。
+		// UIElement.cpp:373 每帧会把非 MOUSEOVER 按钮强制回 NORMAL，故必须在此每帧覆盖。
+		if (!has_assets)
+			return;
+
+		auto set_btn = [&](Buttons id, bool enabled) {
+			auto it = buttons.find(id);
+			if (it != buttons.end() && it->second)
+				it->second->set_state(enabled ? Button::State::NORMAL : Button::State::DISABLED);
+		};
+
+		const FamilyInfoData& inf = info;
+		const bool in_family = inf.has_family();
+
+		// 使用特权（BtSpecial）：有学院 + 当前名声够 + 该特权未用过才可点。
+		const auto& defs = FamilyModel::get().privileges();
+		bool can_use = false;
+		if (in_family && priv_index >= 0 && priv_index < static_cast<int32_t>(defs.size()))
+		{
+			const FamilyPrivilegeDef& d = defs[priv_index];
+			can_use = (inf.cur_rep >= d.rep_cost) && !FamilyModel::get().is_used(d.ordinal);
+		}
+		set_btn(BtSpecial, can_use);
+
+		// 同学登记 / 家训编辑（BtJunior/BtPrecept）：原生初始置灰，有学院后可点。
+		set_btn(BtJunior, in_family);
+		set_btn(BtPrecept, in_family);
+
+		UIDragElement<PosFAMILY>::update();
+	}
+
 	void UIFamily::draw(float inter) const
 	{
 		if (!has_assets) return;
@@ -226,10 +287,25 @@ namespace ms
 		junior_label.draw(position + Point<int16_t>(92, 78));
 		rep_label.draw(position + Point<int16_t>(212, 108));
 		today_label.draw(position + Point<int16_t>(212, 126));
-		priv_title_label.draw(position + Point<int16_t>(112, 156));
-		priv_cost_label.draw(position + Point<int16_t>(140, 180));
-		priv_limit_label.draw(position + Point<int16_t>(214, 180));
-		priv_desc_label.draw(position + Point<int16_t>(10, 200));
+		// 四源深核 2026-11-24 真机并排网格对拍（正确端 学院.png 227×392）：
+		// 标题行 y≈158-172、特权名行 y≈175-188、消耗/限制行 y≈195、描述 y≈213。
+		// 旧值 cost=180 与特权名行(171-186)碰撞是文字重叠的真正根因，一次按原生行带重排。
+		// 真机 PIL 实测 2026-11-24：褐色标题 y151-178 vs 正确端 y150-177（差1px，在容差内），
+		// 特权名行同步对齐。不再移动（放大图的"重叠"是抗锯齿边缘，非真实压字）。
+		// 「名人冒险家特权」标题已烘焙在 backgrnd，这里只画动态页码，右对齐贴标题右侧
+		// （正确端页码墨迹 x≈180-215；RIGHT 对齐 draw x=214）。
+		priv_title_label.draw(position + Point<int16_t>(205, 156));
+		// 特权名居中落在烘焙的白输入框 x15-208 内（正确端墨迹 x47-176）。
+		// 真机量测：draw y=174 时墨迹底 y=191 超出框底 y=188 约3px，上移到 171。
+		priv_name_label.draw(position + Point<int16_t>(112, 171));
+		// 真机 PIL 测量 2026-11-24：正确端「300」在 x98-116（紧贴"消耗名声"标签右侧），
+		// 「0/1」在 x186-204；当前窗比正确端整体 +3px（224 vs 227 宽）。旧值 140/214
+		// 把 300 推到"限制次数"标签框上造成压字。按目标右边缘 119/207 重定位。
+		// 真机量测：消耗值右缘 x121 越过框右 x119，收 2px；限制值 x208 在框内保持。
+		priv_cost_label.draw(position + Point<int16_t>(116, 195));
+		priv_limit_label.draw(position + Point<int16_t>(206, 195));
+		// 描述区烘焙白底 x≈14-209；正确端文字墨迹起 x≈18。左起点 10 会贴到框边框外。
+		priv_desc_label.draw(position + Point<int16_t>(18, 213));
 		UIElement::draw_buttons(inter);
 	}
 
@@ -282,7 +358,7 @@ namespace ms
 				}, 100, true);
 		} else if (keycode == 'T' || keycode == 't') {
 			OpenFamilyPedigreePacket().dispatch();
-			UI::get().emplace<UIFamilyTree>();
+			open_window_gated<UIFamilyTree>("FamilyTree", "FamilyTree");
 			LOG(LOG_DEBUG, "UIFamily: Tree");
 		} else if (keycode == 'O' || keycode == 'o') {
 			OpenFamilyPacket().dispatch();
@@ -331,7 +407,7 @@ namespace ms
 			deactivate();
 		else if (id == BtTree) {
 			OpenFamilyPedigreePacket().dispatch();
-			UI::get().emplace<UIFamilyTree>();
+			open_window_gated<UIFamilyTree>("FamilyTree", "FamilyTree");
 		} else if (id == BtJunior) {
 			std::string pre;
 			if (auto ci = UI::get().get_element<UICharInfo>())

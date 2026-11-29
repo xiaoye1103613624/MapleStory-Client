@@ -31,6 +31,7 @@ namespace ms
 		UIFamily();
 
 		void draw(float inter) const override;
+		void update() override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 		UIElement::Type get_type() const override;
 
@@ -58,7 +59,8 @@ namespace ms
 		Text junior_label;		// 同学 0/2
 		Text rep_label;			// 名声度 值
 		Text today_label;		// 今天获得的名声 +值
-		Text priv_title_label;	// 特权名（计数框行）
+		Text priv_title_label;	// 特权框标题：名人冒险家特权 [nn/NN]（居中，固定文字+页码）
+		Text priv_name_label;		// 特权名行：◀ 特权名 ▶（左右箭头按钮 BtLeft/BtRight 同位）
 		Text priv_cost_label;		// 消耗名声 值（右对齐）
 		Text priv_limit_label;	// 限制次数 值（右对齐）
 		Text priv_desc_label;		// 描述（多行）
