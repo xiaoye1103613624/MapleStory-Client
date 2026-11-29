@@ -67,6 +67,11 @@ namespace ms
 		EquipSlot::Id slot_by_position(Point<int16_t> position) const;
 		void set_pet_panel(bool open);
 		void change_pet_tab(uint16_t tabid);
+		// 2026-11-26：机器人 / 神秘装备栏底部展开按钮（仿宠物面板开合）。
+		void set_android_panel(bool open);
+		void set_mystic_panel(bool open);
+		// 宠物装备面板当前绘制原点（迁移后挂在机器人 UI 上）。
+		Point<int16_t> pet_draw_origin() const;
 		// 本格对当前角色是否存在（不可用 = 原生对该格逐像素改色，见 evidence §6）。
 		bool slot_available(EquipSlot::Id slot) const;
 		// 从底图裁出可判定槽位的改色版本，与 TINTABLE_SLOTS 一一对应。
@@ -123,7 +128,12 @@ namespace ms
 			BT_PET_TAB0,
 			BT_PET_TAB1,
 			BT_PET_TAB2,
-			BT_PET_TABE
+			BT_PET_TABE,
+			// 机器人 / 神秘装备栏开合（原生 BtArcEqp / BtAutEqp 资源，底部）。
+			BT_ANDROID_SHOW,
+			BT_ANDROID_HIDE,
+			BT_MYSTIC_SHOW,
+			BT_MYSTIC_HIDE
 		};
 
 		const Inventory& inventory;
@@ -158,6 +168,16 @@ namespace ms
 		bool pet_slot_available() const;
 
 		EquipSlot::Id selected_eqslot = EquipSlot::Id::NONE;
+
+		// 2026-11-26：机器人 / 神秘装备栏底部展开态（默认收起，点按钮展开）。
+		bool android_panel_open = false;
+		// 2026-11-28：神秘装备槽恢复默认可见（吸附角色装备栏左侧）。
+		// 11-26 改成按钮开合+默认收起后用户报「神秘/机器人槽都不显示了」。
+		// 机器人仍由底栏按钮开合（默认收起）；神秘回到常驻，收起逻辑保留给按钮。
+		bool mystic_panel_open = true;
+		// 侧栏定位缓存：sync_side_panels() 写，宠物绘制/命中读（UIElement::position 为 protected）。
+		Point<int16_t> android_panel_pos = Point<int16_t>(0, 0);
+		Point<int16_t> mystic_panel_pos = Point<int16_t>(0, 0);
 
 		// 宠物装备面板（Equip/pet）显隐 + 溢出后的命中区
 		bool pet_panel_open = false;

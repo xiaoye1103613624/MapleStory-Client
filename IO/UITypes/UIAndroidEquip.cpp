@@ -296,12 +296,8 @@ namespace ms
 
 	void UIAndroidEquip::toggle_active()
 	{
-		if (auto host = UI::get().get_element<UIEquipInventory>())
-		{
-			host->toggle_active();
-			return;
-		}
-
+		// 2026-11-26：机器人栏改由角色装备栏底部按钮开合，侧窗自身点击/ESC
+		// 不再转发关主窗（原来点侧窗会连带关掉角色装备栏）。
 		clear_tooltip();
 		UIElement::toggle_active();
 	}

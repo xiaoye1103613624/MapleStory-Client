@@ -38,8 +38,15 @@ namespace ms
 		backgrnd = Texture(bg);
 		dimension = backgrnd.get_dimensions();
 
+		// 192 UIWindow4.img/Equip/totem/backgrnd 实测 origin=(70,35)（接近位图中心），
+		// 若裸 emplace，Sprite::draw 会以 position 为锚点再减 origin，位图左缘落到
+		// position-70 —— 宿主 anchor_right_of_box 把 position 放在角色装备栏右缘后，
+		// 图腾整个压在装备栏上方（用户 2026-11-25 反馈）。
+		// 与 UIAndroidEquip.cpp:57 同法：DrawArgument(origin) 把 position 钉成位图
+		// 左上角，使 anchor_right_of_box 的「贴右缘/顶边齐」、CELLS 图标绘制、
+		// slot_by_position 命中区、is_in_range 四者全部以同一左上角系对齐。
 		if (bg)
-			sprites.emplace_back(bg);
+			sprites.emplace_back(bg, DrawArgument(backgrnd.get_origin()));
 
 		load_icons();
 	}

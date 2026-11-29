@@ -42,6 +42,8 @@
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../../Util/Misc.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
+#include <fstream>
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -67,6 +69,24 @@ namespace ms
 		// 页签专用：TwoSpriteButton 的 normal 态取 nsrc、选中态（mouseOver/pressed）取 ssrc，
 		// 位置是 anchor（左上角 + origin），所以这里按「贴图左上角」给坐标再补 origin —— 与
 		// ms::try_maple_btn 同一口径。缺件 → 不创建 + 一行 diag，绝不静默落 (0,0)。
+		// 2026-11-26：Tab/enabled|disabled/<n> 是裸 canvas（无 normal/0 子层），
+		// 不能走 try_maple_btn；按 TwoSpriteButton 直接吃两个 Texture 的口径建钮。
+		bool try_tab_canvas_btn(std::map<uint16_t, std::unique_ptr<Button>>& buttons, uint16_t id,
+			nl::node normal, nl::node selected, Point<int16_t> topleft, const std::string& site)
+		{
+			if (!UiAssetResolve::usable(normal) || !UiAssetResolve::usable(selected))
+			{
+				UiAssetResolve::diag_once("tab canvas missing " + site + " id=" + std::to_string(id),
+					"node=" + normal.name() + " -> skipped");
+				return false;
+			}
+			Point<int16_t> origin = Texture(normal).get_origin();
+			buttons[id] = std::make_unique<TwoSpriteButton>(normal, selected,
+				Point<int16_t>(static_cast<int16_t>(topleft.x() + origin.x()),
+					static_cast<int16_t>(topleft.y() + origin.y())));
+			return true;
+		}
+
 		bool try_pet_tab_btn(std::map<uint16_t, std::unique_ptr<Button>>& buttons, uint16_t id,
 			nl::node src, Point<int16_t> topleft, const std::string& site)
 		{
@@ -238,6 +258,42 @@ namespace ms
 				Point<int16_t>(static_cast<int16_t>(right + 152), static_cast<int16_t>(bottom - 22)), "equip BtPetEquipHide");
 		}
 
+		// 2026-11-26：底部机器人 / 神秘栏开合按钮。
+		// 机器人用 192 原生 UIWindow4.img/Equip/Tab/enabled|disabled/3（智能器页签），
+		// 神秘用 Equip/Equip/BtAutEqp（奥术之力原生入口）。
+		{
+			// 2026-11-28 二次修正：equip_native_root() 返回的就是 UIWindow4.img/Equip
+			// 本体（见 UiAssetResolve.cpp:144），不能再 ["Equip"] 多取一层——否则
+			// Tab 变成 Equip/Equip/Tab（不存在）→ 机器人按钮 skipped；BtAutEqp 变成
+			// Equip/Equip/Equip/BtAutEqp（也不存在）。上一轮"补 Equip 层"是错上加错。
+			// orange-wz 实测真实结构（相对 UIWindow4.img）：
+			//   Equip/Tab/enabled|disabled/0..7  ← 机器人开合页签在这
+			//   Equip/Equip/BtAutEqp             ← 神秘开合按钮在这（奥术之力美术）
+			// 2026-11-28 三次修正：equip_native_root()/window4("Equip") 在本包会
+			// 回退到 UIWindow.img/Equip（无 Tab）→ Tab/3 取空 → 按钮 skipped
+			// （_ui_asset_diag.log 实锤 "tab canvas missing ... node= -> skipped"）。
+			// 直接硬编码 UIWindow4.img/Equip，绕过判定，确保按钮节点可见。
+			nl::node u4equip = nl::nx::UI["UIWindow4.img"]["Equip"];
+			nl::node tab_on = u4equip["Tab"]["enabled"]["3"];
+			nl::node tab_off = u4equip["Tab"]["disabled"]["3"];
+			nl::node aut = u4equip["Equip"]["BtAutEqp"]
+				? u4equip["Equip"]["BtAutEqp"]
+				: (u4equip["BtAutEqp"] ? u4equip["BtAutEqp"] : Equip["BtAutEqp"]);
+
+			const int16_t bottom2 = bg_dimensions.y();
+			// 用户裁决 6px：本组按钮左缘离主窗左缘 6px（x=6），落在底栏左侧
+			// BtDetail/BtCashshop 已停用空区，与宠物按钮同处底带、互不重叠。
+			// 智能器页签 43x19：两态分别作 normal/selected（展开时高亮态）。
+			// 视觉矩形 = topleft（try_maple_btn / try_tab_canvas_btn 都已把 origin 补偿掉）。
+			// 智能器 43x19 放 y=268..287；奥术入口 57x13 放 y=288..301；均在 304 窗内、不重叠。
+			try_tab_canvas_btn(buttons, Buttons::BT_ANDROID_SHOW, tab_off, tab_on,
+				Point<int16_t>(6, static_cast<int16_t>(bottom2 - 36)), "equip Tab/3(android show)");
+			try_maple_btn(buttons, Buttons::BT_MYSTIC_SHOW, aut,
+				Point<int16_t>(6, static_cast<int16_t>(bottom2 - 16)), "equip BtAutEqp(mystic show)");
+			// 2026-11-28：不再创建同位置 HIDE 按钮（双按钮 active 切换是开合失效根因）。
+			// SHOW 按钮兼作 toggle：点击按当前状态取反；按钮美术保持常态。
+		}
+
 		base_dimension = bg_dimensions;
 
 		const int16_t expanded_x = static_cast<int16_t>(pet_panel_pos.x() + pet_backgrnd.width());
@@ -251,6 +307,8 @@ namespace ms
 
 		dimension = bg_dimensions;
 		dragarea = Point<int16_t>(bg_dimensions.x(), 20);
+		// 多分辨率：首次打开（未拖过）按当前视口居中；角锚侧栏不动。
+		center_if_position_unset(dimension);
 
 		build_disabled_cells();
 		build_pet_disabled_cells();
@@ -264,10 +322,13 @@ namespace ms
 	{
 		draw_sprites(alpha);
 
-		// 宠物装备面板底图（Equip/pet，槽名已烤进贴图，不再用 Text 重画）
+		// 宠物装备面板底图（Equip/pet，槽名已烤进贴图，不再用 Text 重画）。
+		// 2026-11-26：机器人栏展开时宠物画在机器人 UI 上（底对齐面板原点），
+		// 机器人收起时回落主栏原点（pet_panel_pos 原口径）。
+		const Point<int16_t> pet_origin = android_panel_open ? pet_draw_origin() : (position + pet_panel_pos);
 		if (pet_panel_open)
 		{
-			pet_backgrnd.draw(position + pet_panel_pos);
+			pet_backgrnd.draw(pet_origin);
 
 			// 不可用宠物格：与主窗 disabled 同构 —— 对同一张 Equip/pet 底图的该格
 			// 逐像素改色（不是平涂、不是另一张图）。判据来自运行期「当前页是否召唤
@@ -281,7 +342,7 @@ namespace ms
 						continue;
 
 					const TintedRect& r = PET_TINT_CELLS[i];
-					pet_disabled_cells[i].draw(position + pet_panel_pos + Point<int16_t>(r.x, r.y));
+					pet_disabled_cells[i].draw(pet_origin + Point<int16_t>(r.x, r.y));
 				}
 			}
 		}
@@ -340,7 +401,7 @@ namespace ms
 				Point<int16_t> cell = pet_panel_pos
 					+ Point<int16_t>(PetBodyPart::CELLS[i].x, PetBodyPart::CELLS[i].y);
 				it->second->set_cell(cell);
-				it->second->draw_at(position);
+				it->second->draw_at(android_panel_open ? android_panel_pos : position);
 			}
 		}
 	}
@@ -386,6 +447,17 @@ namespace ms
 		case Buttons::BT_PET_TAB2:
 			change_pet_tab(id);
 			return Button::State::IDENTITY;
+		// 2026-11-28 三次修正：SHOW/HIDE 双按钮同位置靠 set_active 切换，
+		// 真机反馈「无法展开/收起」。改为单按钮 toggle：同位置只留一个命中点，
+		// 点击直接按当前开合状态取反，彻底消除双按钮 active 切换隐患。
+		case Buttons::BT_ANDROID_SHOW:
+		case Buttons::BT_ANDROID_HIDE:
+			set_android_panel(!android_panel_open);
+			return Button::State::NORMAL;
+		case Buttons::BT_MYSTIC_SHOW:
+		case Buttons::BT_MYSTIC_HIDE:
+			set_mystic_panel(!mystic_panel_open);
+			return Button::State::NORMAL;
 		default:
 			break;
 		}
@@ -520,9 +592,7 @@ namespace ms
 			}
 			else if (keycode == 'V' || keycode == 'v')
 			{
-				auto ui = UI::get().get_element<UIViciousHammer>();
-				if (!ui) ui = UI::get().emplace<UIViciousHammer>();
-				else if (!ui->is_active()) ui->makeactive();
+				open_window_gated<UIViciousHammer>("ViciousHammer", "ViciousHammer");
 			}
 		}
 	}
@@ -641,9 +711,10 @@ namespace ms
 		// 分流后删除：永不再打开 Addon。
 		deactivate_side(UI::get().get_element<UIAddonEquip>());
 
+		// 2026-11-26：机器人 / 神秘栏改由底部按钮开合；默认收起，不再常驻显示。
 		Optional<UIAndroidEquip> android;
 
-		if (have_android_src)
+		if (have_android_src && android_panel_open)
 		{
 			android = UI::get().get_element<UIAndroidEquip>();
 
@@ -655,15 +726,19 @@ namespace ms
 				if (!android->is_active())
 					android->makeactive();
 
-				android->anchor_left_of(*this, 0);
+				// 底边与主栏 base_dimension 对齐（不再顶对齐），贴左侧。
+				android->anchor_left_bottom_of_box(position, base_dimension, 0);
+				android_panel_pos = android->get_position();
 			}
 		}
 		else
 		{
 			deactivate_side(UI::get().get_element<UIAndroidEquip>());
+			android = Optional<UIAndroidEquip>(static_cast<UIAndroidEquip*>(nullptr));
+			android_panel_pos = Point<int16_t>(0, 0);
 		}
 
-		if (have_mystic_src)
+		if (have_mystic_src && mystic_panel_open)
 		{
 			auto mystic = UI::get().get_element<UIMysticBadge>();
 
@@ -675,15 +750,19 @@ namespace ms
 				if (!mystic->is_active())
 					mystic->makeactive();
 
+				// 神秘紧贴机器人 UI 左侧；机器人未展开时贴主栏左侧（均为底对齐时的横向紧贴）。
 				if (android)
 					mystic->anchor_left_of(*android, 0);
 				else
-					mystic->anchor_left_of(*this, 0);
+					// 机器人收起时神秘贴主栏左侧、底边同样对齐（避免跳到顶对齐）。
+					mystic->anchor_left_bottom_of_box(position, base_dimension, 0);
+				mystic_panel_pos = mystic->get_position();
 			}
 		}
 		else
 		{
 			deactivate_side(UI::get().get_element<UIMysticBadge>());
+			mystic_panel_pos = Point<int16_t>(0, 0);
 		}
 
 		if (have_totem_src)
@@ -699,6 +778,15 @@ namespace ms
 					totem->makeactive();
 
 				totem->anchor_right_of_box(position, base_dimension, 0);
+
+				// 2026-11-28：宠物面板展开时盖在图腾槽位上方，UIStateGame::send_cursor
+				// 每帧只把光标派发给唯一 get_front 元素 → 命中宠物面板而非图腾，
+				// UITotemEquip::send_cursor(show_equip) 不被调用 → 图腾 tooltip 消失；
+				// 收缩宠物面板后图腾露出才恢复（用户实拍）。宠物展开时强制把图腾
+				// 置顶，保证 get_front 命中图腾、tooltip 正常。仅在 pet 展开时触发，
+				// 避免常驻置顶干扰其它窗点击。
+				if (pet_panel_open)
+					UI::get().bring_to_front(UITotemEquip::TYPE);
 			}
 		}
 		else
@@ -902,6 +990,38 @@ namespace ms
 		dimension = pet_panel_open ? expanded_dimension : base_dimension;
 	}
 
+	// 2026-11-26：机器人栏开合（仿 set_pet_panel）。展开时拉起侧栏并重定位，
+	// 收起时 deactivate；实际绘制/命中由 sync_side_panels 的展开态决定。
+	void UIEquipInventory::set_android_panel(bool open)
+	{
+		android_panel_open = open;
+
+		// 2026-11-28：单按钮 toggle 后，SHOW 按钮恒 active（不再按 open 禁用）。
+		// 原实现 set_active(!open) 会在展开后把唯一按钮 disable → 再也无法收起。
+
+		// 宠物面板挂在机器人 UI 上：机器人收起时宠物也一起收起。
+		if (!open && pet_panel_open)
+			set_pet_panel(false);
+
+		sync_side_panels();
+	}
+
+	void UIEquipInventory::set_mystic_panel(bool open)
+	{
+		mystic_panel_open = open;
+
+		// 2026-11-28：同 set_android_panel，单按钮 toggle 恒 active；
+		// 原 set_active(!open) 在展开后禁用唯一按钮 → 无法收起。
+
+		sync_side_panels();
+	}
+
+	Point<int16_t> UIEquipInventory::pet_draw_origin() const
+	{
+		// 宠物装备迁移后画在机器人 UI 上：原点 = 机器人面板左上角 + 主栏内相对偏移。
+		return android_panel_pos + pet_panel_pos;
+	}
+
 	void UIEquipInventory::change_pet_tab(uint16_t tabid)
 	{
 		if (tabid < Buttons::BT_PET_TAB0 || tabid >= Buttons::BT_PET_TABE)
@@ -975,12 +1095,14 @@ namespace ms
 		if (!parts)
 			return 0;
 
+		// 2026-11-26：命中区与绘制同源 —— 机器人栏展开时宠物挂在机器人 UI 上。
+		const Point<int16_t> host = android_panel_open ? android_panel_pos : position;
 		for (size_t i = 0; i < n && i < PetBodyPart::CELL_COUNT; i++)
 		{
 			Point<int16_t> cell = pet_panel_pos
 				+ Point<int16_t>(PetBodyPart::CELLS[i].x, PetBodyPart::CELLS[i].y);
-			Rectangle<int16_t> rect(position + cell,
-				position + cell + Point<int16_t>(Icon::cell_width, Icon::cell_height));
+			Rectangle<int16_t> rect(host + cell,
+				host + cell + Point<int16_t>(Icon::cell_width, Icon::cell_height));
 			if (rect.contains(cursorpos))
 				return parts[i];
 		}
