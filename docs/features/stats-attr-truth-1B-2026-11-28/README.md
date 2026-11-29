@@ -118,6 +118,19 @@ DB inventoryitems characterid=1/inventorytype=5 position=31 → itemid 5000000�
 **live exe SHA = build = EC1C10FC8F766D5A5272C20F91EAB7690C563DC5924954939FD1A5FBDA9F57B0**（8秒后复核未回滚）。
 String/Cash.img 保持 27CE8775、String/Etc.img 保持 A02BFB18。
 
+## 2026-11-29 10:30 可移植项 padR/madR + 技能系统设计
+用户拍板"可移植的移植，补全服务端和客户端逻辑"。
+- 服务端链路已完整（子代理+实测）：CombatStatType.java:28/30 PAD_R/MAD_R → PotentialStatProvider.java:94-95 incPADr/incMADr → Resolver → CombatStatProfile.java:28/30 → 0x175 下发；CombatPanelStats.h:24-25 有 pad_r/mad_r。
+- 客户端此前无显示位。本次补全：UIStatsInfo.h StatLabel 加 PAD_RATE/MAD_RATE；UIStatsInfo.cpp dets[] 加 row10（底图 layout_cn.json 有 dL_txt_10/dR_txt_10 标签位）、Text 初始化、v4_detail_rows 绘制列表、update_all_stats 从 cps.pad_r/mad_r 赋值（未 synced 显"-"）。
+- build_port_20261129.bat EXITCODE=0；_deploy_port.ps1 部署。
+- **live exe SHA = build = 7DD99F788983AC96CBC313FAAFC8516C9175D30C91585342048FAFFFCFE9568D**（8秒复核未回滚）。Cash.img=27CE8775 / Etc.img=A02BFB18 保持。
+
+### 技能/被动 buff 属性系统设计（架构答复，未改代码）
+服务端已有天然扩展点：CombatProfileService.java:23-34 注册 EXTRA_PROVIDERS（6 个 CombatStatProvider），:44-59 collect 聚合；CombatStatModifier.java:6-15 record(type,value,source,sourceId,priority) 支持来源追溯+优先级。
+关键现状：BuffStatProvider.java:15-19、TalentStatProvider.java:12-16、SkillModProvider.java:11-17 均为**空占位**（返回空/0），正是自定义被动技能系统的接入点。
+稳如泰山：StatEffect.java:564-568 已把 Hero/Paladin/DarkKnight 的 STANCE 写入 BuffStat.STANCE（服务端有 buff 数据），但 0x175 stance_prop 写死0、未从 buff 聚合 → 面板显示的是错位/占位值。
+经验加成：Character.java:230 expRate=1、:4882 getExpRate()、:6635 等级加成 —— 与 CombatStat 体系是两套，需单独接。
+
 ## 剩余真机验收（用户侧）
 - 重启客户端加载新 exe+Etc.img（登录器可能回滚 exe，重启后核对 live SHA 仍为 CA108C02...）。
 - 真机确认：详细属性真值、图标落格、tooltip 显示「灵魂结晶/星星」、伤害乘区生效。
