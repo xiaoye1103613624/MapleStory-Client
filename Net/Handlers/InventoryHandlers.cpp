@@ -66,6 +66,8 @@ namespace ms
 			if (!iteminventory->is_active())
 				iteminventory->makeactive();
 			iteminventory->set_arrange_button(type, true);
+			// 合并结果会把道具压实到 1..N，必须重载图标，否则旧槽位图标残留。
+			iteminventory->refresh_after_sort();
 		}
 	}
 
@@ -82,7 +84,7 @@ namespace ms
 			if (!iteminventory->is_active())
 				iteminventory->makeactive();
 			iteminventory->set_arrange_button(type, false);
-			iteminventory->clear_new();
+			iteminventory->refresh_after_sort();
 		}
 	}
 
@@ -104,9 +106,12 @@ namespace ms
 
 		std::vector<Mod> mods;
 
-		int8_t size = recv.read_byte();
+		// 服务端 modifyInventory 的条目数写在**单字节**里（无符号协议字段）。
+		// 整理/合并一次可下发 2×N 条（remove+add），多页可达 192~384 条，
+		// 用有符号 int8_t 读会变负数 → 循环一次都不跑 → 整理"看起来没反应"。
+		uint8_t size = static_cast<uint8_t>(recv.read_byte());
 
-		for (int8_t i = 0; i < size; i++)
+		for (uint8_t i = 0; i < size; i++)
 		{
 			Mod mod;
 			mod.mode = recv.read_byte();

@@ -1732,10 +1732,18 @@ namespace ms
 
 	void UIItemInventory::refresh_after_sort()
 	{
-		// 整理/合并结果把所有槽位重排到 1..N；展开态回到第 1 页，
-		// 再按服务端最终槽位增量重建图标（ID 变化才换 Icon，拖拽指针不悬空）。
+		// 2026-11-26 一次性全修：整理/聚集是**全页签**操作（服务端
+		// InventoryMergeHandler.java:65 / InventorySortHandler.java:315 都遍历
+		// 1..getSlotLimit()），物品压实到 1..N 后应停留在用户当前所在页，
+		// 让用户看到第 2 页的操作结果。旧代码无条件 apply_page(1) 会把
+		// 第 2 页的聚集/整理变成"返回上一页/看起来没生效"。
+		// apply_page 内部已 clamp 到 [1, page_count()]：整理后页数变少时才回退，
+		// 页数不变则原地刷新，符合用户"第二页也能聚集/整理"的预期。
 		if (full_enabled)
-			apply_page(1);
+		{
+			int16_t cur = static_cast<int16_t>(full_page_offset / max_full_slots) + 1;
+			apply_page(cur);
+		}
 		else
 			load_icons();
 

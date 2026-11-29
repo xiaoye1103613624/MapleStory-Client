@@ -55,6 +55,8 @@ namespace ms
 		void set_sort(bool enabled);
 		void change_tab(InventoryType::Id type);
 		void clear_new();
+		// 服务端整理/合并后整槽位重排：重载图标并回到第 1 页（对齐原生整理回首页）。
+		void refresh_after_sort();
 
 		int16_t get_selected_slot() const { return selected_slot; }
 		InventoryType::Id get_tab() const { return tab; }

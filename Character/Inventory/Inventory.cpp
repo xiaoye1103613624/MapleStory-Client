@@ -296,6 +296,16 @@ namespace ms
 
 		EquipSlot::Id eqslot = cloth.get_eqslot();
 
+		// 2026-11-28：第二项链。项链 islot=Pe 恒归一到 PENDANT1（EquipSlot.cpp:203），
+		// 原 find_equipslot 无 PENDANT1→PENDANT2 补位（不像 RING/TOTEM），导致
+		// PENDANT1 已占、PENDANT2 空着时双击自动穿仍只选 PENDANT1 → 第二项链穿不上。
+		if (eqslot == EquipSlot::Id::PENDANT1)
+		{
+			if (!has_equipped(EquipSlot::Id::PENDANT2))
+				return EquipSlot::Id::PENDANT2;
+			return EquipSlot::Id::PENDANT1;
+		}
+
 		if (eqslot == EquipSlot::Id::RING1)
 		{
 			// 高版本序靠后：先填 RING2→3→4→1，再填 sidecar RING5→6。
