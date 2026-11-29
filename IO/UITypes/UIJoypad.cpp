@@ -38,6 +38,13 @@ namespace ms
 		nl::node JoyPad = nl::nx::UI["UIWindow.img"]["JoyPad"];
 		nl::node Basic = nl::nx::UI["Basic.img"];
 
+		if (!JoyPad || !JoyPad["backgrnd_classic"])
+		{
+			LOG(LOG_WARN, "UIJoypad: missing — SoftKey shell 预留");
+			active = false;
+			return;
+		}
+
 		backgrnd[true] = JoyPad["backgrnd_alternative"];
 		backgrnd[false] = JoyPad["backgrnd_classic"];
 
@@ -52,6 +59,7 @@ namespace ms
 		}
 
 		dimension = backgrnd[alternative_settings].get_dimensions();
+		center_if_position_unset(dimension);
 	}
 
 	void UIJoypad::draw(float inter) const

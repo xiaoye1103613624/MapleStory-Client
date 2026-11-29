@@ -27,10 +27,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("MonsterCarnival");
-		if (!root) {
-			LOG(LOG_WARN, "UIMonsterCarnival: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIMonsterCarnival: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		if (root["backgrnd"]) {
 			backgrnd = Texture(root["backgrnd"]);

@@ -42,7 +42,8 @@ namespace ms
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Admin");
 		if (!root) {
-			LOG(LOG_WARN, "UIAdmin: missing");
+			LOG(LOG_WARN, "UIAdmin: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 		has_assets = true;

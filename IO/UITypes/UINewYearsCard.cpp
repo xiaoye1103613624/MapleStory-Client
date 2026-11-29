@@ -32,7 +32,8 @@ namespace ms
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("NewYearsCard");
 		if (!root) {
-			LOG(LOG_WARN, "UINewYearsCard: missing");
+			LOG(LOG_WARN, "UINewYearsCard: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 		has_assets = true;
@@ -108,15 +109,31 @@ namespace ms
 			begin_compose();
 		else if (keycode == 'M' || keycode == 'm')
 		{
-			auto ui = UI::get().get_element<UIMemo>();
-			if (!ui) ui = UI::get().emplace<UIMemo>();
-			else if (!ui->is_active()) ui->makeactive();
+			if (UiAssetResolve::usable(UiAssetResolve::window("Memo")))
+			{
+				auto ui = UI::get().get_element<UIMemo>();
+				if (!ui) ui = UI::get().emplace<UIMemo>();
+				else if (!ui->is_active()) ui->makeactive();
+			}
+			else
+			{
+				UiAssetResolve::diag_once("newyearscard Memo",
+					"Memo missing — SoftKey shell 预留");
+			}
 		}
 		else if (keycode == 'W' || keycode == 'w')
 		{
-			auto ui = UI::get().get_element<UIWedding>();
-			if (!ui) ui = UI::get().emplace<UIWedding>();
-			else if (!ui->is_active()) ui->makeactive();
+			if (UiAssetResolve::usable(UiAssetResolve::window("Wedding")))
+			{
+				auto ui = UI::get().get_element<UIWedding>();
+				if (!ui) ui = UI::get().emplace<UIWedding>();
+				else if (!ui->is_active()) ui->makeactive();
+			}
+			else
+			{
+				UiAssetResolve::diag_once("newyearscard Wedding",
+					"Wedding missing — SoftKey shell 预留");
+			}
 		}
 	}
 

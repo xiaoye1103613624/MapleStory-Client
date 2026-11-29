@@ -31,7 +31,8 @@ namespace ms
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Minigame");
 		if (!root) {
-			LOG(LOG_WARN, "UIMinigame: missing");
+			LOG(LOG_WARN, "UIMinigame: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 		has_assets = true;

@@ -27,10 +27,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("RpsGame");
-		if (!root) {
-			LOG(LOG_WARN, "UIRpsGame: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIRpsGame: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		nl::node bg = root["backgrnd"] ? root["backgrnd"] : root["backgrd"];
 		if (bg) {

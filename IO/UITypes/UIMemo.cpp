@@ -27,7 +27,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Memo");
-		if (!root) { LOG(LOG_WARN, "UIMemo: missing"); return; }
+		if (!root) { LOG(LOG_WARN, "UIMemo: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		if (root["backgrnd"]) {
 			backgrnd = Texture(root["backgrnd"]);
@@ -43,6 +43,7 @@ namespace ms
 		if (root["BtOpen"]) buttons[BtOpen] = std::make_unique<MapleButton>(root["BtOpen"], Point<int16_t>(20, by));
 		if (root["BtSave"]) buttons[BtSave] = std::make_unique<MapleButton>(root["BtSave"], Point<int16_t>(100, by));
 		if (root["BtDelete"]) buttons[BtDelete] = std::make_unique<MapleButton>(root["BtDelete"], Point<int16_t>(180, by));
+		center_if_position_unset(dimension);
 		LOG(LOG_DEBUG, "UIMemo: open");
 #endif
 	}

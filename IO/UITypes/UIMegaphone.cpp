@@ -38,7 +38,7 @@ UIArtMegaphone::UIArtMegaphone() {
 	position = Point<int16_t>(200, 160); dimension = Point<int16_t>(435, 182); dragarea = Point<int16_t>(435, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("ArtMegaphone");
-	if (!root) { LOG(LOG_WARN, "UIArtMegaphone: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIArtMegaphone: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["backgrnd"]) {
 		backgrnd = Texture(root["backgrnd"]);
@@ -78,7 +78,7 @@ UIAvatarMegaphone::UIAvatarMegaphone()
 	position = Point<int16_t>(300, 140); dimension = Point<int16_t>(196, 225); dragarea = Point<int16_t>(196, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("AvatarMegaphone");
-	if (!root) { LOG(LOG_WARN, "UIAvatarMegaphone: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIAvatarMegaphone: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["backgrnd"]) {
 		backgrnd = Texture(root["backgrnd"]);

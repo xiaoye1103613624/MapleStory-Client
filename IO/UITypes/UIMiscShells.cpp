@@ -206,7 +206,13 @@ void softkey_or_inv_set_item(TipFn tip_fn)
 bool load_window_bg(const char* name, Texture& out, Point<int16_t>& dim) {
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window(name);
-	if (!UiAssetResolve::usable(root)) return false;
+	if (!UiAssetResolve::usable(root))
+	{
+		UiAssetResolve::diag_once(
+			std::string("softkey shell ") + name,
+			std::string("SoftKey shell 预留 — root missing/unusable: ") + name);
+		return false;
+	}
 	// 多数窗用 backgrnd；UtilDlgEx* / QuestIcon 等用 t 顶片或 Cover；
 	// QuestAlarm 族用 backgrndmin/max（无单一 backgrnd）。
 	nl::node bg = root["backgrnd"] ? root["backgrnd"] : root["backgrd"];
@@ -215,7 +221,13 @@ bool load_window_bg(const char* name, Texture& out, Point<int16_t>& dim) {
 	if (!bg) bg = root["t"];
 	if (!bg) bg = root["Cover"];
 	if (!bg && root["0"]) bg = root["0"]["Cover"] ? root["0"]["Cover"] : root["0"]["backgrnd"];
-	if (!UiAssetResolve::usable(bg)) return false;
+	if (!UiAssetResolve::usable(bg))
+	{
+		UiAssetResolve::diag_once(
+			std::string("softkey shell bg ") + name,
+			std::string("SoftKey shell 预留 — no usable backgrnd: ") + name);
+		return false;
+	}
 	out = Texture(bg);
 	Point<int16_t> o = out.get_origin();
 	if (o.x() || o.y()) out.shift(o);
@@ -224,6 +236,31 @@ bool load_window_bg(const char* name, Texture& out, Point<int16_t>& dim) {
 #else
 	(void)name; (void)out; (void)dim; return false;
 #endif
+}
+
+// SoftKey / 调试壳开窗：缺素材则 diag + 跳过 emplace，避免空壳 active 静默占键。
+template <typename T, typename... Args>
+bool softkey_open_gated(const char* tag, const char* window_name, Args&&... args)
+{
+#ifdef USE_NX
+	nl::node root = UiAssetResolve::window(window_name);
+	if (!UiAssetResolve::usable(root))
+	{
+		UiAssetResolve::diag_once(
+			std::string("softkey open ") + tag,
+			std::string("SoftKey open skipped — 预留/missing: ") + tag);
+		LOG(LOG_WARN, "SoftKey: open skipped [" << tag << "] — asset unusable");
+		return false;
+	}
+#else
+	(void)tag; (void)window_name;
+#endif
+	auto ui = UI::get().get_element<T>();
+	if (!ui)
+		UI::get().emplace<T>(std::forward<Args>(args)...);
+	else if (!ui->is_active())
+		ui->makeactive();
+	return true;
 }
 
 // prefer_player_shop：优先 514* 个人店，否则 503* 雇佣商人（s9 ItemConstants）
@@ -297,7 +334,7 @@ UIReport::UIReport()
 	position = Point<int16_t>(320, 180); dimension = Point<int16_t>(154, 166); dragarea = Point<int16_t>(154, 20);
 	has_assets = load_window_bg("Report", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIReport: missing");
+	else { LOG(LOG_WARN, "UIReport: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 
 	// Report 背景 backgrnd(154x166) 已烘焙完整原生举报 UI：
@@ -392,7 +429,7 @@ UICoupon::UICoupon() : tip_label(Text::Font::A11M, Text::Alignment::LEFT, Color:
 	position = Point<int16_t>(280, 200); dimension = Point<int16_t>(266, 125); dragarea = Point<int16_t>(266, 20);
 	has_assets = load_window_bg("Coupon", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UICoupon: missing");
+	else { LOG(LOG_WARN, "UICoupon: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	// SoftKey → s9 CouponCodeHandler (RecvOpcode.COUPON_CODE=0xE6)
 	
@@ -420,7 +457,7 @@ UIClaim::UIClaim() : tip_label(Text::Font::A11M, Text::Alignment::LEFT, Color::N
 	has_assets = load_window_bg("Claim", backgrnd, dimension);
 	if (!has_assets) has_assets = load_window_bg("AdminClaim", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIClaim: missing");
+	else { LOG(LOG_WARN, "UIClaim: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		auto ask_msg = [this](const std::string& to) {
@@ -466,7 +503,7 @@ UIIncubator::UIIncubator() : tip_label(Text::Font::A11M, Text::Alignment::LEFT, 
 	position = Point<int16_t>(300, 180); dimension = Point<int16_t>(200, 160); dragarea = Point<int16_t>(200, 20);
 	has_assets = load_window_bg("Incubator", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIIncubator: missing");
+	else { LOG(LOG_WARN, "UIIncubator: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int16_t from_inv = 0;
@@ -559,7 +596,7 @@ UIRadio::UIRadio() {
 	update_screen(Constants::Constants::get().get_viewwidth(), Constants::Constants::get().get_viewheight());
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("Radio");
-	if (!root) { LOG(LOG_WARN, "UIRadio: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIRadio: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["On"]["0"]) tex_on = Texture(root["On"]["0"]);
 	if (root["Off"]["0"]) tex_off = Texture(root["Off"]["0"]);
@@ -614,7 +651,7 @@ UIKarmaScissors::UIKarmaScissors()
 	position = Point<int16_t>(320, 180); dimension = Point<int16_t>(178, 179); dragarea = Point<int16_t>(178, 20);
 	has_assets = load_window_bg("KarmaScissors", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIKarmaScissors: missing");
+	else { LOG(LOG_WARN, "UIKarmaScissors: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int16_t from_inv = 0;
@@ -701,8 +738,10 @@ UIEnchantSkill::UIEnchantSkill()
 	nl::node root = UiAssetResolve::window("EnchantSkill");
 	nl::node basic = nl::nx::UI["Basic.img"];
 	if (!root || !root["backgrnd"]) {
-		LOG(LOG_WARN, "UIEnchantSkill: missing EnchantSkill/backgrnd");
+		LOG(LOG_WARN, "UIEnchantSkill: missing EnchantSkill/backgrnd — SoftKey shell 预留");
+		UiAssetResolve::diag_once("EnchantSkill", "EnchantSkill missing — SoftKey shell 预留");
 		position = Point<int16_t>(300, 200);
+		active = false;
 		return;
 	}
 	has_assets = true;
@@ -995,7 +1034,7 @@ UIItemProtector::UIItemProtector()
 	position = Point<int16_t>(300, 180); dimension = Point<int16_t>(200, 160); dragarea = Point<int16_t>(200, 20);
 	has_assets = load_window_bg("ItemProtector", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIItemProtector: missing");
+	else { LOG(LOG_WARN, "UIItemProtector: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int16_t from_inv = 0;
@@ -1079,7 +1118,7 @@ UITeleport::UITeleport()
 	position = Point<int16_t>(280, 160); dimension = Point<int16_t>(260, 200); dragarea = Point<int16_t>(260, 20);
 	has_assets = load_window_bg("Teleport", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UITeleport: missing");
+	else { LOG(LOG_WARN, "UITeleport: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	refresh_tip();
 	{
@@ -1260,7 +1299,11 @@ UISpeedQuiz::UISpeedQuiz()
 	if (has_assets)
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	else
-		LOG(LOG_WARN, "UISpeedQuiz: missing SpeedQuiz backgrnd");
+	{
+		LOG(LOG_WARN, "UISpeedQuiz: missing SpeedQuiz backgrnd — SoftKey shell 预留");
+		active = false;
+		return;
+	}
 
 #ifdef USE_NX
 	{
@@ -1619,7 +1662,11 @@ UIInitialQuiz::UIInitialQuiz()
 	if (has_assets)
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	else
-		LOG(LOG_WARN, "UIInitialQuiz: missing InitialQuiz backgrnd");
+	{
+		LOG(LOG_WARN, "UIInitialQuiz: missing InitialQuiz backgrnd — SoftKey shell 预留");
+		active = false;
+		return;
+	}
 
 #ifdef USE_NX
 	{
@@ -1916,7 +1963,11 @@ UIAskPet::UIAskPet()
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	}
 	else
-		LOG(LOG_WARN, "UIAskPet: missing UtilDlgEx_Pet/Avatar backgrnd");
+	{
+		LOG(LOG_WARN, "UIAskPet: missing UtilDlgEx_Pet/Avatar backgrnd — SoftKey shell 预留");
+		active = false;
+		return;
+	}
 
 #ifdef USE_NX
 	{
@@ -2317,7 +2368,12 @@ UIDimensionalMirror::UIDimensionalMirror()
 	}
 #endif
 	if (!has_assets)
-		LOG(LOG_WARN, "UIDimensionalMirror: missing SlideMenu skin");
+	{
+		LOG(LOG_WARN, "UIDimensionalMirror: missing SlideMenu skin — SoftKey shell 预留");
+		UiAssetResolve::diag_once("dimensional mirror", "SlideMenu skin missing — SoftKey shell 预留");
+		active = false;
+		return;
+	}
 	dragarea = Point<int16_t>(dimension.x(), 20);
 	center_on_screen();
 	LOG(LOG_INFO, "UIDimensionalMirror: constructed assets=" << (has_assets ? 1 : 0)
@@ -2581,7 +2637,7 @@ UIRanking::UIRanking()
 	position = Point<int16_t>(250, 80); dimension = Point<int16_t>(295, 335); dragarea = Point<int16_t>(295, 20);
 	has_assets = load_window_bg("Ranking", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIRanking: missing");
+	else { LOG(LOG_WARN, "UIRanking: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		std::string pre;
@@ -2628,7 +2684,7 @@ UIItemMegaphone::UIItemMegaphone()
 	position = Point<int16_t>(280, 150); dimension = Point<int16_t>(240, 218); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("ItemMegaphone", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIItemMegaphone: missing");
+	else { LOG(LOG_WARN, "UIItemMegaphone: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	if (auto inv = UI::get().get_element<UIItemInventory>()) {
 		int16_t sel = inv->get_selected_slot();
@@ -2694,7 +2750,7 @@ UICounsel::UICounsel()
 	position = Point<int16_t>(280, 150); dimension = Point<int16_t>(260, 200); dragarea = Point<int16_t>(260, 20);
 	has_assets = load_window_bg("counsel", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UICounsel: missing");
+	else { LOG(LOG_WARN, "UICounsel: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	// SoftKey：收件人 → 正文 → Whisper（咨询无独立 opcode 证据）；CharInfo 有名则跳过 to
 	{
@@ -2757,7 +2813,7 @@ UIMuruengRaid::UIMuruengRaid()
 	position = Point<int16_t>(260, 100); dimension = Point<int16_t>(300, 220); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("muruengRaid", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMuruengRaid: missing");
+	else { LOG(LOG_WARN, "UIMuruengRaid: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -2785,7 +2841,7 @@ UICreateCygnus::UICreateCygnus()
 	position = Point<int16_t>(280, 120); dimension = Point<int16_t>(300, 250); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("createCygnus", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UICreateCygnus: missing");
+	else { LOG(LOG_WARN, "UICreateCygnus: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -2819,7 +2875,7 @@ UIMegaphoneBasic::UIMegaphoneBasic()
 	position = Point<int16_t>(300, 160); dimension = Point<int16_t>(240, 180); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("Megaphone", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMegaphoneBasic: missing");
+	else { LOG(LOG_WARN, "UIMegaphoneBasic: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	open_softkey();
 }
@@ -2872,7 +2928,9 @@ UIPersonalShop::UIPersonalShop()
 		dimension = Point<int16_t>(std::min<int16_t>(dimension.x(), 340), 180);
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	} else {
-		LOG(LOG_WARN, "UIPersonalShop: missing");
+		LOG(LOG_WARN, "UIPersonalShop: missing — SoftKey shell 预留");
+		active = false;
+		return;
 	}
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("PersonalShop");
@@ -2948,7 +3006,7 @@ UIMemberShop::UIMemberShop()
 	position = Point<int16_t>(280, 140); dimension = Point<int16_t>(280, 180); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("MemberShop", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMemberShop: missing");
+	else { LOG(LOG_WARN, "UIMemberShop: missing — SoftKey shell 预留"); active = false; }
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("PersonalShop");
 	try_maple_btn(buttons, BtStart, root["BtStart"], Point<int16_t>(40, 120), "UIMemberShop");
@@ -3054,7 +3112,9 @@ UIEntrustedShop::UIEntrustedShop()
 		dimension = Point<int16_t>(std::min<int16_t>(dimension.x(), 340), 180);
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	} else {
-		LOG(LOG_WARN, "UIEntrustedShop: missing");
+		LOG(LOG_WARN, "UIEntrustedShop: missing — SoftKey shell 预留");
+		active = false;
+		return;
 	}
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("PersonalShop");
@@ -3161,7 +3221,7 @@ UIItemSearch::UIItemSearch()
 	has_assets = load_window_bg("itemSearch", backgrnd, dimension);
 	if (!has_assets) has_assets = load_window_bg("ExceptionItemSearch", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIItemSearch: missing");
+	else { LOG(LOG_WARN, "UIItemSearch: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	auto ex = UI::get().get_element<UIExceptionItemSearch>();
 	if (!ex) UI::get().emplace<UIExceptionItemSearch>();
@@ -3211,7 +3271,7 @@ UIAranSkillGuide::UIAranSkillGuide()
 	position = Point<int16_t>(280, 120); dimension = Point<int16_t>(280, 240); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("AranSkillGuide", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIAranSkillGuide: missing");
+	else { LOG(LOG_WARN, "UIAranSkillGuide: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int32_t from_sb = 0;
@@ -3267,7 +3327,7 @@ UITransform::UITransform() {
 	position = Point<int16_t>(300, 160); dimension = Point<int16_t>(240, 180); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("Transform", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UITransform: missing");
+	else { LOG(LOG_WARN, "UITransform: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3291,7 +3351,7 @@ UIMonsterKilling::UIMonsterKilling()
 	position = Point<int16_t>(280, 120); dimension = Point<int16_t>(280, 200); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("MonsterKilling", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMonsterKilling: missing");
+	else { LOG(LOG_WARN, "UIMonsterKilling: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3317,7 +3377,7 @@ UIMapleEvent::UIMapleEvent() {
 	position = Point<int16_t>(260, 100); dimension = Point<int16_t>(300, 240); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("MapleEvent", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMapleEvent: missing");
+	else { LOG(LOG_WARN, "UIMapleEvent: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3342,7 +3402,7 @@ UISkillEx::UISkillEx()
 	has_assets = load_window_bg("SkillEx", backgrnd, dimension);
 	if (!has_assets) has_assets = load_window_bg("SkillUp", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UISkillEx: missing");
+	else { LOG(LOG_WARN, "UISkillEx: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int32_t from_sb = 0;
@@ -3393,7 +3453,7 @@ UIBook::UIBook()
 	position = Point<int16_t>(260, 80); dimension = Point<int16_t>(320, 300); dragarea = Point<int16_t>(320, 20);
 	has_assets = load_window_bg("Book", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIBook: missing");
+	else { LOG(LOG_WARN, "UIBook: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int32_t cover = 0;
@@ -3453,7 +3513,13 @@ UIQuestAlarm::UIQuestAlarm()
 	: tip_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW, "") {
 	update_screen(Constants::Constants::get().get_viewwidth(), Constants::Constants::get().get_viewheight());
 	has_assets = load_window_bg("QuestAlarm", backgrnd, dimension);
-	if (has_assets) dimension = backgrnd.get_dimensions();
+	if (has_assets)
+		dimension = backgrnd.get_dimensions();
+	else
+	{
+		LOG(LOG_WARN, "UIQuestAlarm: missing QuestAlarm skin — SoftKey shell 预留");
+		active = false;
+	}
 }
 void UIQuestAlarm::set_tip(const std::string& tip) { tip_label.change_text(tip); }
 void UIQuestAlarm::push_progress(const std::string& tip)
@@ -3525,7 +3591,7 @@ UIMateMessage::UIMateMessage() {
 	position = Point<int16_t>(280, 160); dimension = Point<int16_t>(280, 180); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("MateMessage", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMateMessage: missing");
+	else { LOG(LOG_WARN, "UIMateMessage: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3547,7 +3613,7 @@ UIBetaEdition::UIBetaEdition() {
 	position = Point<int16_t>(280, 140); dimension = Point<int16_t>(300, 220); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("BetaEdition", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIBetaEdition: missing");
+	else { LOG(LOG_WARN, "UIBetaEdition: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3571,7 +3637,7 @@ UIGMBoard::UIGMBoard()
 	position = Point<int16_t>(260, 100); dimension = Point<int16_t>(320, 280); dragarea = Point<int16_t>(320, 20);
 	has_assets = load_window_bg("GMBoard", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIGMBoard: missing");
+	else { LOG(LOG_WARN, "UIGMBoard: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -3610,7 +3676,10 @@ UIShortCut::UIShortCut()
 	}
 	else
 	{
-		UiAssetResolve::diag_once("shortcut bg", "UIWindow.img/ShortCut/backgrnd missing");
+		UiAssetResolve::diag_once("shortcut bg", "UIWindow.img/ShortCut/backgrnd missing — SoftKey shell 预留");
+		LOG(LOG_WARN, "UIShortCut: missing — SoftKey shell 预留");
+		active = false;
+		return;
 	}
 
 	// 参考端「界面」气球实测（正确客户端截图/”界面“按钮点击后的列表.png，逐件 SAD
@@ -3675,30 +3744,28 @@ Button::State UIShortCut::button_pressed(uint16_t id)
 	switch (id)
 	{
 		case Buttons::BT_STAT:
-			UI::get().emplace<UIStatsInfo>(player.get_stats());
+			softkey_open_gated<UIStatsInfo>("Stat", "Stat", player.get_stats());
 			break;
 		case Buttons::BT_EQUIP:
-			UI::get().emplace<UIEquipInventory>(player.get_inventory());
+			softkey_open_gated<UIEquipInventory>("Equip", "Equip", player.get_inventory());
 			break;
 		case Buttons::BT_ITEM:
-			UI::get().emplace<UIItemInventory>(player.get_inventory());
+			softkey_open_gated<UIItemInventory>("Item", "Item", player.get_inventory());
 			break;
 		case Buttons::BT_SKILL:
-			UI::get().emplace<UISkillBook>(player.get_stats(), player.get_skills());
+			softkey_open_gated<UISkillBook>("Skill", "Skill", player.get_stats(), player.get_skills());
 			break;
 		case Buttons::BT_QUEST:
-			UI::get().emplace<UIQuestLog>(player.get_quests());
+			softkey_open_gated<UIQuestLog>("Quest", "Quest", player.get_quests());
 			break;
 		case Buttons::BT_MOBBOOK:
-			UI::get().emplace<UIMonsterBook>();
+			softkey_open_gated<UIMonsterBook>("MonsterBook", "MonsterBook");
 			break;
 		case Buttons::BT_COMM:
-		{
-			UI::get().emplace<UIUserList>(UIUserList::Tab::FRIEND);
+			softkey_open_gated<UIUserList>("UserList", "UserList", UIUserList::Tab::FRIEND);
 			break;
-		}
 		case Buttons::BT_MESSENGER:
-			UI::get().emplace<UIMessenger>();
+			softkey_open_gated<UIMessenger>("Messenger", "Messenger");
 			break;
 		default:
 			break;
@@ -3737,35 +3804,35 @@ void UIShortCut::send_key(int32_t keycode, bool pressed, bool escape)
 	auto& player = Stage::get().get_player();
 	switch (keycode) {
 		case '1':
-			UI::get().emplace<UIItemInventory>(player.get_inventory());
+			softkey_open_gated<UIItemInventory>("Item", "Item", player.get_inventory());
 			break;
 		case '2':
-			UI::get().emplace<UIEquipInventory>(player.get_inventory());
+			softkey_open_gated<UIEquipInventory>("Equip", "Equip", player.get_inventory());
 			break;
 		case '3':
-			UI::get().emplace<UIStatsInfo>(player.get_stats());
+			softkey_open_gated<UIStatsInfo>("Stat", "Stat", player.get_stats());
 			break;
 		case '4':
-			UI::get().emplace<UISkillBook>(player.get_stats(), player.get_skills());
+			softkey_open_gated<UISkillBook>("Skill", "Skill", player.get_stats(), player.get_skills());
 			break;
 		case '5':
-			UI::get().emplace<UIQuestLog>(player.get_quests());
+			softkey_open_gated<UIQuestLog>("Quest", "Quest", player.get_quests());
 			break;
 		case '6':
-			UI::get().emplace<UIUserList>(0);
+			softkey_open_gated<UIUserList>("UserList", "UserList", static_cast<uint16_t>(0));
 			break;
 		case '7':
 			// round85 D-G：083 家族入口 = UIUserList 第 3 页签（与 case '6' 同窗）。
-			UI::get().emplace<UIUserList>(UIUserList::Tab::GUILD);
+			softkey_open_gated<UIUserList>("UserList", "UserList", UIUserList::Tab::GUILD);
 			break;
 		case '8':
-			UI::get().emplace<UIChannel>();
+			softkey_open_gated<UIChannel>("Channel", "Channel");
 			break;
 		case '9':
-			UI::get().emplace<UIFamily>();
+			softkey_open_gated<UIFamily>("Family", "Family");
 			break;
 		case '0':
-			UI::get().emplace<UIMaker>();
+			softkey_open_gated<UIMaker>("Maker", "Maker");
 			break;
 		case 'F':
 		case 'f':
@@ -3798,67 +3865,40 @@ void UIShortCut::send_key(int32_t keycode, bool pressed, bool escape)
 		}
 		case 'T':
 		case 't':
-		{
-			auto ui = UI::get().get_element<UIMapleTV>();
-			if (!ui) ui = UI::get().emplace<UIMapleTV>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIMapleTV>("MapleTV", "MapleTV");
 			break;
-		}
 		case 'R':
 		case 'r':
-		{
-			auto ui = UI::get().get_element<UIAdminClaim>();
-			if (!ui) ui = UI::get().emplace<UIAdminClaim>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIAdminClaim>("AdminClaim", "AdminClaim");
 			break;
-		}
 		case '$':
 			EnterCashShopPacket().dispatch();
 			LOG(LOG_DEBUG, "UIShortCut: EnterCashShop");
 			break;
 		case 'B':
 		case 'b':
-		{
-			auto ui = UI::get().get_element<UIBetaEdition>();
-			if (!ui) ui = UI::get().emplace<UIBetaEdition>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIBetaEdition>("BetaEdition", "BetaEdition");
 			break;
-		}
 		case 'N':
 		case 'n':
-		{
-			auto ui = UI::get().get_element<UINewYearsCard>();
-			if (!ui) ui = UI::get().emplace<UINewYearsCard>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UINewYearsCard>("NewYearsCard", "NewYearsCard");
 			break;
-		}
 		case 'A':
 		case 'a':
-		{
-			auto ui = UI::get().get_element<UIAdmin>();
-			if (!ui) ui = UI::get().emplace<UIAdmin>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIAdmin>("Admin", "Admin");
 			break;
-		}
 		case 'Y':
 		case 'y':
-		{
-			auto ui = UI::get().get_element<UIFamilyTree>();
-			if (!ui) ui = UI::get().emplace<UIFamilyTree>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIFamilyTree>("FamilyTree", "FamilyTree");
 			break;
-		}
 		case 'G':
 		case 'g':
-		{
-			auto ui = UI::get().get_element<UIDailyGift>();
-			if (!ui) ui = UI::get().emplace<UIDailyGift>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIDailyGift>("DailyGift", "DailyGift");
 			break;
-		}
 		case 'U':
 		case 'u':
 		{
+			// BuffList 是 HUD 常驻件（无独立 Window 底板可 usable 门控）。
 			auto ui = UI::get().get_element<UIBuffList>();
 			if (!ui) ui = UI::get().emplace<UIBuffList>();
 			else if (!ui->is_active()) ui->makeactive();
@@ -3866,87 +3906,58 @@ void UIShortCut::send_key(int32_t keycode, bool pressed, bool escape)
 		}
 		case 'P':
 		case 'p':
-		{
-			auto ui = UI::get().get_element<UIPartySearch>();
-			if (!ui) ui = UI::get().emplace<UIPartySearch>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIPartySearch>("PartySearch", "PartySearch");
 			break;
-		}
 		case 'V':
 		case 'v':
-		{
-			auto ui = UI::get().get_element<UIEvent>();
-			if (!ui) ui = UI::get().emplace<UIEvent>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_event_window();
 			break;
-		}
 		case 'W':
 		case 'w':
-		{
-			auto ui = UI::get().get_element<UIWedding>();
-			if (!ui) ui = UI::get().emplace<UIWedding>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIWedding>("Wedding", "Wedding");
 			break;
-		}
 		case 'D':
 		case 'd':
-		{
-			auto ui = UI::get().get_element<UIDelivery>();
-			if (!ui) ui = UI::get().emplace<UIDelivery>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIDelivery>("Delivery", "Delivery");
 			break;
-		}
 		case 'I':
 		case 'i':
-		{
-			auto ui = UI::get().get_element<UIMinigame>();
-			if (!ui) ui = UI::get().emplace<UIMinigame>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIMinigame>("Minigame", "Minigame");
 			break;
-		}
 		case 'J':
 		case 'j':
-		{
-			auto ui = UI::get().get_element<UIMinigameTable>();
-			if (!ui) ui = UI::get().emplace<UIMinigameTable>();
-			else if (!ui->is_active()) ui->makeactive();
+			// MinigameTable 与 Minigame 同根；无独立底板时记预留。
+			softkey_open_gated<UIMinigameTable>("MinigameTable", "Minigame");
 			break;
-		}
 		case 'L':
 		case 'l':
-		{
-			auto ui = UI::get().get_element<UIFloatNotice>();
-			if (!ui) ui = UI::get().emplace<UIFloatNotice>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIFloatNotice>("FloatNotice", "FloatNotice");
 			break;
-		}
 		case 'Z':
 		case 'z':
-		{
-			auto ui = UI::get().get_element<UIMobGage>();
-			if (!ui) ui = UI::get().emplace<UIMobGage>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIMobGage>("MobGage", "MobGage");
 			break;
-		}
 		case 'C':
 		case 'c':
-		{
-			auto ui = UI::get().get_element<UIChannel>();
-			if (!ui) ui = UI::get().emplace<UIChannel>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIChannel>("Channel", "Channel");
 			break;
-		}
 		case 'E':
 		case 'e':
-		{
-			auto ui = UI::get().get_element<UIEntrustedShop>();
-			if (!ui) ui = UI::get().emplace<UIEntrustedShop>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIEntrustedShop>("EntrustedShop", "EntrustedShop");
 			break;
-		}
 		case 'K':
 		case 'k':
 		{
+			nl::node keycfg = nl::nx::UI["StatusBar3.img"]["KeyConfig"];
+			if (!UiAssetResolve::usable(keycfg))
+				keycfg = UiAssetResolve::window("KeyConfig");
+			if (!UiAssetResolve::usable(keycfg))
+			{
+				UiAssetResolve::diag_once("softkey open KeyConfig",
+					"SoftKey open skipped — 预留/missing: KeyConfig");
+				LOG(LOG_WARN, "SoftKey: open skipped [KeyConfig] — asset unusable");
+				break;
+			}
 			auto ui = UI::get().get_element<UIKeyConfig>();
 			if (!ui)
 				ui = UI::get().emplace<UIKeyConfig>(player.get_inventory(), player.get_skills());
@@ -3955,38 +3966,22 @@ void UIShortCut::send_key(int32_t keycode, bool pressed, bool escape)
 		}
 		case 'O':
 		case 'o':
-		{
 			// 原生 O = 游戏设置页。本包无 StatusBar3.img/OptionMenu，
 			// UIOptionMenu 只剩空壳，所以直接落到 UIGameOpt（见 R27-B7-4）。
-			auto ui = UI::get().get_element<UIGameOpt>();
-			if (!ui) ui = UI::get().emplace<UIGameOpt>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIGameOpt>("GameOpt", "GameOpt");
 			break;
-		}
 		case 'Q':
 		case 'q':
-		{
-			auto ui = UI::get().get_element<UIQuestAlarm>();
-			if (!ui) ui = UI::get().emplace<UIQuestAlarm>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIQuestAlarm>("QuestAlarm", "QuestAlarm");
 			break;
-		}
 		case 'S':
 		case 's':
-		{
-			auto ui = UI::get().get_element<UIStoreBank>();
-			if (!ui) ui = UI::get().emplace<UIStoreBank>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIStoreBank>("StoreBank", "StoreBank");
 			break;
-		}
 		case 'X':
 		case 'x':
-		{
-			auto ui = UI::get().get_element<UIMessenger>();
-			if (!ui) ui = UI::get().emplace<UIMessenger>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIMessenger>("Messenger", "Messenger");
 			break;
-		}
 		case '#':
 		{
 			int32_t from_ci = 0;
@@ -4017,12 +4012,8 @@ void UIShortCut::send_key(int32_t keycode, bool pressed, bool escape)
 			break;
 		case ';':
 		case ':':
-		{
-			auto ui = UI::get().get_element<UIRpsGame>();
-			if (!ui) ui = UI::get().emplace<UIRpsGame>();
-			else if (!ui->is_active()) ui->makeactive();
+			softkey_open_gated<UIRpsGame>("RpsGame", "RpsGame");
 			break;
-		}
 		case '^':
 		{
 			if (auto uii = UI::get().get_element<UIItemInventory>()) {
@@ -4525,8 +4516,10 @@ UISkillMacroEx::UISkillMacroEx()
 	{
 		// 本包一定有 SkillMacro；缺失说明换了资源代次，宁可不画也不退回旧的
 		// SkillMacroEx 整块底衬（那是另一套版式，混用会画出不存在的行）。
-		UiAssetResolve::diag_once("UISkillMacroEx", "UIWindow.img/SkillMacro missing");
-		LOG(LOG_WARN, "UISkillMacroEx: UIWindow.img/SkillMacro missing");
+		UiAssetResolve::diag_once("UISkillMacroEx", "UIWindow.img/SkillMacro missing — SoftKey shell 预留");
+		LOG(LOG_WARN, "UISkillMacroEx: missing — SoftKey shell 预留");
+		active = false;
+		return;
 	}
 
 	slider = Slider(
@@ -5092,7 +5085,7 @@ UICharacterClone::UICharacterClone() {
 	position = Point<int16_t>(280, 140); dimension = Point<int16_t>(280, 220); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("CharacterClone", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UICharacterClone: missing");
+	else { LOG(LOG_WARN, "UICharacterClone: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -5116,7 +5109,7 @@ UICancelRequests::UICancelRequests()
 	position = Point<int16_t>(300, 180); dimension = Point<int16_t>(240, 160); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("CancelRequests", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UICancelRequests: missing");
+	else { LOG(LOG_WARN, "UICancelRequests: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 }
 void UICancelRequests::draw(float) const
@@ -5146,7 +5139,7 @@ UIReset::UIReset() {
 	position = Point<int16_t>(300, 180); dimension = Point<int16_t>(240, 160); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("Reset", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIReset: missing");
+	else { LOG(LOG_WARN, "UIReset: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	// SoftKey: str/dex/int/luk → SPEND_AP；纯数字 → SPEND_SP skillid；技能书选中优先
 	{
@@ -5188,7 +5181,7 @@ UIItemMove::UIItemMove()
 	position = Point<int16_t>(300, 160); dimension = Point<int16_t>(240, 180); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("ItemMove", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIItemMove: missing");
+	else { LOG(LOG_WARN, "UIItemMove: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 }
 bool UIItemMove::send_icon(const Icon& icon, Point<int16_t> cursor)
@@ -5238,7 +5231,7 @@ UIFadeYesNo::UIFadeYesNo()
 	position = Point<int16_t>(300, 200); dimension = Point<int16_t>(240, 120); dragarea = Point<int16_t>(240, 20);
 	has_assets = load_window_bg("FadeYesNo", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIFadeYesNo: missing");
+	else { LOG(LOG_WARN, "UIFadeYesNo: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 }
 void UIFadeYesNo::set_tip(const std::string& tip) { tip_label.change_text(tip); }
@@ -5507,7 +5500,7 @@ UIEventWindow::UIEventWindow()
 	position = Point<int16_t>(260, 80); dimension = Point<int16_t>(320, 300); dragarea = Point<int16_t>(320, 20);
 	has_assets = load_window_bg("EventWindow", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIEventWindow: missing");
+	else { LOG(LOG_WARN, "UIEventWindow: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -5521,7 +5514,7 @@ void UIEventWindow::send_key(int32_t keycode, bool pressed, bool escape)
 	if (pressed && escape) { deactivate(); return; }
 	if (!pressed) return;
 	if (keycode == 'E' || keycode == 'e') {
-		UI::get().emplace<UIEvent>();
+		open_event_window();
 	} else if (keycode == 'N' || keycode == 'n' || keycode == 'S' || keycode == 's') {
 		
 	}
@@ -5536,7 +5529,7 @@ UISlideMenu::UISlideMenu() {
 	expanded = false;
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("SlideMenu");
-	if (!root) { LOG(LOG_WARN, "UISlideMenu: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UISlideMenu: missing — SoftKey shell 预留"); active = false; return; }
 	nl::node cover_n = root["0"] && root["0"]["Cover"] ? root["0"]["Cover"] : root["Cover"];
 	if (!cover_n) { LOG(LOG_WARN, "UISlideMenu: no Cover"); return; }
 	has_assets = true;
@@ -5609,9 +5602,7 @@ void UISlideMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		return;
 	}
 	if (keycode == 'S' || keycode == 's') {
-		auto ui = UI::get().get_element<UIPersonalShop>();
-		if (!ui) ui = UI::get().emplace<UIPersonalShop>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIPersonalShop>("PersonalShop", "PersonalShop");
 	} else if (keycode == 'T' || keycode == 't') {
 		// 面交由服务端 ROOM(5)/3 驱动 UITrade；UITradingRoom 是不接实时数据的 DIY 壳，
 		// 快捷键统一指向真实窗，避免两个交易窗并存、DIY 壳发出错包。
@@ -5625,9 +5616,7 @@ void UISlideMenu::send_key(int32_t keycode, bool pressed, bool escape)
 	} else if (keycode == ' ' || keycode == 13) {
 		toggle_expand();
 	} else if (keycode == 'D' || keycode == 'd') {
-		auto ui = UI::get().get_element<UIDelivery>();
-		if (!ui) ui = UI::get().emplace<UIDelivery>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIDelivery>("Delivery", "Delivery");
 	}
 }
 UIElement::Type UISlideMenu::get_type() const { return TYPE; }
@@ -5635,10 +5624,10 @@ Button::State UISlideMenu::button_pressed(uint16_t id)
 {
 	switch (id) {
 		case BtEvent:
-			UI::get().emplace<UIEvent>();
+			open_event_window();
 			break;
 		case BtPartySearch:
-			UI::get().emplace<UIPartySearch>();
+			softkey_open_gated<UIPartySearch>("PartySearch", "PartySearch");
 			break;
 		case BtToggle:
 			toggle_expand();
@@ -5653,7 +5642,7 @@ UIUtilDlgEx::UIUtilDlgEx() {
 	position = Point<int16_t>(280, 140); dimension = Point<int16_t>(300, 220); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("UtilDlgEx", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIUtilDlgEx: missing");
+	else { LOG(LOG_WARN, "UIUtilDlgEx: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -5677,7 +5666,7 @@ UIMultiLine::UIMultiLine()
 	position = Point<int16_t>(280, 160); dimension = Point<int16_t>(280, 180); dragarea = Point<int16_t>(280, 20);
 	has_assets = load_window_bg("MultiLine", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMultiLine: missing");
+	else { LOG(LOG_WARN, "UIMultiLine: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -5734,7 +5723,7 @@ UIGameMenu::UIGameMenu()
 			try_maple_btn(buttons, ids[i], root[names[i]], Point<int16_t>(6, static_cast<int16_t>(22 + i * 26)), "gamemenu btn");
 #endif
 	}
-	else LOG(LOG_WARN, "UIGameMenu: missing");
+	else { LOG(LOG_WARN, "UIGameMenu: missing — SoftKey shell 预留"); active = false; }
 
 	// 锚定交给 update_screen（气球要挂在底栏「目录」钮正上方，不是屏幕居中）。
 	// 缺素材的回退壳没有下摆尖端可对，保持原来的居中。
@@ -5771,7 +5760,7 @@ Button::State UIGameMenu::button_pressed(uint16_t id)
 	switch (id)
 	{
 		case Buttons::BT_CHANNEL:
-			UI::get().emplace<UIChannel>();
+			softkey_open_gated<UIChannel>("Channel", "Channel");
 			deactivate();
 			break;
 		case Buttons::BT_GAMEOPT:
@@ -5779,11 +5768,11 @@ Button::State UIGameMenu::button_pressed(uint16_t id)
 			// 两个独立窗（UIWindow.img/GameOpt 与 /SysOpt）。本包无
 			// StatusBar3.img/OptionMenu，UIOptionMenu 只剩画空底板的壳 —— 之前
 			// 两颗都路由到它，就是用户报的「都是打开游戏设置窗口而且勾选框也没有」。
-			UI::get().emplace<UIGameOpt>();
+			softkey_open_gated<UIGameOpt>("GameOpt", "GameOpt");
 			deactivate();
 			break;
 		case Buttons::BT_SYSOPT:
-			UI::get().emplace<UISysOpt>();
+			softkey_open_gated<UISysOpt>("SysOpt", "SysOpt");
 			deactivate();
 			break;
 		case Buttons::BT_QUIT:
@@ -5826,29 +5815,19 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 	}
 
 	if (keycode == '1') {
-		auto ui = UI::get().get_element<UIRanking>();
-		if (!ui) ui = UI::get().emplace<UIRanking>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIRanking>("Ranking", "Ranking");
 		deactivate();
 	} else if (keycode == '2') {
-		auto ui = UI::get().get_element<UICounsel>();
-		if (!ui) ui = UI::get().emplace<UICounsel>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UICounsel>("counsel", "counsel");
 		deactivate();
 	} else if (keycode == '3') {
-		auto ui = UI::get().get_element<UICoupon>();
-		if (!ui) ui = UI::get().emplace<UICoupon>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UICoupon>("Coupon", "Coupon");
 		deactivate();
 	} else if (keycode == '4') {
-		auto ui = UI::get().get_element<UIAdmin>();
-		if (!ui) ui = UI::get().emplace<UIAdmin>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIAdmin>("Admin", "Admin");
 		deactivate();
 	} else if (keycode == '5') {
-		auto ui = UI::get().get_element<UIRadio>();
-		if (!ui) ui = UI::get().emplace<UIRadio>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIRadio>("Radio", "Radio");
 		deactivate();
 	} else if (keycode == '6') {
 		// 面交由服务端 ROOM(5)/3 驱动 UITrade；UITradingRoom 是不接实时数据的 DIY 壳，
@@ -5858,100 +5837,68 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		else if (!ui->is_active()) ui->makeactive();
 		deactivate();
 	} else if (keycode == '7') {
-		auto ui = UI::get().get_element<UIPersonalShop>();
-		if (!ui) ui = UI::get().emplace<UIPersonalShop>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIPersonalShop>("PersonalShop", "PersonalShop");
 		deactivate();
 	} else if (keycode == '8') {
-		auto ui = UI::get().get_element<UIDelivery>();
-		if (!ui) ui = UI::get().emplace<UIDelivery>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIDelivery>("Delivery", "Delivery");
 		deactivate();
 	} else if (keycode == '9') {
-		auto ui = UI::get().get_element<UIFamily>();
-		if (!ui) ui = UI::get().emplace<UIFamily>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIFamily>("Family", "Family");
 		deactivate();
 	} else if (keycode == '0') {
-		auto ui = UI::get().get_element<UIStoreBank>();
-		if (!ui) ui = UI::get().emplace<UIStoreBank>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIStoreBank>("StoreBank", "StoreBank");
 		deactivate();
 	} else if (keycode == 'G' || keycode == 'g') {
-		auto ui = UI::get().get_element<UIRemoteGachapon>();
-		if (!ui) ui = UI::get().emplace<UIRemoteGachapon>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIRemoteGachapon>("RemoteGachapon", "RemoteGachapon");
 		deactivate();
 	} else if (keycode == 'A' || keycode == 'a') {
 		// 2026-11-11：A 键收敛到 083 UIUserList 第 4 页签「家族联盟」，
 		// 不再弹独立 UIAlliance 浮窗（与 G/U → GUILD 同口径）。
-		auto ui = UI::get().get_element<UIUserList>();
-		if (!ui) ui = UI::get().emplace<UIUserList>(UIUserList::Tab::UNION);
-		else if (!ui->is_active()) ui->makeactive();
-		if (ui) {
-			if (ui->get_tab() != UIUserList::Tab::UNION)
-				ui->change_tab(UIUserList::Tab::UNION);
+		if (softkey_open_gated<UIUserList>("UserList", "UserList", UIUserList::Tab::UNION))
+		{
+			if (auto ui = UI::get().get_element<UIUserList>())
+				if (ui->get_tab() != UIUserList::Tab::UNION)
+					ui->change_tab(UIUserList::Tab::UNION);
 		}
 		deactivate();
 	} else if (keycode == 'M' || keycode == 'm') {
-		auto ui = UI::get().get_element<UIMaker>();
-		if (!ui) ui = UI::get().emplace<UIMaker>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMaker>("Maker", "Maker");
 		deactivate();
 	} else if (keycode == 'C' || keycode == 'c') {
-		auto ui = UI::get().get_element<UIChannel>();
-		if (!ui) ui = UI::get().emplace<UIChannel>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIChannel>("Channel", "Channel");
 		deactivate();
 	} else if (keycode == 'U' || keycode == 'u') {
 		// round85 D-G：U 键同样收敛到 083 UIUserList 第 3 页签。
-		auto ui = UI::get().get_element<UIUserList>();
-		if (!ui) ui = UI::get().emplace<UIUserList>(UIUserList::Tab::GUILD);
-		else
+		if (softkey_open_gated<UIUserList>("UserList", "UserList", UIUserList::Tab::GUILD))
 		{
-			if (!ui->is_active()) ui->makeactive();
-			if (ui->get_tab() != UIUserList::Tab::GUILD)
-				ui->change_tab(UIUserList::Tab::GUILD);
+			if (auto ui = UI::get().get_element<UIUserList>())
+				if (ui->get_tab() != UIUserList::Tab::GUILD)
+					ui->change_tab(UIUserList::Tab::GUILD);
 		}
 		deactivate();
 	} else if (keycode == 'W' || keycode == 'w') {
-		auto ui = UI::get().get_element<UIWedding>();
-		if (!ui) ui = UI::get().emplace<UIWedding>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIWedding>("Wedding", "Wedding");
 		deactivate();
 	} else if (keycode == 'P' || keycode == 'p') {
-		auto ui = UI::get().get_element<UIPartySearch>();
-		if (!ui) ui = UI::get().emplace<UIPartySearch>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIPartySearch>("PartySearch", "PartySearch");
 		deactivate();
 	} else if (keycode == 'N' || keycode == 'n') {
-		auto ui = UI::get().get_element<UIMemo>();
-		if (!ui) ui = UI::get().emplace<UIMemo>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMemo>("Memo", "Memo");
 		deactivate();
 	} else if (keycode == 'E' || keycode == 'e') {
-		auto ui = UI::get().get_element<UIEntrustedShop>();
-		if (!ui) ui = UI::get().emplace<UIEntrustedShop>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIEntrustedShop>("EntrustedShop", "EntrustedShop");
 		deactivate();
 	} else if (keycode == 'I' || keycode == 'i') {
-		auto ui = UI::get().get_element<UIMinigame>();
-		if (!ui) ui = UI::get().emplace<UIMinigame>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMinigame>("Minigame", "Minigame");
 		deactivate();
 	} else if (keycode == 'D' || keycode == 'd') {
 		
 		deactivate();
 	} else if (keycode == 'Q' || keycode == 'q') {
-		auto& player = Stage::get().get_player();
-		auto ui = UI::get().get_element<UIQuestLog>();
-		if (!ui) ui = UI::get().emplace<UIQuestLog>(player.get_quests());
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIQuestLog>("Quest", "Quest", Stage::get().get_player().get_quests());
 		deactivate();
 	} else if (keycode == 'B' || keycode == 'b') {
-		auto ui = UI::get().get_element<UIUserList>();
-		if (!ui) ui = UI::get().emplace<UIUserList>(0);
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUserList>("UserList", "UserList", static_cast<uint16_t>(0));
 		deactivate();
 	} else if (keycode == '$' || keycode == 'S' || keycode == 's') {
 		// S 冲突时仍允许 $；StatusBar 已有 BtCashShop
@@ -5978,20 +5925,15 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		LOG(LOG_DEBUG, "UIGameMenu: CancelChair");
 		deactivate();
 	} else if (keycode == 'J' || keycode == 'j') {
-		auto ui = UI::get().get_element<UIJoypad>();
-		if (!ui) ui = UI::get().emplace<UIJoypad>();
-		else if (!ui->is_active()) ui->makeactive();
+		// JoyPad 根名大小写与 IMG 一致（JoyPad，非 Joypad）。
+		softkey_open_gated<UIJoypad>("JoyPad", "JoyPad");
 		deactivate();
 	} else if (keycode == 'V' || keycode == 'v') {
-		auto ui = UI::get().get_element<UIEvent>();
-		if (!ui) ui = UI::get().emplace<UIEvent>();
-		else if (!ui->is_active()) ui->makeactive();
+		open_event_window();
 		deactivate();
 	} else if (keycode == 'R' || keycode == 'r') {
 		// R 与 1=Ranking 并存：直接开 Ranking
-		auto ui = UI::get().get_element<UIRanking>();
-		if (!ui) ui = UI::get().emplace<UIRanking>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIRanking>("Ranking", "Ranking");
 		deactivate();
 	} else if (keycode == 'L' || keycode == 'l') {
 		CloseChalkboardPacket().dispatch();
@@ -6068,9 +6010,7 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		}
 		deactivate();
 	} else if (keycode == ';' || keycode == ':') {
-		auto ui = UI::get().get_element<UIRpsGame>();
-		if (!ui) ui = UI::get().emplace<UIRpsGame>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIRpsGame>("RpsGame", "RpsGame");
 		deactivate();
 	} else if (keycode == '\\' || keycode == '|') {
 		std::string pre;
@@ -6286,129 +6226,88 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		deactivate();
 	} else if (keycode == 9) {
 		// Tab → MonsterCarnival HUD
-		auto ui = UI::get().get_element<UIMonsterCarnival>();
-		if (!ui) ui = UI::get().emplace<UIMonsterCarnival>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMonsterCarnival>("MonsterCarnival", "MonsterCarnival");
 		deactivate();
 	} else if (keycode == 112) {
 		// F1 → AriantMatch
-		auto ui = UI::get().get_element<UIAriantMatch>();
-		if (!ui) ui = UI::get().emplace<UIAriantMatch>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIAriantMatch>("AriantMatch", "AriantMatch");
 		deactivate();
 	} else if (keycode == 113) {
 		// F2 → PartyRace
-		auto ui = UI::get().get_element<UIPartyRace>();
-		if (!ui) ui = UI::get().emplace<UIPartyRace>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIPartyRace>("PartyRace", "PartyRace");
 		deactivate();
 	} else if (keycode == 114) {
-		// F3 → Plant/Fishing shell
-		auto ui = UI::get().get_element<UIPlant>();
-		if (!ui) ui = UI::get().emplace<UIPlant>();
-		else if (!ui->is_active()) ui->makeactive();
+		// F3 → Plant/Fishing shell（IMG 根小写 plant）
+		softkey_open_gated<UIPlant>("plant", "plant");
 		deactivate();
 	} else if (keycode == 115) {
 		// F4 → QuestAlarm SoftKey start
-		auto ui = UI::get().get_element<UIQuestAlarm>();
-		if (!ui) ui = UI::get().emplace<UIQuestAlarm>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIQuestAlarm>("QuestAlarm", "QuestAlarm");
 		deactivate();
 	} else if (keycode == 116) {
 		// F5 → ShortCut bar
 		// 互斥：开界面列表时先收起主菜单（UIGameMenu）。
 		if (auto gm = UI::get().get_element<UIGameMenu>(); gm && gm->is_active())
 			gm->deactivate();
-		auto ui = UI::get().get_element<UIShortCut>();
-		if (!ui) ui = UI::get().emplace<UIShortCut>();
-		else if (!ui->is_active())
+		if (softkey_open_gated<UIShortCut>("ShortCut", "ShortCut"))
 		{
-			ui->reset_selection();
-			ui->makeactive();
+			if (auto ui = UI::get().get_element<UIShortCut>())
+				if (ui->is_active())
+					ui->reset_selection();
 		}
 		deactivate();
 	} else if (keycode == 117) {
 		// F6 → SlideMenu
-		auto ui = UI::get().get_element<UISlideMenu>();
-		if (!ui) ui = UI::get().emplace<UISlideMenu>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UISlideMenu>("SlideMenu", "SlideMenu");
 		deactivate();
 	} else if (keycode == 118) {
 		// F7 → MultiLine chalk/kite
-		auto ui = UI::get().get_element<UIMultiLine>();
-		if (!ui) ui = UI::get().emplace<UIMultiLine>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMultiLine>("MultiLine", "MultiLine");
 		deactivate();
 	} else if (keycode == 119) {
 		// F8 → MateMessage spouse chat
-		auto ui = UI::get().get_element<UIMateMessage>();
-		if (!ui) ui = UI::get().emplace<UIMateMessage>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMateMessage>("MateMessage", "MateMessage");
 		deactivate();
 	} else if (keycode == 120) {
 		// F9 → TreasureBox
-		auto ui = UI::get().get_element<UITreasureBox>();
-		if (!ui) ui = UI::get().emplace<UITreasureBox>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UITreasureBox>("TreasureBox", "TreasureBox");
 		deactivate();
 	} else if (keycode == 121) {
 		// F10 → Book / MonsterBook cover SoftKey
-		auto ui = UI::get().get_element<UIBook>();
-		if (!ui) ui = UI::get().emplace<UIBook>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIBook>("Book", "Book");
 		deactivate();
 	} else if (keycode == 122) {
 		// F11 → AranSkillGuide
-		auto ui = UI::get().get_element<UIAranSkillGuide>();
-		if (!ui) ui = UI::get().emplace<UIAranSkillGuide>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIAranSkillGuide>("AranSkillGuide", "AranSkillGuide");
 		deactivate();
 	} else if (keycode == 123) {
 		// F12 → UIReset AP/SP SoftKey
-		auto ui = UI::get().get_element<UIReset>();
-		if (!ui) ui = UI::get().emplace<UIReset>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIReset>("Reset", "Reset");
 		deactivate();
 	} else if (keycode == ',' || keycode == '<') {
-		auto ui = UI::get().get_element<UIItemSearch>();
-		if (!ui) ui = UI::get().emplace<UIItemSearch>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIItemSearch>("itemSearch", "itemSearch");
 		deactivate();
 	} else if (keycode == '.' || keycode == '>') {
-		auto ui = UI::get().get_element<UIGMBoard>();
-		if (!ui) ui = UI::get().emplace<UIGMBoard>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIGMBoard>("GMBoard", "GMBoard");
 		deactivate();
 	} else if (keycode == '/' || keycode == '?') {
-		auto ui = UI::get().get_element<UIQuestIcon>();
-		if (!ui) ui = UI::get().emplace<UIQuestIcon>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIQuestIcon>("QuestIcon", "QuestIcon");
 		deactivate();
 	} else if (keycode == '\'' || keycode == '"') {
-		auto ui = UI::get().get_element<UIFadeYesNo>();
-		if (!ui) ui = UI::get().emplace<UIFadeYesNo>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIFadeYesNo>("FadeYesNo", "FadeYesNo");
 		deactivate();
 	} else if (keycode == '[' || keycode == '{') {
-		auto ui = UI::get().get_element<UIUtilDlgExAvatar>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgExAvatar>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgExAvatar>("UtilDlgEx_Avatar", "UtilDlgEx_Avatar");
 		deactivate();
 	} else if (keycode == ']' || keycode == '}') {
-		auto ui = UI::get().get_element<UIUtilDlgExMultiPet>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgExMultiPet>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgExMultiPet>("UtilDlgEx_MultiPetEquip", "UtilDlgEx_MultiPetEquip");
 		deactivate();
 	} else if (keycode == ';' || keycode == ':') {
-		auto ui = UI::get().get_element<UIUtilDlgExPet>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgExPet>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgExPet>("UtilDlgEx_Pet", "UtilDlgEx_Pet");
 		deactivate();
 	} else if (keycode == '`' || keycode == '~') {
 		// SoftKey shell: UtilDlgEx (NpcTalk uses same art; this opens thin shell)
-		auto ui = UI::get().get_element<UIUtilDlgEx>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgEx>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgEx>("UtilDlgEx", "UtilDlgEx");
 		deactivate();
 	}
 }
@@ -6443,7 +6342,7 @@ UIMacro::UIMacro()
 	has_assets = load_window_bg("Macro", backgrnd, dimension);
 	if (!has_assets) has_assets = load_window_bg("MacroSkill", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMacro: missing");
+	else { LOG(LOG_WARN, "UIMacro: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	// 同 UISkillMacroEx：构造时不弹安全键盘，改名走 send_key 的 S/R 分支。
 }
@@ -6474,19 +6373,17 @@ void UIMacro::send_key(int32_t keycode, bool pressed, bool escape)
 			
 		}
 	} else if (keycode == 'K' || keycode == 'k') {
-		auto ui = UI::get().get_element<UIMacroSkill>();
-		if (!ui) ui = UI::get().emplace<UIMacroSkill>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIMacroSkill>("MacroSkill", "MacroSkill");
 	} else if (keycode == 'E' || keycode == 'e') {
-		auto ui = UI::get().get_element<UISkillMacroEx>();
-		if (!ui) ui = UI::get().emplace<UISkillMacroEx>();
-		else if (!ui->is_active()) ui->makeactive();
-		// 与 UISkillBook::BT_MACRO 同源：组合栏依附技能窗右侧，另一个打开入口
-		// 也必须立即贴靠（update() 每帧锚定会兜住后续帧，这里消除首帧闪位）。
-		if (ui)
-			if (auto sb = UI::get().get_element<UISkillBook>())
-				if (sb->is_active())
-					ui->anchor_right_of(*sb, -3);
+		if (softkey_open_gated<UISkillMacroEx>("SkillMacro", "SkillMacro"))
+		{
+			// 与 UISkillBook::BT_MACRO 同源：组合栏依附技能窗右侧，另一个打开入口
+			// 也必须立即贴靠（update() 每帧锚定会兜住后续帧，这里消除首帧闪位）。
+			if (auto ui = UI::get().get_element<UISkillMacroEx>())
+				if (auto sb = UI::get().get_element<UISkillBook>())
+					if (sb->is_active())
+						ui->anchor_right_of(*sb, -3);
+		}
 	}
 	if (keycode == 'X' || keycode == 'x') {
 		deactivate();
@@ -6500,7 +6397,7 @@ UIUtilDlgExAvatar::UIUtilDlgExAvatar()
 	position = Point<int16_t>(260, 120); dimension = Point<int16_t>(320, 240); dragarea = Point<int16_t>(320, 20);
 	has_assets = load_window_bg("UtilDlgEx_Avatar", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIUtilDlgExAvatar: missing");
+	else { LOG(LOG_WARN, "UIUtilDlgExAvatar: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -6516,9 +6413,7 @@ void UIUtilDlgExAvatar::send_key(int32_t keycode, bool pressed, bool escape)
 	if (keycode == 'E' || keycode == 'e') {
 		
 	} else if (keycode == 'U' || keycode == 'u') {
-		auto ui = UI::get().get_element<UIUtilDlgEx>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgEx>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgEx>("UtilDlgEx", "UtilDlgEx");
 	}
 	if (keycode == 'X' || keycode == 'x') {
 		deactivate();
@@ -6530,7 +6425,7 @@ UIUtilDlgExPet::UIUtilDlgExPet() {
 	position = Point<int16_t>(260, 120); dimension = Point<int16_t>(320, 240); dragarea = Point<int16_t>(320, 20);
 	has_assets = load_window_bg("UtilDlgEx_Pet", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIUtilDlgExPet: missing");
+	else { LOG(LOG_WARN, "UIUtilDlgExPet: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -6542,9 +6437,7 @@ void UIUtilDlgExPet::send_key(int32_t keycode, bool pressed, bool escape)
 	if (keycode == 'R' || keycode == 'r' || keycode == 'N' || keycode == 'n') {
 		
 	} else if (keycode == 'M' || keycode == 'm') {
-		auto ui = UI::get().get_element<UIUtilDlgExMultiPet>();
-		if (!ui) ui = UI::get().emplace<UIUtilDlgExMultiPet>();
-		else if (!ui->is_active()) ui->makeactive();
+		softkey_open_gated<UIUtilDlgExMultiPet>("UtilDlgEx_MultiPetEquip", "UtilDlgEx_MultiPetEquip");
 	} else if (keycode == 'C' || keycode == 'c') {
 		// W1：PET_COMMAND — SoftKey 输入命令号 0..9
 		
@@ -6570,7 +6463,7 @@ UIUtilDlgExMultiPet::UIUtilDlgExMultiPet()
 	position = Point<int16_t>(240, 100); dimension = Point<int16_t>(360, 280); dragarea = Point<int16_t>(360, 20);
 	has_assets = load_window_bg("UtilDlgEx_MultiPetEquip", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIUtilDlgExMultiPet: missing");
+	else { LOG(LOG_WARN, "UIUtilDlgExMultiPet: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -6598,7 +6491,7 @@ UIExceptionItemSearch::UIExceptionItemSearch()
 	position = Point<int16_t>(260, 140); dimension = Point<int16_t>(300, 220); dragarea = Point<int16_t>(300, 20);
 	has_assets = load_window_bg("ExceptionItemSearch", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIExceptionItemSearch: missing");
+	else { LOG(LOG_WARN, "UIExceptionItemSearch: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		std::string pre;
@@ -6643,7 +6536,7 @@ UIMobGage::UIMobGage() : tip_label(Text::Font::A11M, Text::Alignment::LEFT, Colo
 	position = Point<int16_t>(300, 40); dimension = Point<int16_t>(200, 40); dragarea = Point<int16_t>(200, 16);
 	has_assets = load_window_bg("MobGage", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 16);
-	else LOG(LOG_WARN, "UIMobGage: missing");
+	else { LOG(LOG_WARN, "UIMobGage: missing — SoftKey shell 预留"); active = false; }
 }
 void UIMobGage::set_tip(const std::string& tip) { tip_label.change_text(tip); }
 void UIMobGage::draw(float) const {
@@ -6668,7 +6561,7 @@ UISkillUp::UISkillUp() : tip_label(Text::Font::A11M, Text::Alignment::CENTER, Co
 	position = Point<int16_t>(320, 200); dimension = Point<int16_t>(160, 80); dragarea = Point<int16_t>(160, 16);
 	has_assets = load_window_bg("SkillUp", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 16);
-	else LOG(LOG_WARN, "UISkillUp: missing");
+	else { LOG(LOG_WARN, "UISkillUp: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	{
 		int32_t from_sb = 0;
@@ -6716,7 +6609,7 @@ UIMacroSkill::UIMacroSkill()
 	has_assets = load_window_bg("MacroSkill", backgrnd, dimension);
 	if (!has_assets) has_assets = load_window_bg("Macro", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMacroSkill: missing");
+	else { LOG(LOG_WARN, "UIMacroSkill: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 	
 }
@@ -6758,7 +6651,7 @@ UIQuestIcon::UIQuestIcon()
 	position = Point<int16_t>(360, 80); dimension = Point<int16_t>(64, 64); dragarea = Point<int16_t>(64, 16);
 	has_assets = load_window_bg("QuestIcon", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 16);
-	else LOG(LOG_WARN, "UIQuestIcon: missing");
+	else { LOG(LOG_WARN, "UIQuestIcon: missing — SoftKey shell 预留"); active = false; }
 	{
 		int16_t from_ql = 0;
 		if (auto ql = UI::get().get_element<UIQuestLog>())
@@ -6826,7 +6719,7 @@ UIMinigameTable::UIMinigameTable()
 	if (!has_assets)
 		has_assets = load_window_bg("Minigame", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
-	else LOG(LOG_WARN, "UIMinigameTable: missing");
+	else { LOG(LOG_WARN, "UIMinigameTable: missing — SoftKey shell 预留"); active = false; }
 #ifdef USE_NX
 	// 棋子：Minigame/Omok 下常见 stone0/stone1 或 black/white
 	nl::node mg = UiAssetResolve::window("Minigame");
@@ -6940,7 +6833,7 @@ UIFloatNotice::UIFloatNotice()
 	position = Point<int16_t>(280, 60); dimension = Point<int16_t>(240, 48); dragarea = Point<int16_t>(240, 16);
 	has_assets = load_window_bg("FloatNotice", backgrnd, dimension);
 	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 16);
-	else LOG(LOG_WARN, "UIFloatNotice: missing");
+	else { LOG(LOG_WARN, "UIFloatNotice: missing — SoftKey shell 预留"); active = false; }
 	center_on_screen();
 }
 void UIFloatNotice::set_tip(const std::string& tip) { tip_label.change_text(tip); }

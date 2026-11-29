@@ -25,10 +25,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("AriantMatch");
-		if (!root) {
-			LOG(LOG_WARN, "UIAriantMatch: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIAriantMatch: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		show_result_frame(0);
 		score_label.change_text(Locale::text("ariants.title"));

@@ -35,7 +35,7 @@ UIRemoteGachapon::UIRemoteGachapon() : has_assets(false),
 	position = Point<int16_t>(300, 120); dimension = Point<int16_t>(246, 235); dragarea = Point<int16_t>(246, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("RemoteGachapon");
-	if (!root) { LOG(LOG_WARN, "UIRemoteGachapon: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIRemoteGachapon: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["backgrnd"]) {
 		backgrnd = Texture(root["backgrnd"]);

@@ -32,7 +32,8 @@ namespace ms
 
 		if (!root)
 		{
-			LOG(LOG_WARN, "UIStoreBank: UIWindow.img/StoreBank missing");
+			LOG(LOG_WARN, "UIStoreBank: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 
@@ -57,6 +58,7 @@ namespace ms
 			buttons[Buttons::BtGetAll] = std::make_unique<MapleButton>(root["BtGetAll"], Point<int16_t>(70, static_cast<int16_t>(dimension.y() - 40)));
 
 		mesolabel.change_text(Locale::format("storebank.mesos", "0"));
+		center_if_position_unset(dimension);
 		
 		LOG(LOG_DEBUG, "UIStoreBank: open");
 #endif

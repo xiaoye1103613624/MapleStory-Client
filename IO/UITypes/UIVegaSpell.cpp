@@ -37,10 +37,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("VegaSpell");
-		if (!root) {
-			LOG(LOG_WARN, "UIVegaSpell: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIVegaSpell: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		nl::node bg = root["backgrnd10"] ? root["backgrnd10"] : root["backgrnd60"];
 		if (bg) {

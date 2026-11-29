@@ -19,6 +19,12 @@ namespace ms
 		dimension = Point<int16_t>(170, 172);
 		dragarea = Point<int16_t>(170, 20);
 		load_variant(0);
+		if (!has_assets && active)
+		{
+			LOG(LOG_WARN, "UITreasureBox: no usable skin — SoftKey shell 预留");
+			active = false;
+			return;
+		}
 		center_on_screen();
 	}
 
@@ -33,7 +39,9 @@ namespace ms
 		nl::node root = UiAssetResolve::window("TreasureBox");
 		if (!root)
 		{
-			LOG(LOG_WARN, "UITreasureBox: missing UIWindow.img/TreasureBox");
+			LOG(LOG_WARN, "UITreasureBox: missing UIWindow.img/TreasureBox — SoftKey shell 预留");
+			UiAssetResolve::diag_once("TreasureBox", "TreasureBox missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 

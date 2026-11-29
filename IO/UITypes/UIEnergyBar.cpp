@@ -28,7 +28,9 @@ namespace ms
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("EnergyBar");
 		if (!root) {
-			LOG(LOG_WARN, "UIEnergyBar: missing EnergyBar assets");
+			LOG(LOG_WARN, "UIEnergyBar: missing EnergyBar assets — SoftKey shell 预留");
+			UiAssetResolve::diag_once("EnergyBar", "EnergyBar missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 		has_assets = true;

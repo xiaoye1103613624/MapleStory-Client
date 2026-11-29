@@ -359,6 +359,8 @@ namespace ms
 
 		dimension = bg_dimensions;
 		dragarea = Point<int16_t>(dimension.x(), 20);
+		// 多分辨率：首次打开（未拖过）按当前视口居中。
+		center_if_position_unset(dimension);
 	}
 
 	void UISkillBook::draw(float alpha) const
@@ -535,6 +537,16 @@ namespace ms
 			set_macro(!macro_enabled);
 			if (macro_enabled)
 			{
+#ifdef USE_NX
+				if (!UiAssetResolve::usable(UiAssetResolve::window("SkillMacro")))
+				{
+					UiAssetResolve::diag_once("skillbook SkillMacro",
+						"SkillMacro missing — SoftKey shell 预留");
+					LOG(LOG_WARN, "UISkillBook: SkillMacro unusable — skip open");
+					set_macro(false);
+					break;
+				}
+#endif
 				auto mex = UI::get().get_element<UISkillMacroEx>();
 				if (!mex)
 					mex = UI::get().emplace<UISkillMacroEx>();

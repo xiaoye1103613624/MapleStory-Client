@@ -52,7 +52,9 @@ namespace ms
 		}
 		else
 		{
-			LOG(LOG_WARN, "UIMerchant: PersonalShop/backgrnd missing");
+			LOG(LOG_WARN, "UIMerchant: PersonalShop/backgrnd missing — SoftKey shell 预留");
+			active = false;
+			return;
 		}
 
 		if (root["select"])

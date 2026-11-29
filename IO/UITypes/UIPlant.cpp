@@ -12,6 +12,7 @@
 #include "../../Net/Packets/MiscOutPackets.h"
 #include "../../Net/Packets/NpcInteractionPackets.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 #include "../../Util/Misc.h"
 #include "../../Util/Locale.h"
 
@@ -76,7 +77,11 @@ namespace ms
 		if (has_assets)
 			dragarea = Point<int16_t>(dimension.x(), 20);
 		else
-			LOG(LOG_WARN, "UIPlant: missing");
+		{
+			LOG(LOG_WARN, "UIPlant: missing — SoftKey shell 预留");
+			active = false;
+			return;
+		}
 		center_on_screen();
 		if (!try_use_selected_inv(tip_label, "UIPlant")) {
 			
@@ -103,9 +108,7 @@ namespace ms
 		}
 		else if (keycode == 'R' || keycode == 'r')
 		{
-			auto ui = UI::get().get_element<UIRaise>();
-			if (!ui) ui = UI::get().emplace<UIRaise>();
-			else if (!ui->is_active()) ui->makeactive();
+			open_window_gated<UIRaise>("raise", "raise");
 		}
 		else if (keycode == 'O' || keycode == 'o')
 		{
@@ -135,7 +138,11 @@ namespace ms
 		if (has_assets)
 			dragarea = Point<int16_t>(dimension.x(), 20);
 		else
-			LOG(LOG_WARN, "UIRaise: missing");
+		{
+			LOG(LOG_WARN, "UIRaise: missing — SoftKey shell 预留");
+			active = false;
+			return;
+		}
 		center_on_screen();
 		if (!try_use_selected_inv(tip_label, "UIRaise")) {
 			

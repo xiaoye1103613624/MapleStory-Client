@@ -415,8 +415,12 @@ namespace ms
 		const int16_t btns_w = 47;
 		const int16_t right_margin = 21;
 		const int16_t gap = 10;
-		const int16_t cancel_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
-		const int16_t ok_x = static_cast<int16_t>(cancel_x - gap - btns_w);
+		// 四源深核 2026-11-24：用户真机反馈「确认/取消位置不对」。目标原生 083 家族
+		// 输入框走 Angel CUtilDlgEx::OnCreate_INPUT@0x9a83f6 —— BTOK x=W-54（右）、
+		// BTCLOSE x=9（左），即【确定右 / 取消左】。旧实现 ok_x 左 / cancel_x 右是
+		// INPUT1 分支（095/192 系），与目标端相反，交换之。
+		const int16_t ok_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
+		const int16_t cancel_x = 9;
 
 		buttons[Buttons::OK] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
 		buttons[Buttons::CANCEL] = std::make_unique<MapleButton>(basic["BtCancel2"], Point<int16_t>(cancel_x, by));

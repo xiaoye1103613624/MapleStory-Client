@@ -29,7 +29,7 @@ UICashGachapon::UICashGachapon() : has_assets(false),
 	position = Point<int16_t>(340, 160); dimension = Point<int16_t>(170, 172); dragarea = Point<int16_t>(170, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("CashGachapon");
-	if (!root) { LOG(LOG_WARN, "UICashGachapon: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UICashGachapon: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["backgrnd"]) {
 		backgrnd = Texture(root["backgrnd"]);

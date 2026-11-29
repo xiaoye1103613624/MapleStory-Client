@@ -80,7 +80,8 @@ namespace ms
 
 		if (!root)
 		{
-			LOG(LOG_WARN, "UIMessenger: UIWindow.img/Messenger missing — inactive");
+			LOG(LOG_WARN, "UIMessenger: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 
@@ -180,6 +181,7 @@ namespace ms
 		// 输入框位置由 CHAT_INPUT_* 常量定死（切片 origin 全为 0，窗口尺寸就是
 		// backgrnd 的 295x364），不再按 dimension 反推。
 		chat_input.set_state(Textfield::State::NORMAL);
+		center_if_position_unset(dimension);
 #endif
 	}
 

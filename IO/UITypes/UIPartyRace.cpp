@@ -27,10 +27,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("PartyRace");
-		if (!root) {
-			LOG(LOG_WARN, "UIPartyRace: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIPartyRace: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		if (root["Stage"]["backgrd"]) {
 			stage_bg = Texture(root["Stage"]["backgrd"]);

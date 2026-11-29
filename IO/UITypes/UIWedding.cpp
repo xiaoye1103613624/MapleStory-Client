@@ -82,7 +82,8 @@ namespace ms
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Wedding");
 		if (!root) {
-			LOG(LOG_WARN, "UIWedding: missing");
+			LOG(LOG_WARN, "UIWedding: missing — SoftKey shell 预留");
+			active = false;
 			return;
 		}
 		has_assets = true;

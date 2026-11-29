@@ -18,7 +18,7 @@ UIMapleTV::UIMapleTV() : tip_label(Text::Font::A11M, Text::Alignment::CENTER, Co
 	position = Point<int16_t>(280, 160); dimension = Point<int16_t>(280, 180); dragarea = Point<int16_t>(280, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("MapleTV");
-	if (!root) { LOG(LOG_WARN, "UIMapleTV: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIMapleTV: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	nl::node bg = root["backgrnd"] ? root["backgrnd"] : root["backgrd"];
 	if (bg) {
@@ -69,7 +69,7 @@ UIAdminClaim::UIAdminClaim() {
 	position = Point<int16_t>(300, 180); dimension = Point<int16_t>(220, 160); dragarea = Point<int16_t>(220, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("AdminClaim");
-	if (!root) { LOG(LOG_WARN, "UIAdminClaim: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIAdminClaim: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	nl::node bg = root["backgrnd"] ? root["backgrnd"] : root["backgrd"];
 	if (bg) {
@@ -122,7 +122,7 @@ UIClassMatch::UIClassMatch() {
 	position = Point<int16_t>(240, 60); dimension = Point<int16_t>(312, 389); dragarea = Point<int16_t>(312, 20);
 #ifdef USE_NX
 	nl::node root = UiAssetResolve::window("classMatch");
-	if (!root) { LOG(LOG_WARN, "UIClassMatch: missing"); return; }
+	if (!root) { LOG(LOG_WARN, "UIClassMatch: missing — SoftKey shell 预留"); active = false; return; }
 	has_assets = true;
 	if (root["backgrnd"]) {
 		backgrnd = Texture(root["backgrnd"]);

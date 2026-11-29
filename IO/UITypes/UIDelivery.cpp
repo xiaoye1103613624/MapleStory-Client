@@ -31,7 +31,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("Delivery");
-		if (!root) { LOG(LOG_WARN, "UIDelivery: missing"); return; }
+		if (!root) { LOG(LOG_WARN, "UIDelivery: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 
 		if (root["backgrnd"]) {
@@ -57,6 +57,7 @@ namespace ms
 		if (tabdis["2"] && taben["2"])
 			buttons[TabTax] = std::make_unique<TwoSpriteButton>(tabdis["2"], taben["2"], Point<int16_t>(110, 24));
 
+		center_if_position_unset(dimension);
 		DueyOpenRecvPacket().dispatch();
 		LOG(LOG_DEBUG, "UIDelivery: open + refresh recv list");
 #endif

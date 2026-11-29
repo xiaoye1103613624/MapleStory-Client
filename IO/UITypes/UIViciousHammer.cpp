@@ -37,10 +37,7 @@ namespace ms
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("ViciousHammer");
-		if (!root) {
-			LOG(LOG_WARN, "UIViciousHammer: missing");
-			return;
-		}
+		if (!root) { LOG(LOG_WARN, "UIViciousHammer: missing — SoftKey shell 预留"); active = false; return; }
 		has_assets = true;
 		if (root["backgrnd"]) {
 			backgrnd = Texture(root["backgrnd"]);
