@@ -100,7 +100,12 @@ namespace ms
 			// 0x175 已下发、CombatPanelStats 有字段，此前客户端无显示位）。放详情 row10（底图有标签位）。
 			PAD_RATE,
 			MAD_RATE,
-			// 2026-11-29：底图 19 行标签位中无数据源的位置用此哨兵留空（Text 恒为空串）。
+			// 2026-11-29：0x175 尾部扩展 13 字段（元素抗4/格挡1/逐病种8），顺序与服务端强一致
+			FIRE_RESIST, ICE_RESIST, LIGHTNING_RESIST, HOLY_RESIST,
+			BLOCK_RATE,
+			POISON_RESIST, BLIND_RESIST, STUN_RESIST, CURSE_RESIST,
+			BLEED_RESIST, IGNITE_RESIST, SLOW_RESIST, SHOCK_RESIST,
+			// 底图 19 行标签位中无数据源的位置用此哨兵留空（Text 恒为空串）。
 			BLANK,
 			// v83 classic 详情板（Stat/backgrnd2）烘焙标签行专用：
 			// 魔法力/魔法防御/命中率/回避率/手技

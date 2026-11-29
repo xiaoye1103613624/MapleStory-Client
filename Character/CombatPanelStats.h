@@ -29,6 +29,11 @@ namespace ms
 		int32_t asr_r = 0;
 		int32_t buff_time_r = 0;
 		int32_t stance_prop = 0;
+		// 2026-11-29: 0x175 尾部扩展 13 字段（元素抗4/格挡1/逐病种8），顺序与服务端强一致
+		int32_t fire_resist = 0, ice_resist = 0, lightning_resist = 0, holy_resist = 0;
+		int32_t block_rate = 0;
+		int32_t poison_resist = 0, blind_resist = 0, stun_resist = 0, curse_resist = 0;
+		int32_t bleed_resist = 0, ignite_resist = 0, slow_resist = 0, shock_resist = 0;
 
 		static CombatPanelStats& get();
 		void clear();

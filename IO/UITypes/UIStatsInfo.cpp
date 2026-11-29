@@ -302,14 +302,14 @@ namespace ms
 				{ StatLabel::BLANK,      StatLabel::ITEM_DROP_RATE,   8 },  // 移动速度(无源) | 道具掉落率%
 				{ StatLabel::JUMP,       StatLabel::MESOS_OBTAINED,   9 },  // 跳跃力 | 金币获得量
 				{ StatLabel::CRITICAL_RATE, StatLabel::HONOR,         10 }, // 暴击几率% | 荣誉
-				{ StatLabel::CRITICAL_DAMAGE, StatLabel::BLANK,       11 }, // 暴击伤害% | 避免中毒(无源)
-				{ StatLabel::BLANK, StatLabel::BLANK, 12 }, // 格挡率 | 避免致盲
-				{ StatLabel::BLANK, StatLabel::BLANK, 13 }, // HP恢复 | 避免晕眩
-				{ StatLabel::BLANK, StatLabel::BLANK, 14 }, // MP恢复 | 诅咒减免
-				{ StatLabel::BLANK, StatLabel::BLANK, 15 }, // 避免流血 | 火焰抗性
-				{ StatLabel::BLANK, StatLabel::BLANK, 16 }, // 避免点燃 | 冰冷抗性
-				{ StatLabel::BLANK, StatLabel::BLANK, 17 }, // 避免冰缓 | 闪电抗性
-				{ StatLabel::BLANK, StatLabel::BLANK, 18 }, // 避免感电 | 神圣抗性
+				{ StatLabel::CRITICAL_DAMAGE, StatLabel::POISON_RESIST, 11 }, // 暴击伤害% | 避免中毒
+				{ StatLabel::BLOCK_RATE,   StatLabel::BLIND_RESIST,  12 }, // 格挡率 | 避免致盲
+				{ StatLabel::BLANK,        StatLabel::STUN_RESIST,   13 }, // HP恢复(本地算) | 避免晕眩
+				{ StatLabel::BLANK,        StatLabel::CURSE_RESIST,  14 }, // MP恢复(本地算) | 诅咒减免
+				{ StatLabel::BLEED_RESIST, StatLabel::FIRE_RESIST,   15 }, // 避免流血 | 火焰抗性
+				{ StatLabel::IGNITE_RESIST,StatLabel::ICE_RESIST,    16 }, // 避免点燃 | 冰冷抗性
+				{ StatLabel::SLOW_RESIST,  StatLabel::LIGHTNING_RESIST,17 },// 避免冰缓 | 闪电抗性
+				{ StatLabel::SHOCK_RESIST, StatLabel::HOLY_RESIST,   18 }, // 避免感电 | 神圣抗性
 			};
 			for (const V4Det& d : dets)
 			{
@@ -407,6 +407,17 @@ namespace ms
 		// 2026-11-29 移植：物理/魔法攻击力%
 		statlabels[StatLabel::PAD_RATE] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::MAD_RATE] = Text(Text::Font::A11M, detail_align, value_color);
+		// 2026-11-29：0x175 尾部扩展 13 字段
+		{
+			const StatLabel ex[] = {
+				StatLabel::FIRE_RESIST, StatLabel::ICE_RESIST, StatLabel::LIGHTNING_RESIST, StatLabel::HOLY_RESIST,
+				StatLabel::BLOCK_RATE,
+				StatLabel::POISON_RESIST, StatLabel::BLIND_RESIST, StatLabel::STUN_RESIST, StatLabel::CURSE_RESIST,
+				StatLabel::BLEED_RESIST, StatLabel::IGNITE_RESIST, StatLabel::SLOW_RESIST, StatLabel::SHOCK_RESIST
+			};
+			for (StatLabel l : ex)
+				statlabels[l] = Text(Text::Font::A11M, detail_align, value_color);
+		}
 		// 2026-11-29：无数据源标签位的空串哨兵
 		statlabels[StatLabel::BLANK] = Text(Text::Font::A11M, detail_align, value_color, "");
 
@@ -546,7 +557,12 @@ namespace ms
 						StatLabel::SPEED, StatLabel::KNOCKBACK_RESISTANCE,
 						StatLabel::ITEM_DROP_RATE, StatLabel::JUMP,
 						StatLabel::MESOS_OBTAINED, StatLabel::CRITICAL_RATE,
-						StatLabel::HONOR, StatLabel::CRITICAL_DAMAGE
+						StatLabel::HONOR, StatLabel::CRITICAL_DAMAGE,
+						// 2026-11-29: 0x175 尾部扩展 13 字段
+						StatLabel::FIRE_RESIST, StatLabel::ICE_RESIST, StatLabel::LIGHTNING_RESIST, StatLabel::HOLY_RESIST,
+						StatLabel::BLOCK_RATE,
+						StatLabel::POISON_RESIST, StatLabel::BLIND_RESIST, StatLabel::STUN_RESIST, StatLabel::CURSE_RESIST,
+						StatLabel::BLEED_RESIST, StatLabel::IGNITE_RESIST, StatLabel::SLOW_RESIST, StatLabel::SHOCK_RESIST
 					};
 					for (StatLabel label : v4_detail_rows)
 						draw_v4(label);
@@ -784,6 +800,23 @@ namespace ms
 			cps_ok ? std::to_string(cps.pad_r) + "%" : "-");
 		statlabels[StatLabel::MAD_RATE].change_text(
 			cps_ok ? std::to_string(cps.mad_r) + "%" : "-");
+		// 2026-11-29: 0x175 尾部扩展 13 字段
+		{
+			const StatLabel exL[] = {
+				StatLabel::FIRE_RESIST, StatLabel::ICE_RESIST, StatLabel::LIGHTNING_RESIST, StatLabel::HOLY_RESIST,
+				StatLabel::BLOCK_RATE,
+				StatLabel::POISON_RESIST, StatLabel::BLIND_RESIST, StatLabel::STUN_RESIST, StatLabel::CURSE_RESIST,
+				StatLabel::BLEED_RESIST, StatLabel::IGNITE_RESIST, StatLabel::SLOW_RESIST, StatLabel::SHOCK_RESIST
+			};
+			const int32_t exV[13] = {
+				cps.fire_resist, cps.ice_resist, cps.lightning_resist, cps.holy_resist,
+				cps.block_rate,
+				cps.poison_resist, cps.blind_resist, cps.stun_resist, cps.curse_resist,
+				cps.bleed_resist, cps.ignite_resist, cps.slow_resist, cps.shock_resist
+			};
+			for (int i = 0; i < 13; i++)
+				statlabels[exL[i]].change_text(cps_ok ? std::to_string(exV[i]) + "%" : "-");
+		}
 	}
 
 	void UIStatsInfo::update_stat(MapleStat::Id stat)

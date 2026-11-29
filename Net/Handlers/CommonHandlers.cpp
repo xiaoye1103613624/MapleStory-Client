@@ -101,11 +101,27 @@ namespace ms
 		s.meso_drop_prop = recv.read_short();
 		s.damage_reduce = recv.read_short();
 
-		if (recv.available() >= 6)
+		// 2026-11-28: 1B 尾部 3 字段（s9 PacketCreator 固定写 6B，不用 available 守卫避免错位）
+		s.asr_r = recv.read_short();
+		s.buff_time_r = recv.read_short();
+		s.stance_prop = recv.read_short();
+
+		// 2026-11-29: 尾部扩展 13 字段（元素抗4/格挡1/逐病种8），顺序与服务端强一致
+		if (recv.available() >= 13 * 2)
 		{
-			s.asr_r = recv.read_short();
-			s.buff_time_r = recv.read_short();
-			s.stance_prop = recv.read_short();
+			s.fire_resist = recv.read_short();
+			s.ice_resist = recv.read_short();
+			s.lightning_resist = recv.read_short();
+			s.holy_resist = recv.read_short();
+			s.block_rate = recv.read_short();
+			s.poison_resist = recv.read_short();
+			s.blind_resist = recv.read_short();
+			s.stun_resist = recv.read_short();
+			s.curse_resist = recv.read_short();
+			s.bleed_resist = recv.read_short();
+			s.ignite_resist = recv.read_short();
+			s.slow_resist = recv.read_short();
+			s.shock_resist = recv.read_short();
 		}
 
 		while (recv.available())
