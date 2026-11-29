@@ -298,7 +298,7 @@ namespace ms
 				{ StatLabel::AVOID_D,    StatLabel::IGNORE_DEFENSE,   4 },  // 回避率 | 无视防御率%
 				{ StatLabel::HANDS_D,    StatLabel::STATUS_RESISTANCE,5 },  // 手技 | 状态异常抗性
 				{ StatLabel::ATTACK_SPEED, StatLabel::BUFF_DURATION,  6 },  // 攻击速度 | 增益持续时间%
-				{ StatLabel::BLANK,      StatLabel::KNOCKBACK_RESISTANCE,7 },// 施法速度(本端无此属性) | 稳如泰山
+				{ StatLabel::CAST_SPEED, StatLabel::KNOCKBACK_RESISTANCE,7 },// 施法速度(=手技HANDS) | 稳如泰山
 				{ StatLabel::SPEED,      StatLabel::ITEM_DROP_RATE,   8 },  // 移动速度 | 道具掉落率%
 				{ StatLabel::JUMP,       StatLabel::MESOS_OBTAINED,   9 },  // 跳跃力 | 金币获得量
 				{ StatLabel::CRITICAL_RATE, StatLabel::HONOR,         10 }, // 暴击几率% | 荣誉
@@ -418,8 +418,9 @@ namespace ms
 			for (StatLabel l : ex)
 				statlabels[l] = Text(Text::Font::A11M, detail_align, value_color);
 		}
-		// 2026-11-29：攻击速度
+		// 2026-11-29：攻击速度 / 施法速度(=手技HANDS)
 		statlabels[StatLabel::ATTACK_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
+		statlabels[StatLabel::CAST_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
 		// 2026-11-29：无数据源标签位的空串哨兵
 		statlabels[StatLabel::BLANK] = Text(Text::Font::A11M, detail_align, value_color, "");
 
@@ -565,7 +566,7 @@ namespace ms
 						StatLabel::BLOCK_RATE,
 						StatLabel::POISON_RESIST, StatLabel::BLIND_RESIST, StatLabel::STUN_RESIST, StatLabel::CURSE_RESIST,
 						StatLabel::BLEED_RESIST, StatLabel::IGNITE_RESIST, StatLabel::SLOW_RESIST, StatLabel::SHOCK_RESIST,
-						StatLabel::ATTACK_SPEED
+						StatLabel::ATTACK_SPEED, StatLabel::CAST_SPEED
 					};
 					for (StatLabel label : v4_detail_rows)
 						draw_v4(label);
@@ -798,6 +799,8 @@ namespace ms
 		statlabels[StatLabel::SPEED].change_text(std::to_string(stats.get_total(EquipStat::Id::SPEED)) + "%");
 		// 2026-11-29：攻击速度（CharStats.get_attackspeed 是 int8_t 等级/段值）
 		statlabels[StatLabel::ATTACK_SPEED].change_text(std::to_string(stats.get_attackspeed()));
+		// 2026-11-29：施法速度 = 手技 HANDS（本端手速属性，与 row5 手技同源）
+		statlabels[StatLabel::CAST_SPEED].change_text(std::to_string(stats.get_total(EquipStat::Id::HANDS)));
 		statlabels[StatLabel::JUMP].change_text(std::to_string(stats.get_total(EquipStat::Id::JUMP)) + "%");
 		statlabels[StatLabel::HONOR].change_text(std::to_string(stats.get_honor()));
 		// 2026-11-29 移植：物理/魔法攻击力% — 服务端 0x175 pf.padR/madR 真值

@@ -107,6 +107,8 @@ namespace ms
 			BLEED_RESIST, IGNITE_RESIST, SLOW_RESIST, SHOCK_RESIST,
 			// 2026-11-29：攻击速度（CharStats.get_attackspeed，与移动速度 SPEED 区分）
 			ATTACK_SPEED,
+			// 2026-11-29：施法速度（本端=手技 HANDS 手速，与 row5 手技同源不同标签位）
+			CAST_SPEED,
 			// 底图 19 行标签位中无数据源的位置用此哨兵留空（Text 恒为空串）。
 			BLANK,
 			// v83 classic 详情板（Stat/backgrnd2）烘焙标签行专用：

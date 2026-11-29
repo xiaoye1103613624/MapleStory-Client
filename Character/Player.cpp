@@ -495,8 +495,13 @@ namespace ms
 
 		int8_t base_speed = stats.get_attackspeed();
 		int8_t weapon_speed = weapon.get_speed();
-
-		return base_speed + weapon_speed;
+		// 2026-11-29：手技(HANDS)=手速，原生参与攻击速度加成。
+		// 上限按 StatCaps(HANDS)=999，但攻速段值 capped 到 [0,100] 避免溢出 int8_t。
+		int32_t hands = stats.get_total(EquipStat::Id::HANDS);
+		int32_t total = base_speed + weapon_speed + hands;
+		if (total > 100) total = 100;
+		if (total < 0) total = 0;
+		return static_cast<int8_t>(total);
 	}
 
 	void Player::set_direction(bool flipped)
