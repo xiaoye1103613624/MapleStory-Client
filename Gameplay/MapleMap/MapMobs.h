@@ -37,6 +37,9 @@ namespace ms
 		void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
 		// Update all mobs.
 		void update(const Physics& physics);
+		// 本图是否允许怪物（由 Stage::load_map 按地图 life 节点判定：城镇 life 无
+		// type=m → false，任何 mob spawn 一律丢弃，根治"野外怪跟随到城镇"）。
+		void set_mobs_allowed(bool allowed) { mobs_allowed = allowed; }
 
 		// Spawn a new mob. physics 非空时按当前图 foothold 校验，过滤切图窗口混入的旧图怪包
 		// （根治"野外→城镇怪物从空中掉落"：旧图坐标在屏幕上方可落脚点不存在）。
@@ -80,6 +83,8 @@ namespace ms
 
 	private:
 		MapObjects mobs;
+		// 本图是否允许怪物（城镇 life 无 type=m → false，丢弃所有 mob spawn）。
+		bool mobs_allowed = true;
 
 		// 显式回收队列（对齐 Angel CMobPool::OnMobLeaveField 的 ZMap::RemoveKey）：
 		// 收 kill 包即登记 {oid, 剩余帧数}，update() 中按死亡表现结束/兜底帧数

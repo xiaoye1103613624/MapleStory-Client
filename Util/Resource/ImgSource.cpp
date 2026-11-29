@@ -34,6 +34,8 @@ namespace ms
 		std::vector<std::unique_ptr<nl::img_file>> ImgSource::s_files;
 		std::vector<ImgSource::map_slot> ImgSource::s_map_files;
 		std::vector<ImgSource::map_slot> ImgSource::s_query_files;
+		std::vector<ImgSource::entity_slot> ImgSource::s_entity_files;
+		std::map<std::string, std::vector<ImgSource::query_entity_slot>> ImgSource::s_query_entity_files;
 		std::map<std::string, std::string> ImgSource::s_dirs;
 		std::set<std::string> ImgSource::s_loaded;
 		int32_t ImgSource::s_bound_mapid = -2;
@@ -44,10 +46,20 @@ namespace ms
 
 		bool ImgSource::is_lazy(RootId id)
 		{
-			// 低频根：不参与登录/选角/进图即时依赖，prewarm 跳过，按需加载。
-			// Effect/Etc：角色创建与游戏内特效/伤害皮肤；Quest/Reactor：任务/反应器。
+			// P-B：Mob/Npc 改由 ensure_map_entities 按当前图聚合加载（不再整根
+			// open_merge 10.8GB/106s），故从 ensure_remaining 全量预热中剔除。
+			// 注意：Skill 等根不能加入 lazy —— nl::nx::* 是全局 node、业务直接
+			// 索引且无访问时 ensure 兜底，lazy 化会导致缺图；保持 ensure_remaining
+			// 预热（Skill 仅 188MB/92 img，代价可忽略）。
+			// Effect/Etc/Quest/Reactor 是原有低频懒根，维持不变。
 			switch (id)
 			{
+				case RootId::Mob:
+				case RootId::Mob001:
+				case RootId::Mob002:
+				case RootId::Mob2:
+				case RootId::Npc:
+					return true;
 				case RootId::Effect:
 				case RootId::Etc:
 				case RootId::Quest:
@@ -660,6 +672,161 @@ namespace ms
 			return root["Map"]["Map" + std::to_string(prefix)][id9 + ".img"];
 		}
 
+		void ImgSource::ensure_map_entities(int32_t mapid)
+		{
+			// P-B：按当前图 life 聚合加载 Mob/Npc，替代整根 open_merge（10.8GB/106s）。
+			// 安全点：由 SetFieldHandlers 在 Stage::clear()（旧图 sprite 已析构）之后调用；
+			// 聚合 file 走有界 LRU，超出即销毁最老，与 load_single_map 的 MAP_KEEP 同构。
+			std::lock_guard<std::mutex> map(s_load_mtx);
+
+			// 近图命中：已在 LRU 环里则直接重绑全局 Mob/Npc，跳过读盘+解析。
+			for (auto ei = s_entity_files.begin(); ei != s_entity_files.end(); ++ei)
+			{
+				if (ei->mapid != mapid)
+					continue;
+				if (ei->mob_file)
+					RootTable::bind(RootId::Mob, ei->mob_file->root());
+				if (ei->npc_file)
+					RootTable::bind(RootId::Npc, ei->npc_file->root());
+				entity_slot hit_slot = std::move(*ei);
+				s_entity_files.erase(ei);
+				s_entity_files.push_back(std::move(hit_slot));
+				LOG(LOG_INFO, "[IMG] ensure_map_entities rebind hit mapid=" << mapid);
+				return;
+			}
+
+			const auto t0 = std::chrono::steady_clock::now();
+
+			// 从当前地图节点读 life（Map002 已由 ensure_map 绑定本图）。
+			// mapid 必须补零 9 位，与 load_single_map 的 id9+".img" 路径一致，
+			// 否则整条 life_parent 落空 → Mob/Npc 全空。
+			std::ostringstream idoss;
+			idoss << std::setw(9) << std::setfill('0') << mapid;
+			const std::string id9 = idoss.str();
+			nl::node maproot = RootTable::root(RootId::Map002);
+			nl::node life_parent = maproot ? maproot["Map"]["Map" + std::to_string(mapid / 100000000)]
+				[id9 + ".img"]["life"] : nl::node{};
+			// ensure_map 绑定的 Map002 根节点是 open_tree 的 root（含 Map/Map<prefix>/<id>.img），
+			// 上面路径已覆盖；若为空再尝试直接用 maproot["life"]（部分导出结构）。
+			if (!life_parent)
+				life_parent = maproot ? maproot["life"] : nl::node{};
+
+			std::set<std::string> mob_ids;
+			std::set<std::string> npc_ids;
+			for (nl::node life : life_parent)
+			{
+				std::string type = life["type"];
+				int64_t id = life["id"];
+				uint8_t hide = life["hide"];
+				if (hide || id <= 0)
+					continue;
+				std::string key = string_format::extend_id(id, 7) + ".img";
+				if (type == "m")
+					mob_ids.insert(key);
+				else if (type == "n")
+					npc_ids.insert(key);
+			}
+
+			// 全局兜底节点：怪物技能/Pet/链接目标常被引用的固定 .img。
+			const char* MOB_GLOBALS[] = { "SpecialEff.img", "0000000.img" };
+			const char* NPC_GLOBALS[] = { "0000000.img" };
+
+			entity_slot slot;
+			slot.mapid = mapid;
+
+			auto load_group = [&](const char* rootname, RootId rid,
+				const std::set<std::string>& ids, const char* const* globals, size_t globals_n,
+				std::unique_ptr<nl::img_file>& out)
+			{
+				auto dir_it = s_dirs.find(rootname);
+				if (dir_it == s_dirs.end())
+					return;
+				fs::path dir = fs::u8path(dir_it->second);
+				std::vector<std::pair<std::string, std::vector<char>>> bufs;
+				// 兜底全局节点优先加入。
+				for (size_t g = 0; g < globals_n; ++g)
+				{
+					fs::path p = dir / globals[g];
+					std::error_code ec;
+					if (!fs::is_regular_file(p, ec))
+						continue;
+					auto buf = read_file_bulk(p);
+					if (!buf.empty())
+						bufs.emplace_back(std::string(globals[g]), std::move(buf));
+				}
+				for (const std::string& key : ids)
+				{
+					fs::path p = dir / key;
+					std::error_code ec;
+					if (!fs::is_regular_file(p, ec))
+						continue;
+					auto buf = read_file_bulk(p);
+					if (!buf.empty())
+						bufs.emplace_back(key, std::move(buf));
+				}
+				if (bufs.empty())
+					return;
+				auto file = std::make_unique<nl::img_file>();
+				file->open_merge(std::move(bufs));
+				RootTable::bind(rid, file->root());
+				out = std::move(file);
+			};
+
+			load_group("Mob", RootId::Mob, mob_ids, MOB_GLOBALS, 2, slot.mob_file);
+			load_group("Npc", RootId::Npc, npc_ids, NPC_GLOBALS, 1, slot.npc_file);
+
+			s_entity_files.push_back(std::move(slot));
+			while (s_entity_files.size() > ENTITY_KEEP)
+				s_entity_files.erase(s_entity_files.begin());
+
+			const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now() - t0).count();
+			perf::mark("IMG", "entities mapid=" + std::to_string(mapid)
+				+ " mob=" + std::to_string(mob_ids.size())
+				+ " npc=" + std::to_string(npc_ids.size())
+				+ " ms=" + std::to_string(ms));
+		}
+
+		nl::node ImgSource::ensure_entity_query(const char* rootname, const std::string& key)
+		{
+			// P-B 查询兜底：直读单个实体 .img，隔离缓存，绝不重绑全局 nl::nx::Mob/Npc。
+			std::lock_guard<std::mutex> map(s_load_mtx);
+			auto& cache = s_query_entity_files[rootname];
+
+			for (auto it = cache.begin(); it != cache.end(); ++it)
+			{
+				if (it->key != key)
+					continue;
+				nl::node n = it->file->root();
+				if (it + 1 != cache.end())
+				{
+					query_entity_slot hit = std::move(*it);
+					cache.erase(it);
+					cache.push_back(std::move(hit));
+				}
+				return n;
+			}
+
+			auto dir_it = s_dirs.find(rootname);
+			if (dir_it == s_dirs.end())
+				return nl::node{};
+			fs::path p = fs::u8path(dir_it->second) / key;
+			std::error_code ec;
+			if (!fs::is_regular_file(p, ec))
+				return nl::node{};
+			auto buf = read_file_bulk(p);
+			if (buf.empty())
+				return nl::node{};
+
+			auto file = std::make_unique<nl::img_file>();
+			file->open_single(std::move(buf));
+			nl::node n = file->root();
+			cache.push_back({ key, std::move(file) });
+			while (cache.size() > QUERY_ENTITY_KEEP)
+				cache.erase(cache.begin());
+			return n;
+		}
+
 		void ImgSource::ensure(RootId id)
 		{
 			// 访问计时（内存诊断）：每次 ensure 都刷新该根最后访问时间，
@@ -763,6 +930,7 @@ namespace ms
 			s_files.clear();
 			s_map_files.clear();
 			s_query_files.clear();
+			s_entity_files.clear();
 			s_dirs.clear();
 			s_loaded.clear();
 			s_bound_mapid = -2;

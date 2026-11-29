@@ -81,6 +81,16 @@ namespace ms
 		std::string tolower(std::string str);
 	};
 
+	// P-B 查询兜底：返回实体根某个 .img 的 node。
+	// 当前图聚合根（nl::nx::Mob/Npc）命中则直接返回；否则走隔离查询缓存
+	// 直读该 .img（绝不重绑全局根，避免当前图渲染 node 悬垂）。
+	// rootname 传 "Mob" 或 "Npc"；key 形如 "0100100.img"。
+	// 返回的 node 在下次同 root 的实体查询前可靠，调用方须即时取用/转 Texture。
+	namespace entity
+	{
+		nl::node node(const char* rootname, const std::string& key);
+	}
+
 	namespace bytecode
 	{
 		// Check if a bit mask contains the specified value

@@ -253,6 +253,19 @@ namespace ms
 		ImgSource::ensure_map(mapid);
 	}
 
+	void ResourceService::ensure_map_entities(int32_t mapid)
+	{
+		if (!backend_)
+			return;
+
+		// 预绑定后端（wz / nx / .nxcache）已在 open() 绑好全部根，无需按图聚合；
+		// 仅堆式 ImgSource 需要按当前图聚合 Mob/Npc。
+		if (!backend_->requires_preload())
+			return;
+
+		ImgSource::ensure_map_entities(mapid);
+	}
+
 	nl::node ResourceService::root(RootId id) const
 	{
 		return backend_ ? backend_->root(id) : nl::node{};

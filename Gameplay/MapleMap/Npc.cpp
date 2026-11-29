@@ -23,6 +23,7 @@
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/NpcInteractionPackets.h"
 #include "../../Util/Misc.h"
+#include "../../Util/DiagTrace.h"
 
 #include <codecvt>
 #include <vector>
@@ -60,15 +61,42 @@ namespace ms
 		// insert(0, 巨值, '0') 直接抛 length_error，把整个 spawn 打崩。
 		std::string strid = string_format::extend_id(id, 7) + ".img";
 
-		nl::node src = nl::nx::Npc[strid];
+		nl::node src = entity::node("Npc", strid);
 		nl::node strsrc = nl::nx::String["Npc.img"][std::to_string(id)];
+
+		// [DIAG] 真机取证：记录本 NPC 实际加载的模板节点与动画帧数。
+		{
+			size_t nstates = 0;
+			if (src)
+				for (auto ch : src) if (std::string(ch.name()) != "info") ++nstates;
+			diag::trace("[NPC-ctor] id=" + std::to_string(id) + " oid=" + std::to_string(o)
+				+ " path=" + strid + " src=" + (src ? "OK" : "NULL")
+				+ " str=" + (strsrc ? "OK" : "NULL") + " states=" + std::to_string(nstates)
+				+ " x=" + std::to_string(position.x()) + " y=" + std::to_string(position.y())
+				+ " fh=" + std::to_string(f));
+		}
+
+		// 诊断 + 占位回退：节点缺失时旧代码 for(src) 零次 → animations 空 →
+		// draw():179 静默不画（表现「NPC 不见、只剩任务标记光」）。这里打日志并
+		// 回退到 0000000.img 的 stand，保证任何模板都至少有个可见占位。
+		if (!src)
+		{
+			LOG(LOG_WARN, "[NPC] template missing id=" << id << " path=" << strid
+				<< "; fallback 0000000.img");
+			src = entity::node("Npc", "0000000.img");
+		}
 
 		std::string link = src["info"]["link"];
 
 		if (link.size() > 0)
 		{
 			link.append(".img");
-			src = nl::nx::Npc[link];
+			nl::node linked = entity::node("Npc", link);
+			if (linked)
+				src = linked;
+			else
+				LOG(LOG_WARN, "[NPC] info.link missing id=" << id << " link=" << link
+					<< "; keep base template");
 		}
 
 		nl::node info = src["info"];
@@ -177,7 +205,34 @@ namespace ms
 		Point<int16_t> absp = phobj.get_absolute(viewx, viewy, alpha);
 
 		if (animations.count(stance))
+		{
+			// [DIAG] 每个 NPC 首帧记录一次实际绘制（限频：靠 trace 文件体量自我约束）。
+			static int draw_trace_n = 0;
+			if (draw_trace_n < 60)
+			{
+				diag::trace("[NPC-draw] id=" + std::to_string(npcid) + " stance=" + stance
+					+ " absp=" + std::to_string(absp.x()) + "," + std::to_string(absp.y())
+					+ " flip=" + std::to_string(flip));
+				++draw_trace_n;
+			}
 			animations.at(stance).draw(DrawArgument(absp, flip), alpha);
+		}
+		else
+		{
+			// 模板有节点但没有当前 stance 帧时的静默分支：诊断一次，避免再次
+			// 出现「NPC 存在却完全不可见」而没有任何线索。默认态 stand 缺失时
+			// 回退到任意已有动画（若模板带了 move/alert 等），至少可见。
+			LOG(LOG_DEBUG, "[NPC] draw no anim oid=" << oid << " id=" << npcid
+				<< " stance=" << stance << " states=" << states.size());
+			diag::trace("[NPC-draw-NONE] id=" + std::to_string(npcid) + " stance=" + stance
+				+ " states=" + std::to_string(states.size())
+				+ " absp=" + std::to_string(absp.x()) + "," + std::to_string(absp.y()));
+			if (!animations.empty())
+			{
+				auto fallback = animations.begin();
+				fallback->second.draw(DrawArgument(absp, flip), alpha);
+			}
+		}
 
 		// 原生 TV 模板都是不翻转的场域静态对象（自由市场 9250025 的 life.f=0，
 		// 服务端 spawnNPC 写 getF()!=1 → 本端 flip=false）。若将来遇到 f=1 的

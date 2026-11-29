@@ -65,6 +65,9 @@ namespace ms
 		// img：按需装载单张地图到 Map002；wz/nx 为 no-op。
 		void ensure_map(int32_t mapid);
 
+		// img(P-B)：按当前图 life 聚合加载 Mob/Npc 实体并走有界 LRU；wz/nx 为 no-op。
+		void ensure_map_entities(int32_t mapid);
+
 		// 取某个标准根；未装载时返回空 node。
 		nl::node root(RootId id) const;
 

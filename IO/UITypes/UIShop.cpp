@@ -99,14 +99,16 @@ namespace ms
 
 		// 2026-11-26 商店横向坐标重排（依据 orange-wz 实测 live UIWindow.img/Shop）：
 		// 底板 backgrnd = 463×499，两列内容区 x≈8..226 / 236..456，
-		// 9 行数据纵向 y≈124 起、行距 42（末行 460+36=496 落在 499 内，纵向本就正确）。
+		// 2026-11-30：行距 42→40。真机截图（23-59-09）逐像素量得底板蓝带行间隔
+		// 为 40px（129/169/209…），MinMS 原生 UIShop 亦用 40。旧 42 使文字/图标
+		// 相对底板逐行 +2px 下漂（第 8 行累计 +16px）= 用户「列表越往下越偏」。
 		// 旧代码买列宽 257、卖列 x=284 宽 200（右缘 484）、滑块 x=488、金币 x=493
 		// 全部超出 463 宽底板 → 商品信息偏、滑块脱离白条、金币脱离输入框、
 		// 图标/名称/价格叠在一起（用户实拍「药水店道具都一样」的视觉根因）。
 		// 本轮只修横向越界，纵向坐标保持原生不动。
 		int16_t item_y = 124;
 		int16_t item_height = 36;
-		int16_t item_step = 42;
+		int16_t item_step = 40;
 
 		buy_x = 8;
 		buy_width = 218;
@@ -534,7 +536,7 @@ namespace ms
 	void UIShop::reset(int32_t npcid)
 	{
 		std::string strid = string_format::extend_id(npcid, 7);
-		npc = nl::nx::Npc[strid + ".img"]["stand"]["0"];
+		npc = entity::node("Npc", strid + ".img")["stand"]["0"];
 
 		for (auto& button : buttons)
 			button.second->set_state(Button::State::NORMAL);
@@ -572,28 +574,16 @@ namespace ms
 
 	int16_t UIShop::slot_by_position(int16_t y)
 	{
-		int16_t yoff = y - 123;
-
-		if (yoff > 0 && yoff < 38)
-			return 0;
-		else if (yoff > 42 && yoff < 80)
-			return 1;
-		else if (yoff > 84 && yoff < 122)
-			return 2;
-		else if (yoff > 126 && yoff < 164)
-			return 3;
-		else if (yoff > 168 && yoff < 206)
-			return 4;
-		else if (yoff > 210 && yoff < 248)
-			return 5;
-		else if (yoff > 252 && yoff < 290)
-			return 6;
-		else if (yoff > 294 && yoff < 332)
-			return 7;
-		else if (yoff > 336 && yoff < 374)
-			return 8;
-		else
+		// 2026-11-30：行距 42→40（与底板蓝带/MinMS 原生一致），命中区公式化，
+		// 避免再出现「命中区步进与绘制步进不一致」。每档有效区 (40i+2, 40i+38)。
+		const int16_t yoff = y - 123;
+		if (yoff <= 0)
 			return -1;
+		const int16_t slot = static_cast<int16_t>(yoff / 40);
+		const int16_t in_row = static_cast<int16_t>(yoff % 40);
+		if (slot < 9 && in_row > 2 && in_row < 38)
+			return slot;
+		return -1;
 	}
 
 	uint16_t UIShop::tabbyinventory(InventoryType::Id type)
@@ -732,7 +722,7 @@ namespace ms
 			if (slot >= lastslot)
 				break;
 
-			auto itempos = Point<int16_t>(12, 116 + 42 * i);
+			auto itempos = Point<int16_t>(12, 116 + 40 * i);
 
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(35, 8));
@@ -848,7 +838,7 @@ namespace ms
 				break;
 
 			// 卖列起点 x≈236（原 243 在 220 宽选区内偏右）；纵向 y 沿用原生 116+42i。
-			Point<int16_t> itempos(240, 116 + 42 * i);
+			Point<int16_t> itempos(240, 116 + 40 * i);
 
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(78, 8));

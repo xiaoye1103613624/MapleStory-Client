@@ -62,6 +62,21 @@ namespace ms
 			// 返回的 node 只在下一次 ensure_map_query 调用前可靠（查询方须即时拷贝所需文本）。
 			static nl::node ensure_map_query(int32_t mapid);
 
+			// 【P-B 按需加载】按当前地图 life 节点聚合加载 Mob/Npc 实体到全局根。
+			// 只把本图实际出现的 mobid/npcid 对应 .img 读进聚合 img_file，绑定
+			// nl::nx::Mob/Npc，业务访问点（Mob[strid+".img"] 等）无需改动。
+			// 安全点：只在换图 Stage::clear() 之后调用（旧图 sprite 已析构），
+			// 聚合 file 入有界 LRU（保留最近 ENTITY_KEEP 张），超出销毁最老——
+			// 与 load_single_map 的 MAP_KEEP 论证同构，不会让存活 node 悬垂。
+			// 特殊节点（SpecialEff.img/0000000.img 等全局引用）始终纳入。
+			static void ensure_map_entities(int32_t mapid);
+
+			// 【P-B 图鉴/查询兜底】直读单个实体 .img（Mob/Npc），返回 node。
+			// 使用隔离缓存，绝不重绑全局 nl::nx::Mob/Npc（避免当前图渲染 node 悬垂）。
+			// 用于怪物手册/商店等访问非当前图实体的查询；返回的 node 只在下一次
+			// 同 root 的 ensure_entity_query 调用前可靠，查询方须即时拷贝字段。
+			static nl::node ensure_entity_query(const char* rootname, const std::string& key);
+
 			// 释放所有 img_file 实例与目录记录，并清空 RootTable。
 			static void close();
 
@@ -99,6 +114,27 @@ namespace ms
 			// 0xc0000374 堆损坏闪退。同一把 s_load_mtx 保护。
 			static std::vector<map_slot> s_query_files;
 			static constexpr size_t QUERY_MAP_KEEP = 32;
+
+			// P-B：按图聚合的 Mob/Npc 实体 file 缓存（与渲染/查询缓存隔离）。
+			// 每项持有一个聚合 img_file（本图 mob+npc 的 .img 合并），随地图切换
+			// 走有界 LRU；销毁只发生在换图安全点（旧图 sprite 已析构）。
+			struct entity_slot
+			{
+				int32_t mapid;
+				std::unique_ptr<nl::img_file> mob_file;
+				std::unique_ptr<nl::img_file> npc_file;
+			};
+			static std::vector<entity_slot> s_entity_files;
+			static constexpr size_t ENTITY_KEEP = 3;
+
+			// P-B 查询兜底：per-root 的独立 img_file 缓存（只读单 .img，不重绑全局根）。
+			struct query_entity_slot
+			{
+				std::string key;
+				std::unique_ptr<nl::img_file> file;
+			};
+			static std::map<std::string, std::vector<query_entity_slot>> s_query_entity_files;
+			static constexpr size_t QUERY_ENTITY_KEEP = 64;
 			// 标准根名 -> 目录路径（字符串，避免头暴露 filesystem）。
 			static std::map<std::string, std::string> s_dirs;
 			// 已加载的物理根标识（标准根名；Map 的 helper 标识为 "Map"，地图标识为 "Map002"）。

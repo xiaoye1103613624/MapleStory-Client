@@ -72,6 +72,8 @@ namespace ms
 		uint16_t get_fh() const;
 		// 重锚用：切图后按当前图 foothold 重解析 spawn 声明的 fh（对齐 NpcSpawn::set_fh）
 		void set_fh(uint16_t nfhid);
+		// 重锚用：回写 resolve 后的落点坐标（旧图残留包按当前图平台就近落地）
+		void set_position(Point<int16_t> pos);
 		int8_t get_team() const;
 		bool is_newspawn() const;
 		Point<int16_t> get_position() const;

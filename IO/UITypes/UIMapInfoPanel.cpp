@@ -853,14 +853,14 @@ namespace ms
 	Texture UIMapInfoPanel::load_mob_stand_icon(int32_t mob_id)
 	{
 		std::string strid = string_format::extend_id(mob_id, 7);
-		nl::node src = nl::nx::Mob[strid + ".img"];
+		nl::node src = entity::node("Mob", strid + ".img");
 
 		if (!src)
 			return {};
 
 		nl::node info = src["info"];
 		std::string linkid = info["link"].get_string();
-		nl::node link_src = linkid.empty() ? nl::node() : nl::nx::Mob[linkid + ".img"];
+		nl::node link_src = linkid.empty() ? nl::node() : entity::node("Mob", linkid + ".img");
 		nl::node link = link_src ? link_src : src;
 
 		Texture icon = first_frame(link["stand"]);

@@ -131,6 +131,20 @@ namespace ms
 		}
 	}
 
+	namespace entity
+	{
+		nl::node node(const char* rootname, const std::string& key)
+		{
+			// P-B 查询兜底：当前图聚合根命中则直接用，否则隔离直读该 .img。
+			nl::node base = (rootname[0] == 'M')
+				? nl::nx::Mob : nl::nx::Npc;
+			nl::node hit = base[key];
+			if (hit)
+				return hit;
+			return res::ImgSource::ensure_entity_query(rootname, key);
+		}
+	}
+
 	namespace bytecode
 	{
 		bool compare(int32_t mask, int32_t value)
@@ -399,7 +413,11 @@ namespace ms
 							nl::node life_name = nl::nx::String["Mob.img"][life_id]["name"];
 
 							std::string life_id_str = string_format::extend_id(life_id, 7);
-							nl::node life_level = nl::nx::Mob[life_id_str + ".img"]["info"]["level"];
+							const std::string mob_key = life_id_str + ".img";
+							nl::node mob_root = nl::nx::Mob[mob_key]
+								? nl::nx::Mob[mob_key]
+								: res::ImgSource::ensure_entity_query("Mob", mob_key);
+							nl::node life_level = mob_root["info"]["level"];
 
 							if (life_name && life_level)
 								map_life[life_id] = { life_type, life_name + "(Lv. " + life_level + ")" };
@@ -441,7 +459,12 @@ namespace ms
 						continue;
 
 					std::string life_id_str = string_format::extend_id(life_id, 7);
-					nl::node info = nl::nx::Mob[life_id_str + ".img"]["info"];
+					const std::string mob_key = life_id_str + ".img";
+					// P-B：跨图查询的怪可能不在当前图聚合里，走隔离查询兜底。
+					nl::node mob_root = nl::nx::Mob[mob_key]
+						? nl::nx::Mob[mob_key]
+						: res::ImgSource::ensure_entity_query("Mob", mob_key);
+					nl::node info = mob_root["info"];
 					nl::node life_name = nl::nx::String["Mob.img"][life_id]["name"];
 
 					MapMobInfo entry;

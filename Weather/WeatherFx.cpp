@@ -56,7 +56,10 @@ namespace ms
 		// 强度一并降低，保留暖调但不再洗白山景/水面。
 		static constexpr float DAWN_R = 0xC8f, DAWN_G = 0x8Cf, DAWN_B = 0xA0f;
 		static constexpr float DUSK_R = 0xC8f, DUSK_G = 0x8Cf, DUSK_B = 0x3Cf;
-		static constexpr float GOLDEN_STRENGTH = 0.55f;
+		// 2026-11-30 泛白再降：黄昏暖色抬亮 R 通道是浅色段偏亮的主因。
+		// 0.55→0.35：保留暖调但少抬亮，画面整体更沉；不动 DUSK_R=0xC8f 的
+		// 11-26 防泛白底线，也不动三端时段（15:00→17:00）拍板。
+		static constexpr float GOLDEN_STRENGTH = 0.35f;
 
 		static float golden_factor(float minute, int start, int end)
 		{

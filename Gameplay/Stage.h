@@ -133,11 +133,15 @@ namespace ms
 		void check_seats();
 		void check_ladders(bool up);
 		void check_drops();
+		/// 宠物自动拾取（PET_LOOT 170，独立于手动 Z；按 MinMS try_pet_loot 语义节流）。
+		void try_pet_loot();
 		void check_touch_reactors();
 		/// 自然回血/回蓝：累计 TIMESTEP 满 10s 发 HEAL_OVER_TIME(89)。
 		void try_heal_over_time();
 		int32_t touching_reactor_oid = 0;
 		uint16_t hot_accum_ms = 0;
+		/// 宠物自动拾取节流（ms），与 MinMS PICKUP_INTERVAL_MS=100 对齐。
+		uint16_t pet_loot_cd_ = 0;
 
 		enum State
 		{

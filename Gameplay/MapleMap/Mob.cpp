@@ -36,7 +36,7 @@ namespace ms
 		int8_t spawn_effect, bool parent, int32_t parent_oid) : MapObject(oi)
 	{
 		std::string strid = string_format::extend_id(mid, 7);
-		nl::node src = nl::nx::Mob[strid + ".img"];
+		nl::node src = entity::node("Mob", strid + ".img");
 
 		nl::node info = src["info"];
 
@@ -73,7 +73,7 @@ namespace ms
 		canmove = src["move"].size() > 0 || canfly;
 		
 		std::string linkid = info["link"];
-		nl::node link_src = nl::nx::Mob[linkid + ".img"];
+		nl::node link_src = entity::node("Mob", linkid + ".img");
 		nl::node link = link_src ? link_src : src;
 		nl::node fly = link["fly"];
 
@@ -228,7 +228,7 @@ namespace ms
 		// 节点缺失则跳过（R6）；dormant 怪（effect==-3 雪藏）尚未出现，不播。
 		if (effect > 0 && !dormant)
 		{
-			nl::node effnode = nl::nx::Mob["SpecialEff.img"][std::to_string(effect)];
+			nl::node effnode = entity::node("Mob", "SpecialEff.img")[std::to_string(effect)];
 			if (effnode)
 				show_effect(Animation(effnode), 0, 0, flip);
 		}
@@ -572,7 +572,7 @@ namespace ms
 		// 的 140/141 技能 effectAfter=176）。按当前 skillid+level 匹配取延迟，
 		// 0 时用 1 避免施法当帧漏播（095 tStart==0→1 等价保护）。
 		uint16_t delay_ms = 1;
-		nl::node skillinfo = nl::nx::Mob[std::to_string(id) + ".img"]["info"]["skill"];
+		nl::node skillinfo = entity::node("Mob", std::to_string(id) + ".img")["info"]["skill"];
 		if (skillinfo)
 		{
 			for (const auto& si : skillinfo)

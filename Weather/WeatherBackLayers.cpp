@@ -212,8 +212,14 @@ namespace ms
 			const float night = night_level(st.minute_of_day());
 			const float step = snap ? 1.0f : (prof.fade_step > 0.0f ? prof.fade_step : 0.015f);
 
+			// 2026-11-29 泛白修复：MapleMoonSky back/0 是浅色渐变 cover 层，
+			// 原 K_NIGHT target=night，黄昏 15:00→17:00 时 night≈0.5 ⇒ 该层
+			// 以 50% 不透明度铺满全屏，把地图背景洗白（真机 16:20 截图泛白）。
+			// 改为浅夜阈值：night<0.6（黄昏/黎明浅色段）不铺该层，真正入夜才渐入。
+			// 与天体层月盘 night_min=0.6（:47）同阈值，月出才铺夜空，观感一致。
+			const float night_sky = night < 0.6f ? 0.0f : (night - 0.6f) / 0.4f;
 			const float targets[] = {
-				night,                                                   // K_NIGHT
+				night_sky,                                               // K_NIGHT（封面渐变层，浅夜不铺）
 				sky == Sky::SANDSTORM ? 1.0f : 0.0f,                     // K_DUST
 				st.rainbow_secs_left() > 0 ? 0.75f : 0.0f,               // K_RAINBOW
 				prof.cloud,                                              // K_CLOUD

@@ -1385,9 +1385,9 @@ void UISpeedQuiz::load_tip(int32_t type, int32_t answer)
 		const std::string id7 = string_format::extend_id(answer, 7) + ".img";
 		nl::node frame;
 		if (type == 1)
-			frame = nl::nx::Mob[id7]["stand"]["0"];
+			frame = entity::node("Mob", id7)["stand"]["0"];
 		else
-			frame = nl::nx::Npc[id7]["stand"]["0"];
+			frame = entity::node("Npc", id7)["stand"]["0"];
 		if (frame)
 		{
 			tip_tex = Texture(frame);

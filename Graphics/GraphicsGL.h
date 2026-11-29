@@ -99,7 +99,9 @@ namespace ms
 		void drawscreenmultiply(float red, float green, float blue, float amount);
 		// 径向平滑光晕：以 (x,y) 为圆心、radius 为半径，颜色随距离由亮到暗平滑衰减，
 		// 边缘 alpha→0（独立渐变纹理，绝无矩形边）。进入加色批次，flush 末段统一绘制。
-		void draw_glow(int16_t x, int16_t y, int16_t radius, float red, float green, float blue, float intensity);
+		// soft=true 用「核心集中 + 长尾淡出」曲线（路灯用，避免硬 bloom）；默认 false
+		// 保留原 smoothstep 曲线（月光等既有调用不变）。
+		void draw_glow(int16_t x, int16_t y, int16_t radius, float red, float green, float blue, float intensity, bool soft = false);
 		// 2026-11-23 分层夜色：对后续 Texture::draw 提交的场景 quad 乘一个 tint（RGB 乘、alpha 保留）。
 		// 只作用于 draw(bitmap,...) / draw_raw_ex(...)，不影响 drawrectangle/draw_glow/粒子/UI。
 		// 原生 weather.cpp:2043-2052 ApplySceneryNow：tiles/objs/backs 全压、NPC 0.45、角色不压。
@@ -380,12 +382,15 @@ namespace ms
 		std::vector<Quad> quads_mul;
 		// 径向光晕批次：flush 末段绑定独立渐变纹理 + 加色混合绘制（灯/角色/月光源）。
 		std::vector<Quad> glow_quads;
+		// 长尾柔光批次（soft=true）：核心集中、边缘长尾淡出，配 glow_soft_id。
+		std::vector<Quad> glow_quads_soft;
 		// 分层夜色 tint 栈：栈顶为当前场景乘色（alpha=1 只压 RGB）。空栈=不变。
 		std::vector<Color> tint_stack;
 		GLuint VBO;
 		GLuint EBO;
 		GLuint atlas;
-		GLuint glow_texture_id = 0;   // 独立径向渐变纹理（中心不透明→边缘透明）
+		GLuint glow_texture_id = 0;   // 独立径向渐变纹理（中心不透明→边缘透明，smoothstep）
+		GLuint glow_soft_id = 0;      // 长尾柔光纹理（核心集中 + 长尾淡出，路灯用）
 		static const GLshort GLOW_TEX_SIZE = 128;
 
 		GLint shaderProgram;

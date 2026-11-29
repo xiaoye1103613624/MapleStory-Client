@@ -17,6 +17,9 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "Spawn.h"
 
+#include "../MapleStory.h"
+#include "../Util/DiagTrace.h"
+
 #include "MapleMap/ItemDrop.h"
 #include "MapleMap/MesoDrop.h"
 #include "MapleMap/Mob.h"
@@ -89,7 +92,17 @@ namespace ms
 		// fh 指向旧图则按 x 就近重锚并回写，保证 phobj.fhid 与落点平台一致，首帧不再坠落。
 		SpawnPoint resolved = physics.resolve_spawn_point(position, fh);
 		if (resolved.fhid == 0)
+		{
+			// 诊断：NPC 丢弃（旧图残留包 / fh 失效 / x 不在任何平台）旧代码静默，
+			// 是「NPC 不见」的一类根因。打日志区分「被丢弃」与「加载了但没画」。
+			LOG(LOG_WARN, "[NPC] spawn dropped oid=" << oid << " id=" << id
+				<< " x=" << position.x() << " y=" << position.y() << " fh=" << fh
+				<< " (resolve fhid=0)");
+			diag::trace("[NPC-spawn-DROP] id=" + std::to_string(id) + " oid=" + std::to_string(oid)
+				+ " x=" + std::to_string(position.x()) + " y=" + std::to_string(position.y())
+				+ " fh=" + std::to_string(fh) + " resolve_fhid=0");
 			return nullptr; // 当前图在包 x 处无任何平台 = 旧图残留包，丢弃而非掉进边界
+		}
 		return std::make_unique<Npc>(id, oid, flip, resolved.fhid, control, resolved.position, rx_min, rx_max);
 	}
 
@@ -111,6 +124,13 @@ namespace ms
 	{
 		// 切图重锚：把 spawn 声明的 fh 改成当前图 foothold 解析后的真实值。
 		fh = nfhid;
+	}
+
+	void MobSpawn::set_position(Point<int16_t> pos)
+	{
+		// 切图重锚：回写 resolve_spawn_point 的落点，避免旧图包用旧 fh/坐标落地
+		// 从空中掉下（与 NpcSpawn::instantiate 用 resolved.position 同口径）。
+		position = pos;
 	}
 
 	std::unique_ptr<MapObject> MobSpawn::instantiate() const

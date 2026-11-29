@@ -34,9 +34,40 @@ namespace ms
 
 	void MapMobs::update(const Physics& physics)
 	{
+		// 2026-11-30 根治"野外怪跟随到城镇"（用户权威事实：城镇不刷怪）：
+		// 城镇地图 life 无 type=m，本就不该有任何怪。若因时序/oid 复用混入了
+		// spawn 包（野外残留或服务端误下发），这里一律丢弃、且清掉场上所有怪。
+		// 这比 fh/x 启发式更可靠——直接用"本图是否允许怪物"这个语义判据。
+		if (!mobs_allowed)
+		{
+			while (!spawns.empty()) spawns.pop();
+			mobs.clear();
+			removal.clear();
+			return;
+		}
+
+		// 2026-11-29 根治"野外→城镇怪物残留 + 从空中掉落 + 无伤害血条"：
+		// 判定必须在【当前图 physics】下做，且是实例化前的每帧关口——
+		// spawn() 入队时拿到的是旧图 physics（fadeout 期间 Stage::load 未执行），
+		// 用旧 fh 判定必然放过旧图包、误杀新图包。这里每帧用 Stage 传入的
+		// 当前 physics 调 resolve_spawn_point（x 坐标参与），旧图包 x 不在
+		// 当前图任何平台 → fhid==0 → 丢弃；合法包按当前图平台落地。
 		for (; !spawns.empty(); spawns.pop())
 		{
-			const MobSpawn& spawn = spawns.front();
+			MobSpawn spawn = std::move(spawns.front());
+
+			const uint16_t orig_fh = spawn.get_fh();
+			const SpawnPoint resolved = physics.get_fht().resolve_spawn_point(
+				spawn.get_position(), orig_fh);
+			if (resolved.fhid == 0)
+				continue; // 旧图残留包：x 不在当前图任何平台，绝不实体化
+
+			// fh 被重解析（旧图包 fh 失效走回退）才回写落点；正常包保持服务端真 y。
+			if (resolved.fhid != orig_fh)
+			{
+				spawn.set_fh(resolved.fhid);
+				spawn.set_position(resolved.position);
+			}
 
 			if (Optional<Mob> mob = mobs.get(spawn.get_oid()))
 			{
@@ -83,31 +114,11 @@ namespace ms
 
 	void MapMobs::spawn(MobSpawn&& spawn, const Physics* physics)
 	{
-		// 2026-11-29 根治"野外→城镇怪物从空中掉落"：
-		// reanchor_spawns 是 Stage::load 后一次性过滤；fadeout 窗口内晚到的旧图 spawn 包
-		// 绕过它直接入队，position 为旧图坐标（屏幕上方）、fh 指向旧图 → 实体化后物理下落。
-		// 这里在入队时按当前图 foothold 持续校验（与 reanchor_spawns:128-148 同口径），
-		// 旧图残留包当场丢弃，新图合法包保留。
-		if (physics)
-		{
-			// 2026-11-29 三次修正（根治"频繁切图怪越来越少"）：
-			// 上轮加的 covers_x(fh, x) 太严——服务端 SPAWN_MOB 的 x 是怪【当前位置】，
-			// 怪走动后 x 早偏离出生 fh 的水平区间，hcontains(x)=false ⇒ 合法怪被误杀，
-			// 每次切图丢一批 → 怪越切越少。去掉 covers_x，只用 has_foothold(原始fh) 判定：
-			// 旧图包 fh 指向旧图、本图 find 不到 ⇒ 丢弃；新图合法包 fh 存在 ⇒ 保留，
-			// 坐标偏离由物理层按有效 fh 吸附纠正，不会"从空中掉进城镇"。
-			// fh==0（召唤物）不误杀：仅当 x 完全落在地图外才丢。
-			const uint16_t fh = spawn.get_fh();
-			if (fh != 0) {
-				if (!physics->get_fht().has_foothold(fh))
-					return;  // 旧图包：fh 不在本图
-			} else {
-				const Range<int16_t> walls = physics->get_fht().get_walls();
-				const int16_t px = spawn.get_position().x();
-				if (px < walls.first() || px > walls.second())
-					return;  // 无 fh 但 x 落在地图外 ⇒ 旧图包
-			}
-		}
+		// 2026-11-29：入队时不做 fh 判定——这里 physics 可能是【旧图】的（fadeout
+		// 期间 Stage::load 未执行），用旧图 foothold 判新图包会误杀、判旧图包会放过。
+		// 真正的判定下沉到 update()：每帧用 Stage 传入的【当前图 physics】
+		// resolve_spawn_point 双判据 + 回写（MinMS instantiate(physics) 同口径）。
+		(void)physics;
 		spawns.emplace(std::move(spawn));
 	}
 
@@ -162,17 +173,25 @@ namespace ms
 			MobSpawn spawn = std::move(spawns.front());
 			spawns.pop();
 
-			// 2026-11-29 三次修正：同 spawn()，只用 has_foothold(原始fh)，
-			// 去掉 covers_x（怪移动后 x 偏离出生fh区间会误杀合法怪→越切越少）。
-			const uint16_t fh = spawn.get_fh();
-			if (fh != 0) {
-				if (!physics.get_fht().has_foothold(fh))
-					continue; // 旧图残留包：fh 不在本图
-			} else {
-				const Range<int16_t> walls = physics.get_fht().get_walls();
-				const int16_t px = spawn.get_position().x();
-				if (px < walls.first() || px > walls.second())
-					continue; // 无 fh 但 x 在地图外 ⇒ 旧图包
+			// 2026-11-29 根治"野外→城镇怪物残留 + 从空中掉落"：
+			// 上一版只用 resolve 判 fhid==0 却【没回写】，旧图包的 fh 原样保留
+			// → Mob 用旧 fh 落地 → 从空中掉、且收不到新图 DAMAGED 包（无伤害/血条）。
+			// resolve_spawn_point 的回退路径对"fh 失效但 x 落在当前图平台内"的包
+			// 会返回就近平台 fhid≠0（FootholdTree.cpp:519-525）——这正是旧图包
+			// 混过判定的原因。所以必须像 NPC 那样【回写 resolved.fhid 与 position】：
+			// 合法包按当前图平台重新落地，旧图残留包（x 不在任何平台）fhid==0 丢弃。
+			const uint16_t orig_fh = spawn.get_fh();
+			const SpawnPoint resolved = physics.get_fht().resolve_spawn_point(
+				spawn.get_position(), orig_fh);
+			if (resolved.fhid == 0)
+				continue; // 旧图残留包：x 不在当前图任何平台
+
+			// 仅当 fh 被重解析（旧图包 fh 失效、走回退路径就近落地）才回写；
+			// 正常包（fh 有效且水平覆盖 x）保持服务端真 y 不动，避免破坏移动预测。
+			if (resolved.fhid != orig_fh)
+			{
+				spawn.set_fh(resolved.fhid);
+				spawn.set_position(resolved.position);
 			}
 			kept.push(std::move(spawn));
 		}

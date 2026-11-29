@@ -50,7 +50,7 @@ namespace ms
 			if (type == "m")
 			{
 				std::string strid = ms::string_format::extend_id(static_cast<int32_t>(life_id), 7);
-				nl::node src = nl::nx::Mob[strid + ".img"]["stand"];
+				nl::node src = ms::entity::node("Mob", strid + ".img")["stand"];
 				if (!src)
 					return {};
 				if (nl::node z = src["0"])
@@ -63,7 +63,7 @@ namespace ms
 			{
 				std::string strid = ms::string_format::extend_id(static_cast<int32_t>(life_id), 7);
 				// NPC 站姿通常在 Npc/<id>.img/stand（部分版本在默认帧）。
-				nl::node src = nl::nx::Npc[strid + ".img"]["stand"];
+				nl::node src = ms::entity::node("Npc", strid + ".img")["stand"];
 				if (src)
 				{
 					if (nl::node z = src["0"])

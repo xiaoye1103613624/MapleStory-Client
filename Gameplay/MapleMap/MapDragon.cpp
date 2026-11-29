@@ -4,6 +4,7 @@
 #include "MapDragon.h"
 
 #include "../../Constants.h"
+#include "../../Util/Misc.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -22,7 +23,7 @@ namespace ms
 		// job 存而少用：仅作来源记录（日志/调试），不产生表现差异。
 		(void)job;
 
-		nl::node src = nl::nx::Mob["8840000.img"];
+		nl::node src = entity::node("Mob", "8840000.img");
 
 		// 探针坐实段名：stand/move/hit(单帧段名为 hit，非 hit1)/die1。
 		// 帧集加载走 MapSummon 同法：只收容器段（type::none 且有名），

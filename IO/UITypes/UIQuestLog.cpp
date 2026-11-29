@@ -954,7 +954,7 @@ namespace ms
 		if (npcid <= 0)
 			return;
 
-		nl::node src = nl::nx::Npc[string_format::extend_id(npcid, 7) + ".img"]["stand"]["0"];
+		nl::node src = entity::node("Npc", string_format::extend_id(npcid, 7) + ".img")["stand"]["0"];
 
 		if (UiAssetResolve::usable(src))
 			npc_portrait = Texture(src);

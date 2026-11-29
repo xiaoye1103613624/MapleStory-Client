@@ -144,36 +144,29 @@ namespace ms
 					: "[SetField] unload_atlas (map transfer)");
 				seg("after_unload_atlas");
 
-				// img：补齐 Mob/Npc 等进图根；单张地图在 Stage::load → ensure_map。
-				try
-				{
-					ms::res::ResourceService::get().ensure_map_roots();
-					enter_game_log("[SetField] ensure_map_roots ok");
-					Window::get().poll_events();
-					seg("after_ensure_map_roots");
-				}
-				catch (const std::exception& ex)
-				{
-					enter_game_log(std::string("[SetField] ensure_map_roots FAILED: ") + ex.what());
-				}
+				// P-A：不再在黑罩内同步跑 ensure_map_roots（实测 Mob 106s/Npc 55s
+				// 是"黑屏一直加载"真凶）。Mob/Npc 改由 Stage::load → ensure_map_entities
+				// 按当前图聚合加载（P-B），且随后切换在淡入期继续泵帧，黑罩只留过场时长。
+				// 保留 seg 埋点位置以对齐历史 boot_perf 数据口径。
+				seg("after_ensure_map_roots (skipped: P-A)");
 
 				try
 				{
 					Stage::get().load(mapid, portalid);
 					enter_game_log("[SetField] Stage::load ok");
 
-					// load 后按【当前图 foothold】重锚 spawn 队列（A+B 修复）：
-					// - 旧图残留包（fh 指向旧图/x 无平台）→ 丢弃，不再掉到下方平台
-					// - 新图提前包（fh 落在新图）→ 保留，不会像一刀切 clear 那样全灭
-					// 与 MapNpcs::instantiate 时的 resolve 幂等，双保险。
+					// 2026-11-29 回退"二次 clear_spawns"一刀切：
+					// 该做法在 fadeout 回调里把登录/进图期间【合法到达】的 NPC/Mob/Drop
+					// spawn 包一起清掉，导致"登录 NPC 不见了"（实测回归）。
+					// 根因：SET_FIELD 后服务端紧接着发当前图实体 spawn，这些包在 fadeout
+					// 的 ~200ms 内入队，正是新图需要的合法数据，不能一刀切。
+					// 恢复 reanchor_spawns：按当前图 foothold 判定 + resolve 就近落地，
+					// 合法包保留（位置校正）、旧图残留包（当前图无落脚点）丢弃。
+					// 与 MinMS MapNpcs::spawn 的 instantiate(physics) 物理校验同语义。
 					Stage::get().get_npcs().reanchor_spawns(Stage::get().get_physics());
-					// 2026-11-21：怪物侧对称重锚 —— 过滤 fadeout 窗口混入的旧图怪包，
-					// 根治"野外门→城镇后怪物跑到新地图"。与 NPC 同款，不误删新图合法刷怪。
 					Stage::get().get_mobs().reanchor_spawns(Stage::get().get_physics());
-					// 2026-11-21：掉落物侧对称重锚 —— 过滤 fadeout 窗口混入的旧图 drop 包，
-					// 根治"换图后地上出现旧图掉落动画"。与 NPC/Mob 同款，不误删新图合法掉落。
 					Stage::get().get_drops().reanchor_spawns(Stage::get().get_physics());
-					enter_game_log("[SetField] reanchor_spawns (npc+mob+drop) after load done");
+					enter_game_log("[SetField] reanchor_spawns (npc+mob+drop) done");
 
 					// 2026-11-21：显式触发小地图"非玩家"列表重建（换图刷新新入口）。
 					// 原实现靠 UIMiniMap::update 每帧 mapid 差分：fadeout 时 clear() 已清
@@ -297,6 +290,14 @@ namespace ms
 		int8_t portalid = recv.read_byte();
 		while (recv.available())
 			recv.skip_byte();
+
+		// 2026-11-29：换图也把服务端权威 mapid/portal 写回 player.stats，
+		// 消除踩门本地预测（check_portals 的 warpinfo.mapid）残留导致的
+		// 后续换线/传送用错图。mapid 为服务端下发，客户端遵守，非反作弊字段。
+		// 换图必在进游戏后，player 已由 loadplayer 建立，stats 可直接写。
+		Stage::get().get_player().get_stats().set_mapid(mapid);
+		Stage::get().get_player().get_stats().set_portal(static_cast<uint8_t>(portalid));
+
 		// 换图过密，不 tip
 		transition(mapid, portalid, false);
 	}
@@ -424,12 +425,23 @@ namespace ms
 		PlayerUpdatePacket().dispatch();
 		enter_game_log("[SetField] PlayerUpdatePacket done");
 
-		uint8_t portalid = player.get_stats().get_portal();
-		int32_t mapid = player.get_stats().get_mapid();
+		// 2026-11-29 换线/传送地图错乱根治：
+		// SET_FIELD 包里的 fieldstats.mapid/portal 是服务端权威位置（s9
+		// PacketCreator.addCharStats:215-216 writeInt(mapId)+writeByte(spawn)），
+		// 而 player.get_stats().get_mapid() 只是本地预测值（check_portals 踩门时
+		// set_mapid(warpinfo.mapid) 写入，换线时还是换线前的旧图）。
+		// 旧实现没把权威值写回，transition 用旧值 → 换线后显示错图、传送级联错乱。
+		// 这里在 transition 前把权威 mapid/portal 同步进 player.stats 并直接用权威值。
+		// 注意：mapid 是服务端下发、客户端遵守，不涉及反作弊校验降级。
+		playerstats.set_mapid(fieldstats.mapid);
+		playerstats.set_portal(fieldstats.portal);
 
-		// 进图淡入已显，不 tip
-		(void)mapid;
-		enter_game_log("[SetField] before transition mapid=" + std::to_string(mapid) + " portal=" + std::to_string((int)portalid));
+		uint8_t portalid = fieldstats.portal;
+		int32_t mapid = fieldstats.mapid;
+
+		enter_game_log("[SetField] before transition mapid=" + std::to_string(mapid)
+			+ " portal=" + std::to_string((int)portalid)
+			+ " (authoritative from fieldstats)");
 
 		transition(mapid, portalid, true);
 		enter_game_log("[SetField] transition returned");

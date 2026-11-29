@@ -180,6 +180,11 @@ namespace ms
 		if (mapid != -1)
 			ms::res::ResourceService::get().ensure_map(mapid);
 
+		// P-B：按当前图 life 聚合加载 Mob/Npc，替代整根 open_merge（106s/26.7GB）。
+		// 此调用点在 Stage::clear() 之后（旧图 sprite 已析构），是安全淘汰点。
+		if (mapid != -1)
+			ms::res::ResourceService::get().ensure_map_entities(mapid);
+
 		nl::node src = mapid == -1 ? nl::nx::UI["CashShopPreview.img"] : nl::nx::Map002["Map"]["Map" + prefix][strid + ".img"];
 
 		// 空地图节点会造出无 foothold 的物理世界，表现为进图后无法移动；
@@ -206,6 +211,18 @@ namespace ms
 		}
 		weather::Ground::get().on_map_loaded();
 		physics = Physics(src["foothold"]);
+
+		// 2026-11-30：按地图 life 判定本图是否允许怪物（城镇 life 无 type=m）。
+		// 根治"野外怪跟随到城镇"：语义判据，不依赖 fh/x 启发式或时序。
+		{
+			bool has_mob = false;
+			for (nl::node life : src["life"])
+			{
+				std::string ltype = life["type"];
+				if (ltype == "m") { has_mob = true; break; }
+			}
+			mobs.set_mobs_allowed(has_mob);
+		}
 		mapinfo = MapInfo(src, physics.get_fht().get_walls(), physics.get_fht().get_borders());
 		portals = MapPortals(src["portal"], mapid);
 		// 公会 PQ：地图根节点 healer/pulley（仅 990000900 等有）
@@ -444,6 +461,16 @@ namespace ms
 			try_heal_over_time();
 		}
 
+		// 宠物自动拾取：原生 PET_LOOT 通道独立于手动 Z。但当前端尚无 PetEquipState
+		// （ItemPouch/MesoMagnet 装备门），无条件补发会每 100ms 刷包骚扰服务端
+		// （MinMS 正是用装备门拦此场景）。故默认不启用，保留通道函数待装备状态接入后
+		// 按 MinMS Stage.cpp:1033-1035 开启；手动拾取在 check_drops() 恒发 PICKUP_ITEM，
+		// 已可正常捡物。解除预留条件见 docs/features/eight-issues-batch-2026-11-29。
+		if (pet_loot_cd_ > 0)
+			pet_loot_cd_ = static_cast<uint16_t>(pet_loot_cd_ > Constants::TIMESTEP
+				? pet_loot_cd_ - Constants::TIMESTEP : 0);
+		// try_pet_loot();  // 预留关闭：待 PetEquipState 装备门接入后启用
+
 		if (player.is_invincible())
 			return;
 
@@ -622,27 +649,51 @@ namespace ms
 
 	void Stage::check_drops()
 	{
+		// 原生分列（drop-angel-calibration/README.md:104 A9 已把「宠物优先」判为 s9 口径、
+		// 083 无此分层）：手动拾取键（KeyAction::PICKUP，默认 Z，改键后仍走此 KeyAction）
+		// 恒发 PICKUP_ITEM(202/0xCA)；宠物拾取 PET_LOOT(170/0xAA) 是独立的自动拾取通道，
+		// 由 try_pet_loot() 的定时器驱动，绝不劫持手动 Z。
+		// 旧 W1「只要身上有宠就把手动拾取改发 PET_LOOT」会把请求送给一个未召唤/未装
+		// ItemPouch/MesoMagnet 的宠物，s9 PetLootHandler:52-79 静默 enableActions() 丢弃 →
+		// 表现为「捡不起来」。分列后手动拾取无条件 202，先保证基础功能可用。
 		Point<int16_t> playerpos = player.get_position();
 		MapDrops::Loot loot = drops.find_loot_at(playerpos);
 
 		if (!loot.first)
 			return;
 
-		// W1：有召唤宠物时优先走 PET_LOOT（服务端校验宠物/玩家距离与吸物装备）
+		PickupItemPacket(loot.first, loot.second).dispatch();
+	}
+
+	void Stage::try_pet_loot()
+	{
+		// 宠物自动拾取（原生 try_pet_loot / CPet::SendDropPickUpRequest → PET_LOOT 170）。
+		// 当前端尚无 PetEquipState（ItemPouch/MesoMagnet 装备门未解析），因此这里只对
+		//「已召唤 + 有 uid」的宠物在定时器节流下尝试；装备门/拾取半径待 PetEquipState
+		// 接入后按 MinMS Stage.cpp:1033-1035 补齐。手动拾取不依赖本函数。
+		if (pet_loot_cd_ > 0)
+			return;
+
 		int32_t pet_uid = 0;
 		for (uint8_t i = 0; i < 3; ++i)
 		{
 			const PetLook& pet = player.get_pet(i);
 			if (pet.get_itemid() > 0 && pet.get_uniqueid() > 0)
 			{
-				pet_uid = pet.get_uniqueid();
+				pet_uid = static_cast<int32_t>(pet.get_uniqueid());
 				break;
 			}
 		}
-		if (pet_uid > 0)
-			PetLootPacket(pet_uid, loot.first).dispatch();
-		else
-			PickupItemPacket(loot.first, loot.second).dispatch();
+		if (pet_uid <= 0)
+			return;
+
+		Point<int16_t> playerpos = player.get_position();
+		MapDrops::Loot loot = drops.find_loot_at(playerpos);
+		if (!loot.first)
+			return;
+
+		PetLootPacket(pet_uid, loot.first).dispatch();
+		pet_loot_cd_ = 100; // 与 MinMS PICKUP_INTERVAL_MS=100 对齐，防刷包
 	}
 
 	void Stage::check_touch_reactors()

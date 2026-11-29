@@ -24,6 +24,7 @@
 #include "../Data/SkillData.h"
 #include "../MapleStory.h"
 #include "../IO/Window.h"
+#include "../Util/Resource/ImgSource.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -214,14 +215,17 @@ namespace ms
 
 		// 径向渐变纹理：中心 alpha=255 → 边缘 alpha=0，smoothstep 平滑衰减，
 		// 采样线性过滤保证光晕边缘无矩形、无硬边（灯光/月光/角色光共用）。
-		glGenTextures(1, &glow_texture_id);
-		glBindTexture(GL_TEXTURE_2D, glow_texture_id);
-		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		// 生成径向渐变纹理：soft=false 原 smoothstep（月光等既有调用），
+		// soft=true 核心集中 + 长尾淡出 a=(1-d)^2（路灯，避免大片中等亮度硬圆盘）。
+		auto make_glow_texture = [&](GLuint& id, bool soft)
 		{
+			glGenTextures(1, &id);
+			glBindTexture(GL_TEXTURE_2D, id);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 			const int n = GLOW_TEX_SIZE;
 			std::vector<uint8_t> px(static_cast<size_t>(n) * n * 4, 0);
 			const float c = (n - 1) * 0.5f;
@@ -234,8 +238,16 @@ namespace ms
 					const float d = std::sqrt(dx * dx + dy * dy); // 0 中心 .. 1 边缘（对角≈1.41）
 					float a = 1.0f - d;
 					if (a < 0.0f) a = 0.0f;
-					// smoothstep：中段变化快、两端平缓，光晕更"柔"更自然。
-					a = a * a * (3.0f - 2.0f * a);
+					if (soft)
+					{
+						// 长尾衰减：中心亮、向外快速变暗但拖一条柔和长尾。
+						a = a * a;
+					}
+					else
+					{
+						// smoothstep：中段变化快、两端平缓。
+						a = a * a * (3.0f - 2.0f * a);
+					}
 					// RGB 也写渐变值：flush 绘制时临时把 fontregion 设为 0，
 					// 统一走 shader 的 texture2D(rgba)*colormod 分支，RGB×A 双重衰减更柔。
 					const uint8_t av = static_cast<uint8_t>(a * 255.0f + 0.5f);
@@ -245,7 +257,9 @@ namespace ms
 				}
 			}
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-		}
+		};
+		make_glow_texture(glow_texture_id, false);
+		make_glow_texture(glow_soft_id, true);
 		glBindTexture(GL_TEXTURE_2D, atlas); // 还原，后续字体/资源照常用 atlas
 
 		fontborder.set_y(1);
@@ -1705,12 +1719,23 @@ namespace ms
 
 		Texture tex;
 
+		// P-B 兜底：Mob/Npc 改为按当前图聚合，跨图路径（脚本/道具描述图标）可能
+		// 不在当前图里。base.resolve 落空时，用隔离查询直读对应 .img。
+		nl::node node;
 		if (base)
+			node = base.resolve(rest);
+		if (!node && (root == "Mob" || root == "Npc"))
 		{
-			nl::node node = base.resolve(rest);
+			size_t imgend = rest.find_first_of("/\\");
+			std::string imgkey = imgend == std::string::npos ? rest : rest.substr(0, imgend);
+			nl::node qroot = res::ImgSource::ensure_entity_query(root.c_str(), imgkey);
+			node = (imgend == std::string::npos) ? qroot : qroot.resolve(rest.substr(imgend + 1));
+		}
 
+		if (node)
+		{
 			// 部分脚本路径停在目录上；尝试帧 "0"。
-			if (node && node.data_type() != nl::node::type::bitmap)
+			if (node.data_type() != nl::node::type::bitmap)
 			{
 				if (nl::node frame0 = node["0"])
 					node = frame0;
@@ -2055,7 +2080,7 @@ namespace ms
 	}
 
 	void GraphicsGL::draw_glow(int16_t x, int16_t y, int16_t radius,
-		float red, float green, float blue, float intensity)
+		float red, float green, float blue, float intensity, bool soft)
 	{
 		if (locked || radius <= 0 || intensity <= 0.0f)
 			return;
@@ -2063,10 +2088,11 @@ namespace ms
 			return;
 		// texcoord 用 1..GLOW_TEX_SIZE（避开 y==0 的纯色分支），覆盖整张渐变纹理。
 		const Offset off(0, 1, GLOW_TEX_SIZE, GLOW_TEX_SIZE - 1);
-		glow_quads.emplace_back(
+		Quad q(
 			static_cast<GLshort>(x - radius), static_cast<GLshort>(x + radius),
 			static_cast<GLshort>(y - radius), static_cast<GLshort>(y + radius),
 			off, Color(red, green, blue, intensity), 0.0f);
+		(soft ? glow_quads_soft : glow_quads).emplace_back(std::move(q));
 	}
 
 
@@ -2205,24 +2231,26 @@ namespace ms
 		// 径向光晕批次：独立渐变纹理 + 加色混合，边缘由纹理 alpha 平滑到 0（无矩形边）。
 		// 临时把 shader 的 atlassize 指向渐变纹理尺寸、fontregion=0，使其统一走
 		// texture2D(rgba)*colormod 分支；绘制完恢复 atlas/atlassize/fontregion。
-		if (!glow_quads.empty() && glow_texture_id != 0)
+		auto flush_glow = [&](std::vector<Quad>& batch, GLuint tex)
 		{
-			const GLsizeiptr gsize = glow_quads.size() * sizeof(Quad);
-			const GLsizeiptr gfsize = glow_quads.size() * Quad::LENGTH;
+			if (batch.empty() || tex == 0)
+				return;
+			const GLsizeiptr gsize = batch.size() * sizeof(Quad);
+			const GLsizeiptr gfsize = batch.size() * Quad::LENGTH;
 
-			glBindTexture(GL_TEXTURE_2D, glow_texture_id);
+			glBindTexture(GL_TEXTURE_2D, tex);
 			glUniform2f(uniform_atlassize, GLOW_TEX_SIZE, GLOW_TEX_SIZE);
 			glUniform1i(uniform_fontregion, 0);
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 			glEnableVertexAttribArray(attribute_coord);
 			glEnableVertexAttribArray(attribute_color);
 			glBindBuffer(GL_ARRAY_BUFFER, VBO);
-			glBufferData(GL_ARRAY_BUFFER, gsize, glow_quads.data(), GL_STREAM_DRAW);
+			glBufferData(GL_ARRAY_BUFFER, gsize, batch.data(), GL_STREAM_DRAW);
 #ifdef USE_OPENGL_ES
 			{
-				const size_t icount = glow_quads.size() * 6;
+				const size_t icount = batch.size() * 6;
 				std::vector<GLushort> indices(icount);
-				for (size_t i = 0; i < glow_quads.size(); ++i)
+				for (size_t i = 0; i < batch.size(); ++i)
 				{
 					GLushort b = static_cast<GLushort>(i * 4);
 					indices[i * 6 + 0] = b;
@@ -2248,8 +2276,10 @@ namespace ms
 			glBindTexture(GL_TEXTURE_2D, atlas);
 			glUniform2f(uniform_atlassize, ATLASW, ATLASH);
 			glUniform1i(uniform_fontregion, fontymax);
-			glow_quads.clear();
-		}
+			batch.clear();
+		};
+		flush_glow(glow_quads, glow_texture_id);       // 月光等 smoothstep
+		flush_glow(glow_quads_soft, glow_soft_id);     // 路灯长尾柔光
 	}
 
 	void GraphicsGL::flush_scene()

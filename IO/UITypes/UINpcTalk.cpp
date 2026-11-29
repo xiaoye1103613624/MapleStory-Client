@@ -33,6 +33,7 @@
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/Locale.h"
 #include "../../Util/Misc.h"
+#include "../../Util/DiagTrace.h"
 #include "../../Util/ResolutionTiers.h"
 
 #include "../../Constants.h"
@@ -207,6 +208,21 @@ namespace ms
 		int16_t speaker_y = (top.height() + height + bottom.height()) / 2;
 		Point<int16_t> speaker_pos = position + Point<int16_t>(22, 11 + speaker_y);
 		Point<int16_t> center_pos = speaker_pos + Point<int16_t>(nametag.width() / 2, 0);
+
+		// [DIAG] 真机取证：立绘绘制位置 + 有效性 + 窗口几何（限频 30 条）。
+		{
+			static int talk_draw_n = 0;
+			if (talk_draw_n < 30)
+			{
+				diag::trace("[NPC-talk-draw] speaker_valid=" + std::to_string(speaker.is_valid())
+					+ " center=" + std::to_string(center_pos.x()) + "," + std::to_string(center_pos.y())
+					+ " wh=" + std::to_string(speaker.width()) + "x" + std::to_string(speaker.height())
+					+ " winpos=" + std::to_string(position.x()) + "," + std::to_string(position.y())
+					+ " top_h=" + std::to_string(top.height()) + " body_h=" + std::to_string(height)
+					+ " bottom_h=" + std::to_string(bottom.height()));
+				++talk_draw_n;
+			}
+		}
 
 		// 立绘不镜像：原生参考帧里 希娜(Npc/0002101/stand/0) 原图就是朝右、面向正文的，
 		// 之前恒传 flip=true 会把她翻成背对正文。DrawArgument 的 bool 位就是 flip。
@@ -1381,14 +1397,43 @@ namespace ms
 			speaker = Texture();
 			name.change_text("");
 		}
-		else if (speakerbyte == 0)
+		else if ((speakerbyte & 6) == 0)
 		{
+			// NPC 说话（含 speaker&4 的 npcid override：handler 已按 &4 换了 npcid，
+			// 旧代码用 ==0 判会把 speaker=4 误当「无立绘」并清空名牌，自相矛盾）。
+			// &1=Avatar、&2=Pet，这两类本来就没有 NPC 立绘。
 			// 与 Npc.cpp 对齐用 extend_id：原来的 7 - strid.size() 遇到 8 位 npcid 会无符号下溢，
 			// insert(0, 巨值, '0') 抛 length_error，整条对话直接打不开。
-			speaker = nl::nx::Npc[string_format::extend_id(npcid, 7) + ".img"]["stand"]["0"];
+			std::string strid = string_format::extend_id(npcid, 7) + ".img";
+			nl::node src = entity::node("Npc", strid);
+			// 与场上 Npc.cpp:66-72 对齐：跟随 info.link，否则链接模板的 NPC
+			// 「场上有立绘、对话无立绘」。
+			std::string link = src["info"]["link"];
+			if (link.size() > 0)
+			{
+				nl::node linked = entity::node("Npc", link + ".img");
+				if (linked)
+					src = linked;
+			}
+			speaker = src["stand"]["0"];
+			// [DIAG] 真机取证：对话框立绘加载结果（节点 OK 但仍不显示 → 是 draw 位置/尺寸问题）。
+			diag::trace("[NPC-talk] npcid=" + std::to_string(npcid) + " speaker="
+				+ std::to_string(static_cast<int>(speakerbyte)) + " path=" + strid
+				+ " src=" + (src ? "OK" : "NULL")
+				+ " portrait=" + (speaker.is_valid() ? "OK" : "INVALID")
+				+ " wh=" + std::to_string(speaker.width()) + "x" + std::to_string(speaker.height()));
+			if (!speaker.is_valid())
+			{
+				// 缺帧占位，避免对话框左侧一片空白。
+				speaker = entity::node("Npc", "0000000.img")["stand"]["0"];
+				LOG(LOG_WARN, "[NPC] dialog portrait missing npcid=" << npcid
+					<< " path=" << strid << "; fallback 0000000");
+			}
 
 			std::string namestr = nl::nx::String["Npc.img"][std::to_string(npcid)]["name"];
 			name.change_text(namestr);
+			diag::trace("[NPC-talk-name] npcid=" + std::to_string(npcid)
+				+ " name=" + namestr);
 		}
 		else
 		{
