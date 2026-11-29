@@ -35,6 +35,7 @@
 #include "../../Graphics/Color.h"
 #include "../../Util/Misc.h"
 #include "../../Util/Locale.h"
+#include "../../Util/ResolutionTiers.h"
 #include "../../Util/Resource/ResourceService.h"
 
 #include <nlnx/nx.hpp>
@@ -249,7 +250,10 @@ namespace ms
 					<< " storage=" << UIStateCashShop::cash_storage_slots
 					<< " chars=" << UIStateCashShop::cash_char_slots);
 				if (auto ui = UI::get().get_element<UICashShop>())
+				{
 					ui->refresh_cs_meta();
+					ui->refresh_inventory_view(); // 购物车/背包页签实时重建
+				}
 				while (recv.available())
 					recv.skip_byte();
 				break;
@@ -361,6 +365,8 @@ namespace ms
 				InventoryType::Id inv = InventoryType::by_value(type);
 				Stage::get().get_player().get_inventory().set_slotmax(inv,
 					static_cast<uint8_t>(slots > 0 ? (slots > 255 ? 255 : slots) : 0));
+				if (auto ui = UI::get().get_element<UICashShop>())
+					ui->refresh_cs_meta(); // 背包扩容后商城 meta 同步
 				if (auto invui = UI::get().get_element<UIItemInventory>())
 				{
 					if (invui->is_active())
@@ -379,6 +385,8 @@ namespace ms
 				LOG(LOG_DEBUG, "CashShopOp: storageSlots=" << slots);
 				while (recv.available())
 					recv.skip_byte();
+				if (auto ui = UI::get().get_element<UICashShop>())
+					ui->refresh_cs_meta(); // 仓库扩容后商城 meta 同步
 				if (auto st = UI::get().get_element<UIStorage>())
 				{
 					if (st->is_active())
@@ -422,7 +430,10 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				if (auto ui = UI::get().get_element<UICashShop>())
+				{
 					ui->refresh_cs_meta();
+					ui->refresh_inventory_view(); // 取出后购物车/背包实时重建
+				}
 				break;
 			}
 			case 0x6A: // putIntoCashInventory — cashItemInfo
@@ -441,7 +452,10 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				if (auto ui = UI::get().get_element<UICashShop>())
+				{
 					ui->refresh_cs_meta();
+					ui->refresh_inventory_view(); // 存入后购物车/背包实时重建
+				}
 				break;
 			}
 			case 0x6C: // deleteCashItem — long cashId
@@ -455,7 +469,10 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				if (auto ui = UI::get().get_element<UICashShop>())
+				{
 					ui->refresh_cs_meta();
+					ui->refresh_inventory_view(); // 删除后购物车/背包实时重建
+				}
 				break;
 			}
 			case 0x85: // refundCashItem — long cashId + int maplePoints
@@ -478,6 +495,8 @@ namespace ms
 					<< " bal=" << UIStateCashShop::cash_maple_point);
 				while (recv.available())
 					recv.skip_byte();
+				if (auto ui = UI::get().get_element<UICashShop>())
+					ui->refresh_inventory_view(); // 退款删项后实时重建
 				cs_tip(Locale::format("cashshop.refund", std::to_string(pts)));
 				break;
 			}
@@ -500,6 +519,8 @@ namespace ms
 					<< " item=" << itemid << " x" << qty);
 				while (recv.available())
 					recv.skip_byte();
+				if (auto ui = UI::get().get_element<UICashShop>())
+					ui->refresh_inventory_view(); // 戒指到货后实时重建
 				cs_tip(Locale::format("cashshop.ring", recipient));
 				break;
 			}
@@ -569,6 +590,8 @@ namespace ms
 					<< std::dec << " item=" << e.itemid);
 				while (recv.available())
 					recv.skip_byte();
+				if (auto ui = UI::get().get_element<UICashShop>())
+					ui->refresh_inventory_view(); // 改名/转区道具到货后实时重建
 				cs_tip(mode == static_cast<int8_t>(0x9E)
 					? Locale::text("cashshop.name_change_ok")
 					: Locale::text("cashshop.world_transfer_ok"));
@@ -811,8 +834,10 @@ namespace ms
 	{
 		// Angel CCashShop 画布 = CashShop.img/Base/backgrnd 800×600（非 1024×768）。
 		// 旧强制 1024 会让 800 宽控件相对视口漂浮，并露出底图外的双 EXIT 错觉。
-		Constants::Constants::get().set_viewwidth(800);
-		Constants::Constants::get().set_viewheight(600);
+		// 商城态视口锁定：丢弃排队中的游戏档位，退出后由 SET_FIELD 恢复 game_*。
+		ResolutionTiers::clear_deferred_viewsize();
+		ResolutionTiers::apply_viewsize(
+			ResolutionTiers::CASHSHOP_W, ResolutionTiers::CASHSHOP_H);
 
 		// 商城进出是纯状态切换（不装地图），黑场只服务观感；与换图同批提速
 		// 0.025→0.04（25 拍 ×8ms = 200ms/侧），Wave P 丝滑批。

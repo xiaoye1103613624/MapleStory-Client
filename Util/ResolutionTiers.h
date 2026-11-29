@@ -30,6 +30,11 @@ namespace ms
 		inline constexpr int16_t LOGIN_W = 1280;
 		inline constexpr int16_t LOGIN_H = 720;
 
+		// 全屏商城态画布：CashShop.img/Base/backgrnd 实测 800×600（Angel CCashShop）。
+		// 商城态内禁止实时切档；退出商城后由 SET_FIELD → apply_game_viewsize 恢复 game_*。
+		inline constexpr int16_t CASHSHOP_W = 800;
+		inline constexpr int16_t CASHSHOP_H = 600;
+
 		inline constexpr int TIER_COUNT = 9;
 		// 255 = 未显式选档（使用 window.game_width/game_height，兼容旧配置）。
 		inline constexpr uint8_t TIER_NONE = 255;

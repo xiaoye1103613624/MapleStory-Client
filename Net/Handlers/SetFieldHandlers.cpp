@@ -206,8 +206,8 @@ namespace ms
 				seg("after_unlock");
 
 				// 所有 SET_FIELD（首次进游戏 / 换图 / 传送 / 退出商城）都按 window.game_*
-				// 恢复游戏视口：商城由 SetCashShopHandler::transition 单独设 1024×768，
-				// 若只在 enter_game 分支恢复，退出商城后视口会一直停在 1024×768。
+				// 恢复游戏视口：全屏商城由 SetCashShopHandler::transition 锁 800×600，
+				// 若只在 enter_game 分支恢复，退出商城后视口会一直停在商城尺寸。
 				// 只写 Constants；实际建窗等下一帧主循环 check_events 完成（本回调内禁止
 				// 调 check_events：reinit 会清掉刚上传的图块导致黑屏）。
 				apply_game_viewsize();

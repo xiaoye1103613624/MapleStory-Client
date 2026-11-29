@@ -40,6 +40,7 @@
 #include "../../Util/PerfLog.h"
 #include "../../Util/ResolutionTiers.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/UiWindowOpen.h"
 #include "../../Util/UiTheme.h"
 
 #ifdef USE_NX
@@ -256,11 +257,7 @@ namespace ms
 		case Buttons::UIRESET:
 		{
 			// 打开 AP/SP SoftKey 壳（UIReset）
-			auto reset = UI::get().get_element<UIReset>();
-			if (!reset)
-				reset = UI::get().emplace<UIReset>();
-			else if (!reset->is_active())
-				reset->makeactive();
+			open_window_gated<UIReset>("Reset", "Reset");
 			return Button::State::NORMAL;
 		}
 		case Buttons::SELECT_RES:
@@ -1505,9 +1502,20 @@ namespace ms
 			Setting<GameWidth>::get().save(static_cast<uint16_t>(game_w));
 			Setting<GameHeight>::get().save(static_cast<uint16_t>(game_h));
 
-			sysopt_pending_w = game_w;
-			sysopt_pending_h = game_h;
-			sysopt_pending_apply = true;
+			// 始终落盘；仅游戏态排队实时切档。登录/商城态保留新档，等进图或退出商城再恢复。
+			if (UI::get().allows_realtime_resolution())
+			{
+				sysopt_pending_w = game_w;
+				sysopt_pending_h = game_h;
+				sysopt_pending_apply = true;
+			}
+			else
+			{
+				sysopt_pending_apply = false;
+				LOG(LOG_INFO, "[MR] resolution saved "
+					<< game_w << "x" << game_h
+					<< " (deferred until GAME; state=" << static_cast<int>(UI::get().get_state()) << ")");
+			}
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
