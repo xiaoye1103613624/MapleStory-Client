@@ -18,6 +18,8 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
+#include <utility>
 
 namespace ms
 {
@@ -99,6 +101,10 @@ namespace ms
 		Texture equip_icon;
 		Texture cash_icon;
 		Texture mat_icon;     // 第二材料槽图标（铁砧外形件/协同第二材料）
+		// 2026-11-28: 原生强化面板的装备槽底图（eqp_back 子节点，如 MasterPiece 的
+		// cap/capeglove/coat/shoes/weapon）。backgrnd 只是空框，槽位底图靠这些子节点拼装，
+		// 旧代码从未加载 → 面板只剩空背景。加载后用 -origin 补偿绘制到面板内。
+		std::vector<std::pair<Texture, Point<int16_t>>> slot_backs;
 		Text hint;         // 族默认提示（元数据 locale key 解析后的文案）
 		Text status;       // 动态状态：装备槽 / 材料 / 发包 / 结果
 		Text preview_line; // 预览候选潜能（Before→After）

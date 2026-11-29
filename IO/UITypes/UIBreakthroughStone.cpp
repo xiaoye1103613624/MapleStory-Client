@@ -6,9 +6,12 @@
 #include "../UI.h"
 #include "../Components/MapleButton.h"
 #include "../Components/AreaButton.h"
+#include "../UITypes/UINotice.h"
 #include "../../Net/Packets/WitchForestPackets.h"
 #include "../../Gameplay/Combat/Damage.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/Locale.h"
+#include "../../Graphics/Geometry.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -16,11 +19,8 @@
 
 namespace ms
 {
-	// WZ canvas origin 相对窗口中心；本端锚点 = 窗口中心 + origin。
-	static Point<int16_t> center_anchor(const Point<int16_t>& wpos, int16_t w, int16_t h, int16_t ox, int16_t oy)
-	{
-		return wpos + Point<int16_t>(static_cast<int16_t>(w / 2 + ox), static_cast<int16_t>(h / 2 + oy));
-	}
+	// 引擎语义：Texture::draw(P) 位图左上 = P - WZ origin；WZ origin 是「窗口左上→锚点」偏移。
+	// 绘制直接传窗口 position，绝不再叠加 center/2（否则 origin 被抵消、节点塌到窗口中心）。
 
 	UIBreakthroughStone::UIBreakthroughStone()
 	{
@@ -50,20 +50,19 @@ namespace ms
 				if (UiAssetResolve::usable(us[std::to_string(i)])) fx_use.push_back(Texture(us[std::to_string(i)]));
 			}
 
-			// 按钮：origin 相对窗口中心 (-146,-256)/(-10,-256)，底板 196x285。
+			// MapleButton 构造传窗口相对锚点 (0,0)（draw 会再减 node.origin）；AreaButton 无 origin 相减，传 (-ox,-oy)。
 			auto mkbtn = [&](uint16_t id, nl::node n, int16_t ox, int16_t oy) {
-				Point<int16_t> anchor = center_anchor(position, WIN_W, WIN_H, ox, oy);
 				if (UiAssetResolve::usable(n))
-					buttons[id] = std::make_unique<MapleButton>(n, anchor);
+					buttons[id] = std::make_unique<MapleButton>(n, Point<int16_t>(0, 0));
 				else
-					buttons[id] = std::make_unique<AreaButton>(anchor, Point<int16_t>(40, 16));
+					buttons[id] = std::make_unique<AreaButton>(Point<int16_t>(-ox, -oy), Point<int16_t>(40, 16));
 			};
 			mkbtn(BtOk, root["BtOk"], -146, -256);
 			mkbtn(BtOnemore, root["BtOnemore"], -10, -256);
 		}
 #endif
-		if (!buttons[BtOk]) buttons[BtOk] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W / 2 - 146 + 98, WIN_H / 2 - 256 + 142), Point<int16_t>(40, 16));
-		if (!buttons[BtOnemore]) buttons[BtOnemore] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W / 2 - 10 + 98, WIN_H / 2 - 256 + 142), Point<int16_t>(40, 16));
+		if (!buttons[BtOk]) buttons[BtOk] = std::make_unique<AreaButton>(Point<int16_t>(146, 256), Point<int16_t>(40, 16));
+		if (!buttons[BtOnemore]) buttons[BtOnemore] = std::make_unique<AreaButton>(Point<int16_t>(10, 256), Point<int16_t>(40, 16));
 		if (nl::node close = UiAssetResolve::close_btn())
 			buttons[BtClose] = std::make_unique<MapleButton>(close, Point<int16_t>(WIN_W - 20, 2));
 
@@ -80,17 +79,30 @@ namespace ms
 		for (int i = 0; i < 4; ++i)
 			if (backgrnd[i]) backgrnd[i].draw(DrawArgument(org) + fade);
 
-		// 特效锚点：Normal (-10,-62)，GradeUp/Use 依帧 (-10,-26)/(-10,-62)。
-		const Point<int16_t> fxanchor = center_anchor(org, WIN_W, WIN_H, -10, -62);
+		// 特效帧自带 WZ origin（-10,-62 等），直接传 org 由 Texture 内部减 origin 定位。
 		if (fx_mode == 1 && fx_frame < FX_FRAMES && fx_normal[fx_frame])
-			fx_normal[fx_frame].draw(DrawArgument(fxanchor) + fade);
+			fx_normal[fx_frame].draw(DrawArgument(org) + fade);
 		else if (fx_mode == 2 && fx_frame < fx_gradeup.size())
-			fx_gradeup[fx_frame].draw(DrawArgument(fxanchor) + fade);
+			fx_gradeup[fx_frame].draw(DrawArgument(org) + fade);
 		else if (fx_mode == 3 && fx_frame < fx_use.size())
-			fx_use[fx_frame].draw(DrawArgument(fxanchor) + fade);
+			fx_use[fx_frame].draw(DrawArgument(org) + fade);
 
 		info.draw(DrawArgument(org + Point<int16_t>(10, WIN_H - 40)) + fade);
 		UIElement::draw_buttons(inter);
+
+		// 无石头（服务端快照 stonecount<=0）时给两个使用按钮叠灰蒙，视觉上置灰。
+		if (has_snapshot && stonecount <= 0)
+		{
+			for (uint16_t id : { BtOk, BtOnemore })
+			{
+				auto it = buttons.find(id);
+				if (it == buttons.end() || !it->second)
+					continue;
+				const Rectangle<int16_t> b = it->second->bounds(org);
+				ColorBox gray(b.width(), b.height(), Color::Name::DARKGREY, 0.55f);
+				gray.draw(DrawArgument(b.get_left_top(), fade));
+			}
+		}
 	}
 
 	void UIBreakthroughStone::update()
@@ -122,6 +134,15 @@ namespace ms
 		if (buttonid == BtClose) { close(); return Button::State::PRESSED; }
 		if (buttonid == BtOk || buttonid == BtOnemore)
 		{
+			// 前置校验：服务端快照 stonecount<=0 时按钮不可用，避免「不放石头也能按」。
+			// 服务端 BreakthroughStoneHandler 仍为严格 DB 校验（无石头回失败不消耗），
+			// 这里在客户端即时拦截并提示，避免无意义的发包与动画。
+			if (has_snapshot && stonecount <= 0)
+			{
+				UI::get().emplace<UIOk>(Locale::text("breakthrough.no_stone"), [](bool) {});
+				LOG(LOG_INFO, "[BreakthroughStone] use blocked: no stone (stonecount<=0)");
+				return Button::State::NORMAL;
+			}
 			// 使用突破石：优先用背包中数量>0 的已配置突破石（服务端按 itemId 校验）。
 			// client 不硬编码 itemId：发 0 让服务端从配置表挑第一个可用突破石。
 			BreakthroughStoneUsePacket(0).dispatch();

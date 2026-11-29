@@ -205,6 +205,29 @@ namespace ms
 			dragarea = Point<int16_t>(dimension.x(), 20);
 		}
 
+		// 2026-11-28 修复（强化面板只有空背景）：
+		// 原生面板的装备槽底图不在 backgrnd（它只是空框+装饰），而在 eqp_back 子节点
+		// （实测 MasterPiece/eqp_back 有 cap/capeglove/coat/shoes/weapon 五个实体位图）。
+		// 旧代码从未加载 → 面板只剩空背景、看不到任何"放置装备的槽位"。
+		// 这里加载所有 eqp_back 子位图，origin 归零后统一叠到 drop_area 区域 (40,56)，
+		// 与拖放命中矩形（drop_area():253-260）对齐。
+		{
+			nl::node eqp_back = root["eqp_back"];
+			if (eqp_back) {
+				for (nl::node part : eqp_back) {
+					if (!UiAssetResolve::usable(part))
+						continue;
+					Texture tex(part);
+					if (!tex.is_valid())
+						continue;
+					Point<int16_t> o = tex.get_origin();
+					if (o.x() || o.y())
+						tex.shift(o);  // origin 归零：左上角 = 绘制点
+					slot_backs.emplace_back(std::move(tex), Point<int16_t>(40, 56));
+				}
+			}
+		}
+
 		// 按契约列出的候选按钮名逐个探测，节点有哪个加载哪个。
 		// 统一放在底边一行，间距 6px；按钮实际宽高由 MapleButton 从节点读取，
 		// 这里只给左上角锚点，不要求像素级对齐（CONTRACT 参考 Charlotte/Alignment）。
@@ -231,7 +254,15 @@ namespace ms
 		for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
 			if (!root[candidates[i]])
 				continue;
-			buttons[ids[i]] = std::make_unique<MapleButton>(root[candidates[i]], Point<int16_t>(bx, by));
+			// 2026-11-28 修复（高版本强化面板看不到按钮）：
+			// 192/197 Enh 资源的按钮 origin 是相对整张 img 画布的大负绝对坐标
+			// （实测 PotentialStamp/BtOk/normal/0 origin=(-50,-151)、
+			//   Cube_Black/BtOnemore=(-31,-356)）。MapleButton::position 是锚点，
+			//   draw 时左上角 = position - origin；若像旧代码那样裸传 (bx,by)，
+			//   左上角会变成 (bx+50, by+151)，被画到窗口下方 100~300px 之外 → 视觉上消失。
+			// 改用 try_maple_btn：它读 normal/0 的 origin 并以 position+origin 补偿，
+			//   使按钮左上角精确落在 (bx,by)（MapleButton.cpp:43-51 已验证的现成工具）。
+			try_maple_btn(buttons, ids[i], root[candidates[i]], Point<int16_t>(bx, by), "Enhance");
 			// 粗估按钮宽度 64px 作为下一颗的起点：宁可略微收紧也不要越出窗口右边界。
 			bx += 70 + gap;
 			if (bx + 64 > dimension.x())
@@ -338,6 +369,10 @@ namespace ms
 			return;
 		if (backgrnd)
 			backgrnd.draw(position);
+
+		// 2026-11-28: 装备槽底图（eqp_back 各部件），origin 已归零，叠到 (40,56)。
+		for (const auto& sb : slot_backs)
+			sb.first.draw(position + sb.second);
 
 		hint.draw(position + Point<int16_t>(12, 12));
 		status.draw(position + Point<int16_t>(12, 30));
