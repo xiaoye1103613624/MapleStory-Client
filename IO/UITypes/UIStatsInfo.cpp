@@ -292,7 +292,7 @@ namespace ms
 			// 真机 @talent 1/4 暴露。无数据源的标签位用 BLANK 哨兵留空。
 			static const V4Det dets[] = {
 				{ StatLabel::MAD_RATE,   StatLabel::DAMAGE_BONUS,     0 },  // 魔法攻击力% | 伤害%
-				{ StatLabel::DEFENSE,    StatLabel::BLANK,            1 },  // 物理防御力 | 额外伤害(无源)
+				{ StatLabel::DEFENSE,    StatLabel::EXTRA_DAMAGE,     1 },  // 物理防御力 | 额外伤害(固定值)
 				{ StatLabel::MDEF_D,     StatLabel::FINAL_DAMAGE,     2 },  // 魔法防御力 | 最终伤害%
 				{ StatLabel::ACC_D,      StatLabel::BOSS_DAMAGE,      3 },  // 命中率 | 首领伤害%
 				{ StatLabel::AVOID_D,    StatLabel::IGNORE_DEFENSE,   4 },  // 回避率 | 无视防御率%
@@ -421,6 +421,7 @@ namespace ms
 		// 2026-11-29：攻击速度 / 施法速度(=手技HANDS)
 		statlabels[StatLabel::ATTACK_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::CAST_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
+		statlabels[StatLabel::EXTRA_DAMAGE] = Text(Text::Font::A11M, detail_align, value_color);
 		// 2026-11-29：无数据源标签位的空串哨兵
 		statlabels[StatLabel::BLANK] = Text(Text::Font::A11M, detail_align, value_color, "");
 
@@ -566,7 +567,7 @@ namespace ms
 						StatLabel::BLOCK_RATE,
 						StatLabel::POISON_RESIST, StatLabel::BLIND_RESIST, StatLabel::STUN_RESIST, StatLabel::CURSE_RESIST,
 						StatLabel::BLEED_RESIST, StatLabel::IGNITE_RESIST, StatLabel::SLOW_RESIST, StatLabel::SHOCK_RESIST,
-						StatLabel::ATTACK_SPEED, StatLabel::CAST_SPEED
+						StatLabel::ATTACK_SPEED, StatLabel::CAST_SPEED, StatLabel::EXTRA_DAMAGE
 					};
 					for (StatLabel label : v4_detail_rows)
 						draw_v4(label);
@@ -825,6 +826,9 @@ namespace ms
 			for (int i = 0; i < 13; i++)
 				statlabels[exL[i]].change_text(cps_ok ? std::to_string(exV[i]) + "%" : "-");
 		}
+		// 2026-11-29：额外伤害(固定值，无%)，有值才显示真值
+		statlabels[StatLabel::EXTRA_DAMAGE].change_text(
+			cps_ok ? std::to_string(cps.extra_damage) : "-");
 	}
 
 	void UIStatsInfo::update_stat(MapleStat::Id stat)

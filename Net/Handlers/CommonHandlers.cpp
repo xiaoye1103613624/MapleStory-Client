@@ -124,6 +124,10 @@ namespace ms
 			s.shock_resist = recv.read_short();
 		}
 
+		// 2026-11-29: 额外伤害(固定值)，0x175 尾部第20字段
+		if (recv.available() >= 2)
+			s.extra_damage = recv.read_short();
+
 		while (recv.available())
 			recv.skip_byte();
 

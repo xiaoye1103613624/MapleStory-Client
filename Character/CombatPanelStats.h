@@ -34,6 +34,8 @@ namespace ms
 		int32_t block_rate = 0;
 		int32_t poison_resist = 0, blind_resist = 0, stun_resist = 0, curse_resist = 0;
 		int32_t bleed_resist = 0, ignite_resist = 0, slow_resist = 0, shock_resist = 0;
+		// 2026-11-29: 额外伤害(固定值,天赋+套装+潜能总和)，0x175尾部第20字段
+		int32_t extra_damage = 0;
 
 		static CombatPanelStats& get();
 		void clear();

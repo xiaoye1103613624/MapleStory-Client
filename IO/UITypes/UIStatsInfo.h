@@ -109,6 +109,8 @@ namespace ms
 			ATTACK_SPEED,
 			// 2026-11-29：施法速度（本端=手技 HANDS 手速，与 row5 手技同源不同标签位）
 			CAST_SPEED,
+			// 2026-11-29：额外伤害（0x175 extra_damage 固定值）
+			EXTRA_DAMAGE,
 			// 底图 19 行标签位中无数据源的位置用此哨兵留空（Text 恒为空串）。
 			BLANK,
 			// v83 classic 详情板（Stat/backgrnd2）烘焙标签行专用：
