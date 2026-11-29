@@ -1122,6 +1122,15 @@ namespace ms
 			maxdamage *= factor;
 		}
 
+		// 1B 接真：伤害倍率乘区（damR）。服务端 0x175 pf.damR 下发的装备/潜能
+		// 总伤害%，与最终伤害独立连乘。无来源时 damage_rate=0 → ×1。
+		if (attack.damage_rate > 0.0f)
+		{
+			double factor = 1.0 + attack.damage_rate;
+			mindamage *= factor;
+			maxdamage *= factor;
+		}
+
 		if (mindamage < 1.0)
 			mindamage = 1.0;
 

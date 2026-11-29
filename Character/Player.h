@@ -124,6 +124,9 @@ namespace ms
 		bool has_cooldown(int32_t skill_id) const;
 		// 剩余冷却毫秒（无冷却返回 0），供快捷格 CD 遮罩绘制。
 		int32_t get_cooldown_remaining(int32_t skill_id) const;
+		// 冷却总时长毫秒（无冷却返回 0）。四源深核 D2：remain/total 画精确比例遮罩，
+		// 总时长来自 s9 234 包下发的 cooltime 秒（PlayerHandlers.cpp AddCooldownHandler）。
+		int32_t get_cooldown_total(int32_t skill_id) const;
 
 		// Change the player's level, display the "level up" effect.
 		void change_level(uint16_t level);
@@ -214,7 +217,10 @@ namespace ms
 		ActiveBuffs active_buffs;
 		PassiveBuffs passive_buffs;
 
+		// 技能冷却剩余毫秒（update 递减）。
 		std::unordered_map<int32_t, int32_t> cooldowns;
+		// 技能冷却总时长毫秒（供 CD 遮罩 remain/total 比例；add_cooldown 时同存）。
+		std::unordered_map<int32_t, int32_t> cooldown_totals;
 
 		std::map<KeyAction::Id, bool> keysdown;
 

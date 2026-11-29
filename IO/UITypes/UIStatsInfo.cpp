@@ -35,6 +35,7 @@
 #include "../../Util/UiAssetResolve.h"
 
 #include "../../Character/ExpTable.h"
+#include "../../Character/CombatPanelStats.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -441,6 +442,8 @@ namespace ms
 			dimension = Texture(Stat["backgrnd"]).get_dimensions();
 		if (custom_v4)
 			dimension = Point<int16_t>(UIStatsLayoutV4::MAIN_W, UIStatsLayoutV4::MAIN_H);
+		// 多分辨率：首次打开（未拖过）按当前视口居中；已拖过则夹回视口。
+		center_if_position_unset(dimension);
 		// ctor 末尾 dimension 已定：再夹一次，避免 SavedPos 旧坐标把自定 v4 窗拖出屏。
 		clamp_drag_position();
 		showdetail = false;
@@ -704,17 +707,48 @@ namespace ms
 
 		statlabels[StatLabel::MIN_DAMAGE_DETAILED].change_text(std::to_string(stats.get_mindamage()));
 		statlabels[StatLabel::MAX_DAMAGE_DETAILED].change_text(" ~ " + std::to_string(stats.get_maxdamage()));
-		statlabels[StatLabel::DAMAGE_BONUS].change_text("0%");
-		statlabels[StatLabel::BOSS_DAMAGE].change_text(std::to_string(static_cast<int32_t>(stats.get_bossdmg() * 100)) + "%");
-		statlabels[StatLabel::FINAL_DAMAGE].change_text("0.00%");
-		statlabels[StatLabel::BUFF_DURATION].change_text("0%");
-		statlabels[StatLabel::IGNORE_DEFENSE].change_text(std::to_string(static_cast<int32_t>(stats.get_ignoredef())) + "%");
-		statlabels[StatLabel::ITEM_DROP_RATE].change_text("0%");
-		statlabels[StatLabel::CRITICAL_RATE].change_text(std::to_string(static_cast<int32_t>(stats.get_critical() * 100)) + "%");
-		statlabels[StatLabel::MESOS_OBTAINED].change_text("0%");
-		statlabels[StatLabel::CRITICAL_DAMAGE].change_text("0.00%");
-		statlabels[StatLabel::STATUS_RESISTANCE].change_text(std::to_string(static_cast<int32_t>(stats.get_resistance())));
-		statlabels[StatLabel::KNOCKBACK_RESISTANCE].change_text("0%");
+
+		// 1B 接真：详细属性全部以服务端 0x175（CombatPanelStats）为权威数据源。
+		// 未 synced（还没收到 0x175）时用本端 CharStats 兜底或显示 "-"，绝不再硬编码 "0%" 假值。
+		// 服务端 1B 改造后尾部字段会下发真实值；这里统一按 synced 值显示。
+		const CombatPanelStats& cps = CombatPanelStats::get();
+		const bool cps_ok = cps.synced;
+
+		// 伤害%：damR（服务端 pf.damR，百分点）；未同步回退本端 damagepercent。
+		statlabels[StatLabel::DAMAGE_BONUS].change_text(
+			cps_ok ? std::to_string(cps.dam_r) + "%" : std::string("0%"));
+		// BOSS 伤害%：bossDamR 权威；未同步回退本端 bossdmg。
+		statlabels[StatLabel::BOSS_DAMAGE].change_text(
+			cps_ok ? std::to_string(cps.boss_dam_r) + "%"
+			       : std::to_string(static_cast<int32_t>(stats.get_bossdmg() * 100)) + "%");
+		// 最终伤害%：finalDamage 权威（百分号后两位）。
+		statlabels[StatLabel::FINAL_DAMAGE].change_text(
+			(cps_ok ? std::to_string(cps.final_damage_percent) : std::string("0")) + ".00%");
+		// Buff 持续%：0x175 buff_time_r（1B 后真实下发），未同步显示 "-"。
+		statlabels[StatLabel::BUFF_DURATION].change_text(
+			cps_ok ? std::to_string(cps.buff_time_r) + "%" : "-");
+		// 无视防御%：ignorePDR 权威；未同步回退本端 ignoredef。
+		statlabels[StatLabel::IGNORE_DEFENSE].change_text(
+			cps_ok ? std::to_string(cps.ignore_pdr) + "%"
+			       : std::to_string(static_cast<int32_t>(stats.get_ignoredef())) + "%");
+		// 暴击率%：critRate 权威；未同步回退本端 critical。
+		statlabels[StatLabel::CRITICAL_RATE].change_text(
+			cps_ok ? std::to_string(cps.crit_rate) + "%"
+			       : std::to_string(static_cast<int32_t>(stats.get_critical() * 100)) + "%");
+		// 道具掉落率% / 金币获取%：0x175 item_drop_prop / meso_drop_prop（1B 后真实）。
+		statlabels[StatLabel::ITEM_DROP_RATE].change_text(
+			cps_ok ? std::to_string(cps.item_drop_prop) + "%" : "-");
+		statlabels[StatLabel::MESOS_OBTAINED].change_text(
+			cps_ok ? std::to_string(cps.meso_drop_prop) + "%" : "-");
+		// 暴击伤害%：critDam 权威（服务端是百分点）。
+		statlabels[StatLabel::CRITICAL_DAMAGE].change_text(
+			(cps_ok ? std::to_string(cps.crit_dam) : std::string("0")) + ".00%");
+		// 状态异常抗性：0x175 asr_r（1B 后真实）。
+		statlabels[StatLabel::STATUS_RESISTANCE].change_text(
+			cps_ok ? std::to_string(cps.asr_r) : "-");
+		// 格挡/稳如泰山%：0x175 stance_prop（1B 后真实）。
+		statlabels[StatLabel::KNOCKBACK_RESISTANCE].change_text(
+			cps_ok ? std::to_string(cps.stance_prop) + "%" : "-");
 
 		update_buffed(StatLabel::DEFENSE, EquipStat::Id::WDEF);
 

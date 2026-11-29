@@ -58,6 +58,9 @@ namespace ms
 		float bossdamage = 0.0f;
 		// 最终伤害比例，0.2 = +20%；各来源独立连乘后由 0x175 折算下发。
 		float finaldamage = 0.0f;
+		// 伤害倍率（damR，0.2 = +20%）：服务端 0x175 pf.damR 下发的装备/潜能总伤害%，
+		// 作为独立乘区作用于最终伤害公式（1 + dam_rate）。无来源时 0 → ×1。
+		float damage_rate = 0.0f;
 		// 魔法基础伤害（MAD 钳到 1999 后），DMG_MAGIC 时替代武器 min/max。
 		double magicdamage = 0.0;
 		int32_t matk = 0;

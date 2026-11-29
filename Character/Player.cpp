@@ -435,7 +435,11 @@ namespace ms
 		{
 			it->second -= Constants::TIMESTEP;
 			if (it->second <= 0)
+			{
+				int32_t sid = it->first;
 				it = cooldowns.erase(it);
+				cooldown_totals.erase(sid);
+			}
 			else
 				++it;
 		}
@@ -687,6 +691,24 @@ namespace ms
 		attack.bossdamage = stats.get_bossdmg();
 		// 最终伤害：服务端 0x175 折算下发的连乘结果（属性驱动：无来源时服务端发 0）。
 		attack.finaldamage = CombatPanelStats::get().final_damage_percent / 100.0f;
+
+		// 1B 接真：damR / critDam 由 0x175 权威下发，灌进攻击乘区令属性真实生效。
+		// synced 守卫：未收到 0x175 时保持 0（伤害公式 ×1），不臆造数值。
+		const CombatPanelStats& cps = CombatPanelStats::get();
+		if (cps.synced)
+		{
+			// 伤害倍率乘区（damR，服务端 pf.damR 是百分数，如 30 = +30%）。
+			attack.damage_rate = cps.dam_r / 100.0f;
+			// 暴击伤害：服务端 critDam 是百分点（30 = +30% 暴伤），叠加到官方
+			// 暴击区间（基准 1.35）。Skill.cpp 的 stats.criticaldamage 默认 100
+			// （=无加成），这里以 0x175 权威值覆盖，避免两套口径双计。
+			if (cps.crit_dam > 0)
+			{
+				const float cd_bonus = cps.crit_dam / 100.0f;
+				attack.critical_min += cd_bonus;
+				attack.critical_max += cd_bonus;
+			}
+		}
 
 		attack.accuracy = stats.get_total(EquipStat::Id::ACC);
 		attack.playerlevel = stats.get_stat(MapleStat::Id::LEVEL);
@@ -1045,9 +1067,13 @@ namespace ms
 		if (cooltime <= 0)
 		{
 			cooldowns.erase(skill_id);
+			cooldown_totals.erase(skill_id);
 			return;
 		}
-		cooldowns[skill_id] = cooltime * 1000;
+		int32_t total_ms = cooltime * 1000;
+		cooldowns[skill_id] = total_ms;
+		// 四源深核 D2：同存总时长，供快捷格 draw 用 remain/total 画精确比例遮罩。
+		cooldown_totals[skill_id] = total_ms;
 	}
 
 	bool Player::has_cooldown(int32_t skill_id) const
@@ -1064,6 +1090,12 @@ namespace ms
 	{
 		auto iter = cooldowns.find(skill_id);
 		return iter == cooldowns.end() ? 0 : iter->second;
+	}
+
+	int32_t Player::get_cooldown_total(int32_t skill_id) const
+	{
+		auto iter = cooldown_totals.find(skill_id);
+		return iter == cooldown_totals.end() ? 0 : iter->second;
 	}
 
 	void Player::change_level(uint16_t level)
