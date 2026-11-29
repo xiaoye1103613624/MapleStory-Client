@@ -90,10 +90,22 @@ namespace ms
 		// 旧图残留包当场丢弃，新图合法包保留。
 		if (physics)
 		{
-			SpawnPoint resolved = physics->resolve_spawn_point(spawn.get_position(), spawn.get_fh());
-			if (resolved.fhid == 0)
-				return;  // 当前图无落脚点 ⇒ 旧图残留包，丢弃
-			spawn.set_fh(resolved.fhid);
+			// 2026-11-29 二次根治：不能用 resolve_spawn_point 的返回 fhid 判定！
+			// 它的"回退路径"(FootholdTree.cpp:515-527)会把 fh 指向旧图的包按 x 就近
+			// 重锚成一个非0 fhid —— 旧图残留包因此通过校验被保留，这就是上轮修复失效的根因。
+			// 正确口径=has_foothold(包原始 fh)：fh 不在本图 ⇒ 旧图包，直接丢弃（不重锚）。
+			// 双判定：fh 在本图存在 且 水平覆盖包的 x（避免 fh 合法但 position 是旧图坐标）。
+			// fh==0（无 fh 的怪/召唤物）不误杀：回退到 x 是否在本图 walls 范围内。
+			const uint16_t fh = spawn.get_fh();
+			const int16_t px = spawn.get_position().x();
+			if (fh != 0) {
+				if (!physics->get_fht().has_foothold(fh) || !physics->get_fht().covers_x(fh, px))
+					return;  // 旧图包：fh 不在本图或 x 不覆盖
+			} else {
+				const Range<int16_t> walls = physics->get_fht().get_walls();
+				if (px < walls.first() || px > walls.second())
+					return;  // 无 fh 但 x 落在地图外 ⇒ 旧图包
+			}
 		}
 		spawns.emplace(std::move(spawn));
 	}
@@ -149,11 +161,19 @@ namespace ms
 			MobSpawn spawn = std::move(spawns.front());
 			spawns.pop();
 
-			SpawnPoint resolved = physics.resolve_spawn_point(spawn.get_position(), spawn.get_fh());
-			if (resolved.fhid == 0)
-				continue; // 旧图残留包：当前图无落脚点，丢弃
-
-			spawn.set_fh(resolved.fhid);
+			// 2026-11-29 二次根治：同 spawn()，用 has_foothold(原始 fh) 判定旧图包。
+			// 旧逻辑用 resolve 返回 fhid!=0 判定，但 resolve 的回退路径会把旧图包重锚成新 fhid，
+			// 导致旧图怪被当成新图合法包保留 → 野外→城镇串图。
+			const uint16_t fh = spawn.get_fh();
+			const int16_t px = spawn.get_position().x();
+			if (fh != 0) {
+				if (!physics.get_fht().has_foothold(fh) || !physics.get_fht().covers_x(fh, px))
+					continue; // 旧图残留包：fh 不在本图或 x 不覆盖
+			} else {
+				const Range<int16_t> walls = physics.get_fht().get_walls();
+				if (px < walls.first() || px > walls.second())
+					continue; // 无 fh 但 x 在地图外 ⇒ 旧图包
+			}
 			kept.push(std::move(spawn));
 		}
 		spawns.swap(kept);
