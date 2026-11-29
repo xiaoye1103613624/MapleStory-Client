@@ -643,7 +643,8 @@ namespace ms
 
 		Stage::get().get_mobs().spawn(
 			{ oid, id, 0, stance, fh, tail.fadein, tail.team, position,
-				tail.effect, tail.parent, tail.parent_oid }
+				tail.effect, tail.parent, tail.parent_oid },
+			&Stage::get().get_physics()  // 2026-11-29: 入队时按当前图 foothold 校验，过滤旧图残留怪包
 		);
 	}
 
@@ -706,7 +707,8 @@ namespace ms
 
 				Stage::get().get_mobs().spawn(
 					{ oid, id, mode, stance, fh, tail.fadein, tail.team, position,
-						tail.effect, tail.parent, tail.parent_oid }
+						tail.effect, tail.parent, tail.parent_oid },
+					&Stage::get().get_physics()  // 2026-11-29: 同上，入队时按当前图校验
 				);
 			}
 			else

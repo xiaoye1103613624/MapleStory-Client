@@ -81,8 +81,20 @@ namespace ms
 		mobs.update(physics);
 	}
 
-	void MapMobs::spawn(MobSpawn&& spawn)
+	void MapMobs::spawn(MobSpawn&& spawn, const Physics* physics)
 	{
+		// 2026-11-29 根治"野外→城镇怪物从空中掉落"：
+		// reanchor_spawns 是 Stage::load 后一次性过滤；fadeout 窗口内晚到的旧图 spawn 包
+		// 绕过它直接入队，position 为旧图坐标（屏幕上方）、fh 指向旧图 → 实体化后物理下落。
+		// 这里在入队时按当前图 foothold 持续校验（与 reanchor_spawns:128-148 同口径），
+		// 旧图残留包当场丢弃，新图合法包保留。
+		if (physics)
+		{
+			SpawnPoint resolved = physics->resolve_spawn_point(spawn.get_position(), spawn.get_fh());
+			if (resolved.fhid == 0)
+				return;  // 当前图无落脚点 ⇒ 旧图残留包，丢弃
+			spawn.set_fh(resolved.fhid);
+		}
 		spawns.emplace(std::move(spawn));
 	}
 

@@ -38,8 +38,9 @@ namespace ms
 		// Update all mobs.
 		void update(const Physics& physics);
 
-		// Spawn a new mob.
-		void spawn(MobSpawn&& spawn);
+		// Spawn a new mob. physics 非空时按当前图 foothold 校验，过滤切图窗口混入的旧图怪包
+		// （根治"野外→城镇怪物从空中掉落"：旧图坐标在屏幕上方可落脚点不存在）。
+		void spawn(MobSpawn&& spawn, const Physics* physics = nullptr);
 		// Kill a mob.
 		void remove(int32_t oid, int8_t effect);
 		// Remove all mobs.
