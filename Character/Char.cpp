@@ -154,7 +154,8 @@ namespace ms
 					break;
 				}
 
-				pet.update(physics, get_position());
+				// 传主人真实 hspeed（不是 stance 速率），供宠物 OWNER_SPEED 与追速 cap。
+				pet.update(physics, get_position(), phobj.hspeed);
 			}
 		}
 
@@ -447,12 +448,12 @@ namespace ms
 		}
 	}
 
-	void Char::add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid)
+	void Char::add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag, bool balloon, uint16_t attribute)
 	{
 		if (index > 2)
 			return;
 
-		pets[index] = PetLook(iid, name, uniqueid, pos, stance, fhid);
+		pets[index] = PetLook(iid, name, uniqueid, pos, stance, fhid, nametag, balloon, attribute);
 	}
 
 	void Char::remove_pet(uint8_t index, bool hunger)

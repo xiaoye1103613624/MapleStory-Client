@@ -84,7 +84,8 @@ namespace ms
 		void cast_final_attack(int32_t fa_id);
 		void apply_move(const SpecialMove& move);
 		std::vector<int32_t> find_closest(MapObjects* objs, Rectangle<int16_t> range, Point<int16_t> origin, uint8_t objcount, bool use_mobs) const;
-		void apply_use_movement(const SpecialMove& move);
+		// 返回是否真正施放（瞬移类被 CD 节流挡住时返回 false，调用方据此跳过发包）。
+		bool apply_use_movement(const SpecialMove& move);
 		void apply_result_movement(const SpecialMove& move, const AttackResult& result);
 		void apply_rush(const AttackResult& result);
 		void apply_bullet_effect(const BulletEffect& effect);

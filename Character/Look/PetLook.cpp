@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "PetLook.h"
+#include "../../Constants.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -23,13 +24,18 @@
 
 namespace ms
 {
-	PetLook::PetLook(int32_t iid, std::string nm, int32_t uqid, Point<int16_t> pos, uint8_t st, int32_t)
+	PetLook::PetLook(int32_t iid, std::string nm, int32_t uqid, Point<int16_t> pos, uint8_t st,
+		int32_t, bool nametag, bool balloon, uint16_t attr)
 	{
 		itemid = iid;
 		name = nm;
 		uniqueid = uqid;
+		has_name_tag = nametag;
+		has_chat_balloon = balloon;
+		attribute = attr;
 
 		set_position(pos.x(), pos.y());
+		// 注意：用 uint8_t 重载（含 flip 奇偶）设置初始朝向，不能用 Stance 重载。
 		set_stance(st);
 
 		namelabel = Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name);
@@ -44,6 +50,12 @@ namespace ms
 		animations[Stance::PRONE] = src["prone"];
 		animations[Stance::FLY] = src["fly"];
 		animations[Stance::HANG] = src["hang"];
+		// 原生荒废待机动画：节点存在才加载（Animation 无 is_valid 接口，用标志位）。
+		if (nl::node hungry_node = src["hungry"])
+		{
+			hungry_anim = hungry_node;
+			has_hungry_anim = true;
+		}
 
 		nl::node effsrc = nl::nx::Effect["PetEff.img"][strid];
 
@@ -62,18 +74,31 @@ namespace ms
 	{
 		Point<int16_t> absp = phobj.get_absolute(viewx, viewy, alpha);
 
-		animations[stance].draw(DrawArgument(absp, flip), alpha);
-		namelabel.draw(absp);
-		// 说话气泡画在宠物上方（与主人 chatballoon 分离）。
-		chatballoon.draw(absp - Point<int16_t>(0, 52));
+		// 原生：待机时荒废度低走 hungry 动画（MinMS draw 同口径）。
+		if (stance == Stance::STAND && hungry && has_hungry_anim)
+			hungry_anim.draw(DrawArgument(absp, flip), alpha);
+		else
+			animations[stance].draw(DrawArgument(absp, flip), alpha);
+
+		// 名牌/气泡开关由 addPetInfo 包下发，不为 0 才画（原生行为）。
+		if (has_name_tag)
+			namelabel.draw(absp);
+		if (has_chat_balloon)
+			chatballoon.draw(absp - Point<int16_t>(0, 52));
 	}
 
-	void PetLook::update(const Physics& physics, Point<int16_t> charpos)
+	void PetLook::update(const Physics& physics, Point<int16_t> charpos, double char_hspeed)
 	{
 		chatballoon.update();
 
-		static const double PETWALKFORCE = 0.35;
-		static const double PETFLYFORCE = 0.2;
+		// 原生跟随参数（MinMS PetLook.cpp:360-373）：地面阻尼 0.15、爬行 0.32、
+		// 追速上限取主人 45%、飞行力 0.12、瞬移盒 280、缰绳 80（不是 50）。
+		static const double PET_DRAG = 0.15;
+		static const double PET_CRAWL = 0.32;
+		static const double PET_CHASE_RATIO = 0.45;
+		static const double PETFLYFORCE = 0.12;
+		static const double PET_WARP_DIST = 280.0;
+		static const int16_t PET_LEASH = 80;
 
 		Point<int16_t> curpos = phobj.get_position();
 
@@ -81,34 +106,51 @@ namespace ms
 		{
 		case Stance::STAND:
 		case Stance::MOVE:
-			if (curpos.distance(charpos) > 150)
+			if (curpos.distance(charpos) > PET_WARP_DIST)
 			{
 				set_position(charpos.x(), charpos.y());
+				phobj.hspeed = 0.0;
+				phobj.hforce = 0.0;
+				set_stance(Stance::STAND);
 			}
 			else
 			{
-				if (charpos.x() - curpos.x() > 50)
-				{
-					phobj.hforce = PETWALKFORCE;
-					flip = true;
+				const double owner = std::abs(char_hspeed);
+				double cap = PET_CRAWL;
+				if (owner > 0.25)
+					cap = owner * PET_CHASE_RATIO;
+				const double hold = cap * PET_DRAG;
+				const int16_t dx = static_cast<int16_t>(charpos.x() - curpos.x());
 
+				if (follows_owner_speed() && char_hspeed != 0.0)
+				{
+					phobj.hspeed = char_hspeed;
+					flip = char_hspeed > 0;
 					set_stance(Stance::MOVE);
 				}
-				else if (charpos.x() - curpos.x() < -50)
+				else if (dx > PET_LEASH)
 				{
-					phobj.hforce = -PETWALKFORCE;
+					phobj.hspeed = cap;
+					phobj.hforce = hold;
+					flip = true;
+					set_stance(Stance::MOVE);
+				}
+				else if (dx < -PET_LEASH)
+				{
+					phobj.hspeed = -cap;
+					phobj.hforce = -hold;
 					flip = false;
-
 					set_stance(Stance::MOVE);
 				}
 				else
 				{
+					// 关键：STAND 时必须清 hspeed，否则残留速度让宠物站着还在滑行、
+					// 且 MovePet 广播 run 速度（MinMS :425-429 注释）。
 					phobj.hforce = 0.0;
-
+					phobj.hspeed = 0.0;
 					set_stance(Stance::STAND);
 				}
 			}
-
 			phobj.type = PhysicsObject::Type::NORMAL;
 			phobj.clear_flag(PhysicsObject::Flag::NOGRAVITY);
 			break;
@@ -117,7 +159,7 @@ namespace ms
 			phobj.set_flag(PhysicsObject::Flag::NOGRAVITY);
 			break;
 		case Stance::FLY:
-			if ((charpos - curpos).length() > 250)
+			if ((charpos - curpos).length() > PET_WARP_DIST)
 			{
 				set_position(charpos.x(), charpos.y());
 			}
@@ -126,7 +168,7 @@ namespace ms
 				if (charpos.x() - curpos.x() > 50)
 				{
 					phobj.hforce = PETFLYFORCE;
-					flip = true;
+					flip = true;   // 与 MOVE 分支同约定：向右追 flip=true
 				}
 				else if (charpos.x() - curpos.x() < -50)
 				{
@@ -134,9 +176,7 @@ namespace ms
 					flip = false;
 				}
 				else
-				{
 					phobj.hforce = 0.0f;
-				}
 
 				if (charpos.y() - curpos.y() > 50.0f)
 					phobj.vforce = PETFLYFORCE;
@@ -145,15 +185,31 @@ namespace ms
 				else
 					phobj.vforce = 0.0f;
 			}
-
 			phobj.type = PhysicsObject::Type::FLYING;
 			phobj.clear_flag(PhysicsObject::Flag::NOGRAVITY);
 			break;
 		}
 
 		physics.move_object(phobj);
+		update_animation(char_hspeed);
+	}
 
-		animations[stance].update();
+	void PetLook::update_animation(double char_hspeed)
+	{
+		// 原生（MinMS PetLook.cpp:301-334）：move 是 3 帧约 430ms，
+		// 固定 TIMESTEP 步进会让帧 0（跨步）卡住。MOVE/FLY 按真实 hspeed 缩放
+		// 步进并保底 3ms，STAND/hungry 保持 WZ delay。
+		uint16_t anim_step = Constants::TIMESTEP;
+		if (stance == Stance::MOVE || stance == Stance::FLY)
+		{
+			const double rate = std::min(1.0, std::abs(phobj.hspeed) / 0.9);
+			const double stepped = Constants::TIMESTEP * rate;
+			anim_step = static_cast<uint16_t>(std::max(3.0, stepped));
+		}
+		if (stance == Stance::STAND && hungry && has_hungry_anim)
+			hungry_anim.update(anim_step);
+		else
+			animations[stance].update(anim_step);
 	}
 
 	void PetLook::set_position(int16_t x, int16_t y)
@@ -173,8 +229,19 @@ namespace ms
 
 	void PetLook::set_stance(uint8_t stancebyte)
 	{
-		flip = stancebyte % 2 == 1;
+		// 原生（MinMS PetLook.cpp:619-625）：奇偶是朝向位，偶=左、奇=右。
+		// 旧代码 odd=flip（奇=左）把每只远端宠物左右镜像了。
+		flip = (stancebyte % 2) == 0;
 		stance = stancebyvalue(stancebyte);
+	}
+
+	void PetLook::set_hungry(bool h)
+	{
+		if (hungry != h)
+		{
+			hungry = h;
+			hungry_anim.reset();
+		}
 	}
 
 	void PetLook::set_name(const std::string& nm)
@@ -186,6 +253,16 @@ namespace ms
 	void PetLook::speak(const std::string& line)
 	{
 		chatballoon.change_text(line);
+	}
+
+	uint8_t PetLook::stance_to_wire() const
+	{
+		// 与 stancebyvalue 互逆：base=(ordinal+1)*2，低位朝向（flip=true→1）。
+		// 旧上报 ordinal*2 会让 MOVE(0)→wire 0（解析落 default=STAND），
+		// 其他玩家看到的状态/朝向全错。
+		const uint8_t base = static_cast<uint8_t>((static_cast<uint8_t>(stance) + 1) * 2);
+		// 与 set_stance 互逆：flip=true(左)→偶数低位0，flip=false(右)→奇数低位1。
+		return static_cast<uint8_t>(base | (flip ? 0 : 1));
 	}
 
 	int32_t PetLook::get_itemid() const

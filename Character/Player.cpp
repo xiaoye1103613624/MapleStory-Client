@@ -325,6 +325,19 @@ namespace ms
 
 	void Player::change_equip(int16_t slot)
 	{
+		// 2026-11-30 现金层（对齐 MinMS）：现金装穿在镜像 key=100+BP。
+		// 普通位变动时，若同 BP 有现金装，外观应保持/显示现金装（现金覆盖普通）。
+		// P0 修正：排除宠物 BP 范围 21..48（含 POCKET=33 slot 重叠）——
+		// 这些是宠物装备/拾取袋（cash 镜像 133 = 2号宠拾取袋），不得塞进角色外观。
+		const bool pet_bp = (slot >= 21 && slot <= 48) || slot == 133;
+		if (!pet_bp && slot > 0 && slot < 100)
+		{
+			if (int32_t cash_itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot + 100))
+			{
+				look.add_equip(cash_itemid);
+				return;
+			}
+		}
 		if (int32_t itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot))
 			look.add_equip(itemid);
 		else
@@ -418,7 +431,9 @@ namespace ms
 				const PetLook& pet = get_pet(i);
 				if (pet.get_itemid() <= 0 || pet.get_uniqueid() <= 0)
 					continue;
-				uint8_t petstance = static_cast<uint8_t>(pet.get_stance()) * 2;
+				// 用 PetLook 的 wire 编码（与原生 stancebyvalue 互逆），
+				// 不再用 ordinal*2（那会让其他客户端解析出错误状态/朝向）。
+				uint8_t petstance = pet.stance_to_wire();
 				Movement petmove(pet.get_phobj(), petstance);
 				if (lastpetmove[i].hasmoved(petmove))
 				{
@@ -799,10 +814,11 @@ namespace ms
 
 	bool Player::apply_teleport(int32_t skillid, int32_t range)
 	{
-		// 对齐 Angel TryRegisterTeleport@0x957b74：120ms 本地节流 + foothold 落点吸附。
+		// 对齐 Angel TryRegisterTeleport@0x957b74：本地节流 + foothold 落点吸附。
 		// 单机端服务端 SPECIAL_MOVE 回包不保证到达，节流与落点校验都放本地，
 		// 根治「没有间隔」「瞬移进不可站立区域卡地图」两个用户可见问题。
-		(void)skillid;
+		// 技能 CD 由服务端 COOLDOWN 包 → has_cooldown 权威守门；本地 120ms 仅做
+		// 同帧连点的防抖（不是 CD 本体）。长按 repeat 在 CD 内由 can_use 挡住。
 
 		// 本地节流门禁：120ms 内只允许一次，重复施放直接丢弃（返回 false）。
 		if (teleport_throttle > 0)
@@ -933,6 +949,9 @@ namespace ms
 			phobj.vforce = 0.0;
 			phobj.onground = true; // 吸附到平台，不需要下坠
 			snapped = true;
+			// 遗留修复：垂直分支此前未置 moved，导致下方 moved 块（光圈 + 节流）
+			// 整个跳过 → 向上瞬移无光圈、teleport_throttle 不设 → 连按无节流。
+			moved = true;
 			LOG(LOG_DEBUG, "[Player] vertical teleport snap from=" << from_y
 				<< " to=" << (ground - 1) << " vdir=" << vdir);
 		}
@@ -965,7 +984,9 @@ namespace ms
 			if (tp_ok)
 				show_attack_effect(tp_effect, 0);
 
-			// 对齐 Angel 120ms：仅成功位移后置位，下一次施放需等节流走完。
+			// 对齐 Angel 120ms 本地节流：仅成功位移后置位。
+			// 技能 CD 由服务端 COOLDOWN 包 → has_cooldown 权威守门（长按 repeat
+			// 在 CD 内被 can_use 的 FBR_COOLDOWN 挡住，无需本地重复读 WZ cooltime）。
 			teleport_throttle = 120;
 		}
 

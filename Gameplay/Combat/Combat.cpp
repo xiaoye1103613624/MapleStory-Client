@@ -364,7 +364,11 @@ namespace ms
 			// 2026-11-22：瞬移/二段跳等非攻击位移技能走这条分支。旧实现只播特效
 			// + 发 UseSkillPacket，从不调用 apply_use_movement（该函数仅攻击分支 :200
 			// 调用），所以技能"发出去了但人不动"。在这里补上本地位移。
-			apply_use_movement(move);
+			// 2026-11-30：被 CD 节流挡住时 applied=false → 跳过发包，
+			// 根治"人没动但技能包一直发"（连按狂放）。
+			bool applied = apply_use_movement(move);
+			if (!applied)
+				return;
 
 			int32_t moveid = move.get_id();
 			int32_t level = player.get_skills().get_level(moveid);
@@ -505,11 +509,13 @@ namespace ms
 		return targets;
 	}
 
-	void Combat::apply_use_movement(const SpecialMove& move)
+	bool Combat::apply_use_movement(const SpecialMove& move)
 	{
 		// 2026-11-22：原四个 case 全是空语句 —— 瞬移/二段跳发包正常但客户端
 		// 本地零位移，用户报「学来的技能用不了」。接 MinMS Combat::apply_use_movement
 		// / apply_teleport 同源的 Player 位移；MP/最终坐标仍由 s9 权威结算。
+		// 2026-11-30：返回是否真正施放——瞬移被 CD 节流挡住时返回 false，
+		// 调用方据此跳过 UseSkillPacket，根治"人没动但技能包一直发"。
 		const int32_t skillid = move.get_id();
 		const int32_t level = player.get_skills().get_level(skillid);
 
@@ -518,8 +524,7 @@ namespace ms
 		case SkillId::Id::FLASH_JUMP:
 		case SkillId::Id::FLASH_JUMP_NW:
 		case SkillId::Id::FLASH_JUMP_DUAL:
-			player.apply_flash_jump(skillid, level);
-			break;
+			return player.apply_flash_jump(skillid, level);
 		case SkillId::Id::TELEPORT_FP:
 		case SkillId::Id::IL_TELEPORT:
 		case SkillId::Id::PRIEST_TELEPORT:
@@ -531,12 +536,12 @@ namespace ms
 			const auto& stats = SkillData::get(skillid).get_stats(level > 0 ? level : 1);
 			if (stats.hrange > 0.0f)
 				range = static_cast<int16_t>(stats.hrange * 100.0f);
-			player.apply_teleport(skillid, range);
-			break;
+			return player.apply_teleport(skillid, range);
 		}
 		default:
 			break;
 		}
+		return true; // 非位移技：保持原行为（调用方正常发包）
 	}
 
 	void Combat::apply_result_movement(const SpecialMove& move, const AttackResult& result)

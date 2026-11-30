@@ -510,13 +510,12 @@ namespace ms
 			uint8_t stance = recv.read_byte();
 			int32_t fhid = recv.read_short();
 
-			// nameTag/balloon：波 2 的宠物名牌接线，这里先吃满。
+			// nameTag/balloon：addPetInfo 包下发，接线到 PetLook 控制名牌/气泡显隐。
 			bool nametag = recv.available() ? recv.read_bool() : false;
 			bool balloon = recv.available() ? recv.read_bool() : false;
-			(void)nametag; (void)balloon;
 
 			character->add_pet(petindex, itemid, name,
-				static_cast<int32_t>(uniqueid), pos, stance, fhid);
+				static_cast<int32_t>(uniqueid), pos, stance, fhid, nametag, balloon);
 		}
 		else if (mode == 0)
 		{

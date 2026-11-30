@@ -23,6 +23,7 @@
 #include "Window.h"
 
 #include "../Configuration.h"
+#include "../Character/SkillId.h"
 #include "../Net/Packets/CashShopPackets.h"
 #include "../Net/Packets/GameplayPackets.h"   // EnterCashShopPacket（open_cashshop_entry 原生分支）
 #include "../Net/Handlers/CashShopWindowSync.h"
@@ -343,16 +344,22 @@ namespace ms
 		{
 			Keyboard::Mapping mapping = keyboard.get_mapping(keycode);
 
-			// 第二轮 P1 修复：道具/技能/宏热键是 one-shot，长按出现的 repeat
-			// （SDL KEY_DOWN 的 event.key.repeat，本端按 pressed 直传）必须吞掉，
-			// 否则按住药水键会连发清空整叠。对照 MinMS IO/UI.cpp:401-408。
+			// 道具/技能/宏热键默认 one-shot：长按 repeat（SDL KEY_DOWN 的
+			// event.key.repeat，本端按 pressed 直传）吞掉，防按住药水键清空整叠
+			// （对照 MinMS IO/UI.cpp:401-408、angel 普通技能按下沿一次）。
+			// 2026-11-30 例外：瞬移类位移技能（用户要求）长按按 CD 重放——
+			// 放行其 repeat，重放间隔由 Combat/Player 的 CD 节流统一控制。
 			// 注意 is_key_down[keycode] 在本帧末(:553)才更新，故此处为真表示"上一帧已按下"。
-			if (pressed && is_key_down[keycode]
-				&& (mapping.type == KeyType::Id::ITEM
-					|| mapping.type == KeyType::Id::SKILL
-					|| mapping.type == KeyType::Id::MACRO))
+			if (pressed && is_key_down[keycode])
 			{
-				return;
+				const bool teleport_repeat = mapping.type == KeyType::Id::SKILL
+					&& SkillId::is_teleport(mapping.action);
+				if (mapping.type == KeyType::Id::ITEM
+					|| mapping.type == KeyType::Id::MACRO
+					|| (mapping.type == KeyType::Id::SKILL && !teleport_repeat))
+				{
+					return;
+				}
 			}
 
 			// SoftKey 字母捷径（UIAdmin / UIBuffList / UIShortCut / UIStatusBar / UIGameMenu…）
