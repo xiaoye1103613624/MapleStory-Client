@@ -17,6 +17,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "SkillBook.h"
 
+#include <algorithm>
+
 #include "../Data/SkillData.h"
 
 namespace ms
@@ -70,6 +72,20 @@ namespace ms
 				passives.emplace(iter.first, iter.second.level);
 
 		return passives;
+	}
+
+	std::vector<int32_t> SkillBook::collect_vskills() const
+	{
+		// 2026-11-30：V技能=4xxxxxxx（id/10000∈40000..40005，对齐197 isVSkill）且已学(level>0)。
+		std::vector<int32_t> result;
+		for (const auto& iter : skillentries)
+		{
+			const int32_t bucket = iter.first / 10000;
+			if (iter.second.level > 0 && bucket >= 40000 && bucket <= 40005)
+				result.push_back(iter.first);
+		}
+		std::sort(result.begin(), result.end());
+		return result;
 	}
 
 	std::unordered_map<int32_t, int32_t> SkillBook::collect_required(int32_t id) const

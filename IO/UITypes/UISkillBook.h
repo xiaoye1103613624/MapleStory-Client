@@ -158,6 +158,8 @@ namespace ms
 			BT_TAB2,
 			BT_TAB3,
 			BT_TAB4,
+			BT_TAB5,   // 2026-11-30 V 转（5转）
+			BT_TAB6,   // 2026-11-30 VI 转（6转）
 			BT_SPUP0,
 			BT_SPUP1,
 			BT_SPUP2,
@@ -218,8 +220,8 @@ namespace ms
 		// 页码点图标 Skill/Tab/enabled|disabled{0-4} 只是叠在底板上的贴图，故这里
 		// 存成两套 Texture，在 draw_buttons 之后按当前页选 en/dis 绘制。
 		// 现代窗不画底板（无此件），页码点仍是可点按钮。
-		std::array<Texture, 5> tab_glyph_en;
-		std::array<Texture, 5> tab_glyph_dis;
+		std::array<Texture, 7> tab_glyph_en;
+		std::array<Texture, 7> tab_glyph_dis;
 		bool classic_tab_plate = false;
 		Texture bookicon;
 		Text booktext;

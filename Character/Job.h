@@ -34,7 +34,9 @@ namespace ms
 			FIRST,
 			SECOND,
 			THIRD,
-			FOURTH
+			FOURTH,
+			FIFTH,   // 2026-11-30 V 转（5转）——V技能页签
+			SIXTH    // 2026-11-30 VI 转（6转）——HEXA技能页签
 		};
 
 		static Level get_next_level(Level level)
@@ -47,8 +49,14 @@ namespace ms
 					return SECOND;
 				case SECOND:
 					return THIRD;
-				default:
+				case THIRD:
 					return FOURTH;
+				case FOURTH:
+					return FIFTH;
+				case FIFTH:
+					return SIXTH;
+				default:
+					return SIXTH;
 			}
 		}
 

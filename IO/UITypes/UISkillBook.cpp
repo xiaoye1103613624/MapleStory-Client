@@ -87,6 +87,10 @@ namespace ms
 		icon = std::make_unique<StatefulIcon>(std::make_unique<SkillIcon>(id), ntx, dtx, motx);
 
 		std::string namestr = data.get_name();
+		// 2026-11-30：V技能(4xxxxxxx)在083 String/Skill.img 缺名字节点时，显示可见占位，
+		// 避免技能栏出现"空名+空图标"无法辨认的行（图标缺像素属资源问题，另行导入）。
+		if (namestr.empty() && id / 10000 >= 40000 && id / 10000 <= 40005)
+			namestr = "V技能 " + std::to_string(id);
 		std::string levelstr = std::to_string(level);
 
 		// 原生 v83 经典窗技能名/等级是纯黑（参考截图行内文字最暗像素 = (0,0,0)），
@@ -261,32 +265,33 @@ namespace ms
 		// = 帧 x3..36 / y23..41，与 Tab1/0 位图不透明外框 (0..33, 0..18) 同形。
 		nl::node tab_plate = classic ? UiAssetResolve::window("Item")["New"] : nl::node();
 
-		for (uint16_t i = Buttons::BT_TAB0; i <= Buttons::BT_TAB4; ++i)
+		// 2026-11-30：技能栏从5页签扩到7（+V=5转、+VI=6转）。083 live 的 Skill/Tab
+		// 只有0-4，tabid>=5 用节点4的贴图兜底（底板可点），V/VI 文字在 draw() 里叠。
+		for (uint16_t i = Buttons::BT_TAB0; i <= Buttons::BT_TAB6; ++i)
 		{
 			uint16_t tabid = i - Buttons::BT_TAB0;
+			uint16_t art_id = tabid <= 4 ? tabid : 4;   // 5/6 用 4 的贴图兜底
 
-			if (disabled[tabid] && enabled[tabid])
+			if (disabled[art_id] && enabled[art_id])
 			{
-				// 页码点（圆/I/II/III/IV）居中叠在底板中央；Tab 件 origin=(0,0)，
-				// 故 anchor == 贴图左上角。
-				Point<int16_t> dim = Texture(enabled[tabid]).get_dimensions();
+				Point<int16_t> dim = Texture(enabled[art_id]).get_dimensions();
 				int16_t slot_center = TAB_SLOT0_CENTER + TAB_PLATE_PITCH * static_cast<int16_t>(tabid);
 				Point<int16_t> glyph_pos(slot_center - dim.x() / 2, TAB_CENTER_Y - dim.y() / 2);
 
-				nl::node plate_dis = tab_plate["Tab0"][tabid];
-				nl::node plate_en = tab_plate["Tab1"][tabid];
+				nl::node plate_dis = tab_plate["Tab0"][art_id];
+				nl::node plate_en = tab_plate["Tab1"][art_id];
 
 				if (plate_dis && plate_en)
 				{
 					classic_tab_plate = true;
-					tab_glyph_en[tabid] = Texture(enabled[tabid]);
-					tab_glyph_dis[tabid] = Texture(disabled[tabid]);
+					tab_glyph_en[tabid] = Texture(enabled[art_id]);
+					tab_glyph_dis[tabid] = Texture(disabled[art_id]);
 					buttons[i] = std::make_unique<TwoSpriteButton>(
 						plate_dis, plate_en, TAB_PLATE_TOPLEFT + Point<int16_t>(static_cast<int16_t>(TAB_PLATE_PITCH * tabid), 0));
 				}
 				else
 				{
-					buttons[i] = std::make_unique<TwoSpriteButton>(disabled[tabid], enabled[tabid], glyph_pos);
+					buttons[i] = std::make_unique<TwoSpriteButton>(disabled[art_id], enabled[art_id], glyph_pos);
 				}
 			}
 		}
@@ -649,6 +654,8 @@ namespace ms
 		case Buttons::BT_TAB2:
 		case Buttons::BT_TAB3:
 		case Buttons::BT_TAB4:
+		case Buttons::BT_TAB5:
+		case Buttons::BT_TAB6:
 			change_tab(id - Buttons::BT_TAB0);
 
 			return Button::State::PRESSED;
@@ -858,7 +865,7 @@ namespace ms
 				uint16_t id = tab + 1;
 				uint16_t new_tab = tab + Buttons::BT_TAB0;
 
-				if (new_tab < Buttons::BT_TAB4 && id <= level)
+				if (new_tab < Buttons::BT_TAB6 && id <= level)
 					new_tab++;
 				else
 					new_tab = Buttons::BT_TAB0;
@@ -958,7 +965,7 @@ namespace ms
 
 		Job::Level level = job.get_level();
 
-		for (uint16_t i = 0; i <= Job::Level::FOURTH; i++)
+		for (uint16_t i = 0; i <= Job::Level::SIXTH; i++)
 			if (auto* b = find_btn(buttons, Buttons::BT_TAB0 + i))
 				b->set_active(i <= level);
 
@@ -1039,6 +1046,23 @@ namespace ms
 
 			skills.emplace_back(skill_id, level, classic);
 			skillcount++;
+		}
+
+		// 2026-11-30：V技能(4xxxxxxx)不在职业img里，改由 V/VI 页签显示已学的V技能。
+		// 从 skillbook 已学map动态发现（服务端给什么就显示什么，不硬编码id表）。
+		// 简化版尚无独立6转(HEXA)技能id段，VI页签暂复用V技能列表（如实标注）。
+		if (joblevel == Job::Level::FIFTH || joblevel == Job::Level::SIXTH)
+		{
+			for (int32_t skill_id : skillbook.collect_vskills())
+			{
+				int32_t level = skillbook.get_level(skill_id);
+				int32_t masterlevel = skillbook.get_masterlevel(skill_id);
+				bool invisible = SkillData::get(skill_id).is_invisible();
+				if (invisible && masterlevel == 0)
+					continue;
+				skills.emplace_back(skill_id, level, classic);
+				skillcount++;
+			}
 		}
 
 		slider.setrows(visible_rows(), skillcount);
@@ -1291,6 +1315,10 @@ namespace ms
 			return Job::Level::THIRD;
 		case 4:
 			return Job::Level::FOURTH;
+		case 5:
+			return Job::Level::FIFTH;    // 2026-11-30 V 转技能页签
+		case 6:
+			return Job::Level::SIXTH;    // 2026-11-30 VI 转技能页签
 		default:
 			return Job::Level::BEGINNER;
 		}

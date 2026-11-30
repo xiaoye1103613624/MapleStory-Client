@@ -19,6 +19,7 @@
 
 #include <map>
 #include <unordered_map>
+#include <vector>
 
 namespace ms
 {
@@ -39,6 +40,10 @@ namespace ms
 
 		// Return id and level of all required skills
 		std::unordered_map<int32_t, int32_t> collect_required(int32_t id) const;
+
+		// 2026-11-30：返回已学 V 技能(4xxxxxxx, level>0)——五转技能不在职业img里，
+		// 技能栏四转tab据此追加显示（服务端给什么就显示什么，不硬编码id表）。
+		std::vector<int32_t> collect_vskills() const;
 
 	private:
 		struct SkillEntry

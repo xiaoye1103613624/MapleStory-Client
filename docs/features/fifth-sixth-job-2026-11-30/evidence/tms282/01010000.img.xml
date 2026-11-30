@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<imgdir name="01010000.img">
+    <imgdir name="info">
+        <canvas name="icon" width="26" height="28" />
+        <canvas name="iconRaw" width="24" height="23" />
+    </imgdir>
+    <imgdir name="default">
+        <canvas name="default" width="9" height="10" />
+    </imgdir>
+    <imgdir name="smile">
+        <imgdir name="0">
+            <canvas name="default" width="11" height="10" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="troubled">
+        <imgdir name="0">
+            <canvas name="default" width="9" height="10" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="angry">
+        <imgdir name="0">
+            <canvas name="default" width="11" height="15" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="bewildered">
+        <imgdir name="0">
+            <canvas name="default" width="9" height="10" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="blaze">
+        <imgdir name="0">
+            <canvas name="default" width="10" height="8" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="love">
+        <imgdir name="0">
+            <canvas name="default" width="10" height="10" />
+        </imgdir>
+    </imgdir>
+    <imgdir name="despair">
+        <imgdir name="0">
+            <canvas name="default" width="9" height="11" />
+        </imgdir>
+    </imgdir>
+</imgdir>
