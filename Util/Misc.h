@@ -117,6 +117,8 @@ namespace ms
 
 			// Returns a list of all life on a map (Mobs and NPCs)
 			std::unordered_map<int64_t, std::pair<std::string, std::string>> get_life_on_map(int32_t mapid);
+			// 2026-11-30 世界地图 tip：按 life id 统计同屏数量（参考端 ×N 聚合显示）。
+			std::unordered_map<int64_t, int32_t> get_life_counts_on_map(int32_t mapid);
 
 			// Structured mob spawn info for world-map side panels (deduped, sorted).
 			struct MapMobInfo

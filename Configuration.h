@@ -839,6 +839,12 @@ namespace ms
 		PosWINDOWCASHSHOP() : PointEntry("ui.position.windowcashshop", "(260, 100)") {}
 	};
 
+	// 2026-11-30 收纳背包窗口默认位置。
+	struct PosBAGWINDOW : public Configuration::PointEntry
+	{
+		PosBAGWINDOW() : PointEntry("ui.position.bagwindow", "(300, 120)") {}
+	};
+
 	// The default position of UINotice
 	// 公告面板默认位置。
 	struct PosNOTICE : public Configuration::PointEntry

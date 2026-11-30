@@ -467,7 +467,20 @@ namespace ms
 
 	void UIEquipInventory::update_slot(EquipSlot::Id slot)
 	{
-		if (int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot))
+		// 2026-11-30 现金层（对齐 MinMS update_slot）：现金装穿在镜像 key=100+BP，
+		// 普通装在 BP。优先显示现金装（带角标），无现金装才显示普通装。
+		// P0 修正：POCKET(33)+100=133 是现金 2 号宠拾取袋（PetBodyPart），
+		// 不是角色口袋的现金镜像，禁止读到角色口袋槽 → POCKET 跳过现金层。
+		const bool allow_cash_layer = (slot != EquipSlot::Id::POCKET);
+		int32_t item_id = allow_cash_layer
+			? inventory.get_item_id(InventoryType::Id::EQUIPPED,
+				static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100))
+			: 0;
+		bool is_cash = (item_id != 0);
+		if (!is_cash)
+			item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot);
+
+		if (item_id)
 		{
 			const Texture& texture = ItemData::get(item_id).get_icon(item_id / 10000 == 238);
 
@@ -476,8 +489,8 @@ namespace ms
 				texture,
 				-1
 				);
-			// 2026-11-29：现金（点装）装备右下角叠 CashItem 角标（原生行为）。
-			icons[slot]->set_cash(ItemData::get(item_id).is_cashitem());
+			// 现金（点装）装备右下角叠 CashItem 角标（原生行为）。
+			icons[slot]->set_cash(is_cash || ItemData::get(item_id).is_cashitem());
 		}
 		else if (icons[slot])
 		{
@@ -643,7 +656,9 @@ namespace ms
 				&& icon.get_inventory_tab() == InventoryType::Id::EQUIP
 				&& icon.get_inventory_slot() > 0)
 			{
-				EquipPetItemPacket(icon.get_inventory_slot(), pbp).dispatch();
+				// 现金宠装发镜像槽，避免与普通宠装互顶。
+				EquipPetItemPacket(icon.get_inventory_slot(), pbp,
+					ItemData::get(icon.get_item_id()).is_cashitem()).dispatch();
 				Sound(Sound::Name::DRAGEND).play();
 				return true;
 			}
@@ -1049,9 +1064,10 @@ namespace ms
 
 	int32_t UIEquipInventory::pet_equipped_itemid(int16_t bodypart) const
 	{
-		int32_t id = inventory.get_item_id(InventoryType::Id::EQUIPPED, bodypart);
+		// 2026-11-30：现金宠装优先（cash_mirror=bp+100），与角色装现金覆盖普通同口径。
+		int32_t id = inventory.get_item_id(InventoryType::Id::EQUIPPED, PetBodyPart::cash_mirror(bodypart));
 		if (id == 0)
-			id = inventory.get_item_id(InventoryType::Id::EQUIPPED, PetBodyPart::cash_mirror(bodypart));
+			id = inventory.get_item_id(InventoryType::Id::EQUIPPED, bodypart);
 		return id;
 	}
 
@@ -1068,6 +1084,8 @@ namespace ms
 				std::make_unique<PetEquipIcon>(bodypart),
 				texture,
 				-1);
+			// 2026-11-30：现金宠装角标（与角色装/背包一致）。
+			pet_icons[bodypart]->set_cash(ItemData::get(item_id).is_cashitem());
 		}
 		else
 		{

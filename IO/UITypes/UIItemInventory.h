@@ -120,6 +120,7 @@ namespace ms
 			BT_TAB_SETUP,
 			BT_TAB_CASH,
 			BT_TAB_DEC,
+			BT_BAG,   // 2026-11-30 打开收纳背包（UIBagWindow）
 			BT_COIN,
 			BT_POINT,
 			BT_GATHER,

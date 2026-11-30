@@ -388,7 +388,12 @@ namespace ms
 			///        mode0: int scrollSlot / mode1: int scrollSlot, int srcSlot, int decSlot。
 			/// 详见 Net/Packets/InheritPackets.h；与 S→C 0x3798 分属两张表。
 			/// 依据 192 UI_004.wz / UIWindow3.img/Inheritance + 197 语义（源装备消失）。
-			INHERIT_ACTION = 14231
+			INHERIT_ACTION = 14231,
+			/// 2026-11-30 收纳背包 C→S（RecvOpcode.BAG_WINDOW = 0x3724 = 14116）：
+			/// 包体 = byte action(0 OPEN/1 WITHDRAW/2 DEPOSIT/3 MERGE/4 MOVE) + byte kind(0..4)
+			///        + WITHDRAW: short bagSlot / DEPOSIT: short invSlot / MOVE: short from,to。
+			/// 与 S→C 0x3725（PacketSwitch::BAG_WINDOW_SNAPSHOT）分属两张表。
+			BAG_WINDOW_ACTION = 14116
 		};
 
 	protected:

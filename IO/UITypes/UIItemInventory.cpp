@@ -37,6 +37,8 @@
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 
 #include "../UI.h"
+#include "UIBagWindow.h"   // 2026-11-30 收纳背包入口
+#include "../Components/AreaButton.h"
 #include "UIStorage.h"
 #include "UITrade.h"
 #include "../../Net/Packets/CashItemPackets.h"
@@ -320,6 +322,10 @@ namespace ms
 			try_maple_btn(buttons, Buttons::BT_GATHER, Item["BtGather"], Point<int16_t>(W - 31, 4));
 			try_maple_btn(buttons, Buttons::BT_SORT, Item["BtSort"], Point<int16_t>(W - 31, 4));
 			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"], Point<int16_t>(bg_full_dimensions.x() - 113, 266));
+			// 2026-11-30 收纳背包入口：优先原生 BtBag 贴图，缺失用 AreaButton + "BAG" 文字兜底。
+			try_maple_btn(buttons, Buttons::BT_BAG, Item["BtBag"], Point<int16_t>(36, 266));
+			if (!buttons.count(Buttons::BT_BAG))
+				buttons[Buttons::BT_BAG] = std::make_unique<AreaButton>(Point<int16_t>(36, 266), Point<int16_t>(28, 16));
 		}
 		else
 		{
@@ -329,6 +335,9 @@ namespace ms
 			try_maple_btn(buttons, Buttons::BT_FULL, Item["BtFull"]);
 			try_maple_btn(buttons, Buttons::BT_SMALL, Item["BtSmall"]);
 			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"]);
+			try_maple_btn(buttons, Buttons::BT_BAG, Item["BtBag"]);
+			if (!buttons.count(Buttons::BT_BAG))
+				buttons[Buttons::BT_BAG] = std::make_unique<AreaButton>(Point<int16_t>(36, 266), Point<int16_t>(28, 16));
 		}
 
 		if (FullAutoBuild)
@@ -815,6 +824,13 @@ namespace ms
 			{
 				EnterCashShopPacket().dispatch();
 				LOG(LOG_DEBUG, "UIItemInventory: EnterCashShop");
+				return Button::State::NORMAL;
+			}
+			case Buttons::BT_BAG:
+			{
+				// 2026-11-30 打开收纳背包（独立额外储物空间）。
+				if (!UI::get().get_element<UIBagWindow>())
+					UI::get().emplace<UIBagWindow>();
 				return Button::State::NORMAL;
 			}
 		}

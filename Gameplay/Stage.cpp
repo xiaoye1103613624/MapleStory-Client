@@ -469,7 +469,7 @@ namespace ms
 		if (pet_loot_cd_ > 0)
 			pet_loot_cd_ = static_cast<uint16_t>(pet_loot_cd_ > Constants::TIMESTEP
 				? pet_loot_cd_ - Constants::TIMESTEP : 0);
-		// try_pet_loot();  // 预留关闭：待 PetEquipState 装备门接入后启用
+		try_pet_loot();  // 2026-11-30：装备门（ItemPouch/MesoMagnet 固定 slot）已接入，启用
 
 		if (player.is_invincible())
 			return;
@@ -667,22 +667,32 @@ namespace ms
 
 	void Stage::try_pet_loot()
 	{
-		// 宠物自动拾取（原生 try_pet_loot / CPet::SendDropPickUpRequest → PET_LOOT 170）。
-		// 当前端尚无 PetEquipState（ItemPouch/MesoMagnet 装备门未解析），因此这里只对
-		//「已召唤 + 有 uid」的宠物在定时器节流下尝试；装备门/拾取半径待 PetEquipState
-		// 接入后按 MinMS Stage.cpp:1033-1035 补齐。手动拾取不依赖本函数。
+		// 2026-11-30 完整宠物拾取：对齐 MinMS / s9 PetLootHandler 的装备门。
+		// 服务端按固定 slot 判断宠物是否装了 ItemPouch/MesoMagnet（Character.java:5629-5643，
+		// 只看 slot 有无装备、不查道具 flag），并做 drop 类型 + 距离的最终裁决。
+		// 客户端这里只做「宠物已召唤 + 装了任一拾取袋」的辅助门，避免刷无效包；
+		// 精确拾取交给服务端权威处理。手动 Z 拾取走 PICKUP_ITEM，与本函数无关。
 		if (pet_loot_cd_ > 0)
 			return;
+
+		// s9 ItemConstants.java:373-380 宠物装备槽（wire），下行取反即 EQUIPPED key。
+		// ItemPouch: pet0=-122 pet1=-133 pet2=-141 ; MesoMagnet: pet0=-123 pet1=-134 pet2=-142
+		static constexpr int16_t ITEM_POUCH_KEY[3] = { 122, 133, 141 };
+		static constexpr int16_t MESO_MAGNET_KEY[3] = { 123, 134, 142 };
 
 		int32_t pet_uid = 0;
 		for (uint8_t i = 0; i < 3; ++i)
 		{
 			const PetLook& pet = player.get_pet(i);
-			if (pet.get_itemid() > 0 && pet.get_uniqueid() > 0)
-			{
-				pet_uid = static_cast<int32_t>(pet.get_uniqueid());
-				break;
-			}
+			// get_pet(i) 有 itemid+uid 即服务端已下发 SpawnPet（视为已召唤）。
+			if (pet.get_itemid() <= 0 || pet.get_uniqueid() <= 0)
+				continue;
+			const bool has_pouch = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, ITEM_POUCH_KEY[i]) > 0;
+			const bool has_magnet = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, MESO_MAGNET_KEY[i]) > 0;
+			if (!has_pouch && !has_magnet)
+				continue; // 未装任何拾取袋 → 服务端必拒，不发包
+			pet_uid = static_cast<int32_t>(pet.get_uniqueid());
+			break;
 		}
 		if (pet_uid <= 0)
 			return;

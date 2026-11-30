@@ -96,9 +96,11 @@ namespace ms
 	class EquipPetItemPacket : public MoveItemPacket
 	{
 	public:
-		EquipPetItemPacket(int16_t src_equip_slot, int16_t bodypart)
+		// 2026-11-30：现金宠装发镜像槽 -(bodypart+100)（与角色装 EquipItemPacket 同口径），
+		// 服务端 PET_EQUIP.isAllowed 放行合法 BP；不改则现金/普通宠装同槽互顶。
+		EquipPetItemPacket(int16_t src_equip_slot, int16_t bodypart, bool cash = false)
 			: MoveItemPacket(InventoryType::Id::EQUIP, src_equip_slot,
-				-bodypart, 1) {}
+				-(bodypart + (cash ? 100 : 0)), 1) {}
 	};
 
 	// 宠物装备卸下：src 为 BodyPart 绝对值。

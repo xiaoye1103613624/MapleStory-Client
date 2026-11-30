@@ -341,6 +341,8 @@ namespace ms
 		/// 192 每日礼物 S→C 0x3722（双端协定）：respType=0 配置快照 / =1 领奖结果。
 		/// 对应 C→S 0x3721（OutPacket::Opcode::DAILY_GIFT_ACTION）。
 		DAILY_GIFT_SNAPSHOT = 0x3722,
+		/// 2026-11-30 收纳背包 S→C 0x3725 快照（C→S 0x3724 = OutPacket::BAG_WINDOW_ACTION）。
+		BAG_WINDOW_SNAPSHOT = 0x3725,
 		/// s9 SendOpcode.COLORING_PRISM = 0x184（七彩棱镜中文包 S→C）。
 		/// D1：旧巴西服 WEAPON_TINT_SYNC(0x372F) 连同 WeaponTintHandler 一并移除。
 		COLORING_PRISM = 0x184,
@@ -779,6 +781,7 @@ namespace ms
 		emplace<CHAT_EMOTICON, ChatEmoticonHandler>();
 		emplace<DAILY_CHECKIN, DailyCheckinHandler>();
 		emplace<DAILY_GIFT_SNAPSHOT, DailyGiftHandler>();
+		emplace<BAG_WINDOW_SNAPSHOT, BagWindowHandler>();   // 2026-11-30 收纳背包
 		emplace<COLORING_PRISM, ColoringPrismHandler>();
 		emplace<GUEST_ID_LOGIN, GuestIdLoginHandler>();
 		emplace<HOUR_CHANGED, HourChangedHandler>();

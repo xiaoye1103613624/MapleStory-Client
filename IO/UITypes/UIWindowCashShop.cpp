@@ -106,8 +106,9 @@ namespace ms
 			}
 			buttons[id] = std::make_unique<MapleButton>(src, x, y);
 		};
-		make_btn(BT_BUY, Base["BtBuy"], PREVIEW_X + 4, 440, "BtBuy");
-		make_btn(BT_CART, Base["BtCart"], PREVIEW_X + 90, 440, "BtCart");
+		// 2026-11-30 对齐参考包：Buy 按钮 y=469（footer band），x=583/665。
+		make_btn(BT_BUY, Base["BtBuy"], 583, 469, "BtBuy");
+		make_btn(BT_CART, Base["BtCart"], 665, 469, "BtCart");
 
 		// 关闭按钮：复用 Basic.img/close_btn（本端通用四态关闭钮）。
 		nl::node close = nl::nx::UI["Basic.img"]["close_btn"];
@@ -123,6 +124,9 @@ namespace ms
 			if (focus["Fill"])  focus_fill = Texture(focus["Fill"]);
 			if (focus["Border"]) focus_border = Texture(focus["Border"]);
 		}
+		// 2026-11-30：现金道具角标。商城商品均为现金道具，图标右下叠 CashItem/0。
+		if (CashShop["CashItem"]["0"])
+			cash_badge = Texture(CashShop["CashItem"]["0"]);
 #endif
 
 		// 网格滚动条（参考包 VScr4 的客户端等价物）：本端 Slider 抽象掉贴图，
@@ -140,8 +144,9 @@ namespace ms
 		                     });
 
 		// 搜索框（本地 ASCII 子串过滤）。
+		// 2026-11-30 对齐参考包：搜索框 254x15 @296,73。
 		search_field = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
-		                         Rectangle<int16_t>(CELL_X0 + 268, 56, CELL_X0 + 520, 72), 24, 12);
+		                         Rectangle<int16_t>(296, 73, 296 + 254, 73 + 15), 24, 12);
 		search_field.set_text_callback([&]() { search_query = search_field.get_text(); rebuild_visible_rows(); });
 
 		// 文本。
@@ -216,6 +221,29 @@ namespace ms
 		LOG(LOG_DEBUG, LOG_TAG << " CASH refreshed");
 	}
 
+	void UIWindowCashShop::rebuild_cat_buttons()
+	{
+		// 2026-11-30 P0：为当前 active_tab 的二级分类创建可点击命中区。
+		for (uint16_t id = BT_CAT0; id < BT_CAT_MAX; ++id)
+			buttons.erase(id);
+		int16_t cx = CELL_X0;
+		size_t ci = 0;
+		for (const auto& e : indices)
+		{
+			if (e.tab != active_tab || ci >= BT_CAT_MAX - BT_CAT0)
+				continue;
+			const std::string cat_name = e.name.empty()
+				? ("[" + std::to_string(static_cast<int>(e.cat)) + "]") : e.name;
+			const int16_t w = static_cast<int16_t>(cat_name.size() * 7 + 12 + std::to_string(e.count).size() * 6 + 24);
+			buttons[static_cast<uint16_t>(BT_CAT0 + ci)] = std::make_unique<AreaButton>(
+				Point<int16_t>(cx, 60), Point<int16_t>(w, 18));
+			cx += static_cast<int16_t>(w + 8);
+			++ci;
+			if (cx > PREVIEW_X - 80)
+				break;
+		}
+	}
+
 	void UIWindowCashShop::apply_index(const std::vector<CashShopWindowIndexRow>& rows)
 	{
 		// INDEX 到达即清 buckets 重建（参考包 :3388-3407 同语义）。
@@ -229,9 +257,35 @@ namespace ms
 			e.tab = r.tab;
 			e.cat = r.cat;
 			e.count = r.count;
+			// 2026-11-30：INDEX 协议无 name，从已到的 taxonomy 按 legacyTab/legacyCat 回填。
+			for (const auto& tx : taxonomy)
+			{
+				if (tx.legacyTab == r.tab && tx.legacyCat == r.cat && !tx.name.empty())
+				{
+					e.name = tx.name;
+					break;
+				}
+			}
 			indices.push_back(std::move(e));
 		}
 		index_received = true;
+
+		// 2026-11-30 P0：为每个一级 tab 创建可点击命中区（原实现只处理 button_pressed
+		// 却从未创建 BT_INDEX0 按钮 → 无法点击切换分类）。tab 数量随服务端 INDEX 动态。
+		for (uint16_t id = BT_INDEX0; id < BT_INDEX_MAX; ++id)
+			buttons.erase(id);
+		int8_t last_tab = -1;
+		size_t ti = 0;
+		for (const auto& e : indices)
+		{
+			if (e.tab == last_tab || ti >= BT_INDEX_MAX - BT_INDEX0)
+				continue;
+			last_tab = e.tab;
+			const Point<int16_t> tp(CELL_X0 + static_cast<int16_t>(ti) * 134, 25);
+			buttons[static_cast<uint16_t>(BT_INDEX0 + ti)] = std::make_unique<AreaButton>(tp, Point<int16_t>(132, 17));
+			++ti;
+		}
+		rebuild_cat_buttons();
 
 		// 选第一个可用的分类作为默认活动分类。
 		if (!indices.empty())
@@ -410,8 +464,12 @@ namespace ms
 				continue;
 			const bool selected = (e.cat == active_cat);
 			Color::Name color = selected ? Color::Name::WHITE : Color::Name::MINESHAFT;
+			// 2026-11-30 参考端：分类显示 name（如「皮肤」）+ 数量，而非内部 [cat] 编号。
+			const std::string cat_name = e.name.empty()
+				? ("[" + std::to_string(static_cast<int>(e.cat)) + "]")
+				: e.name;
 			Text chip(Text::Font::A11M, Text::Alignment::LEFT, color,
-			          "[" + std::to_string(static_cast<int>(e.cat)) + "] " + std::to_string(e.count));
+			          cat_name + " " + std::to_string(e.count) + " items");
 			chip.draw(position + Point<int16_t>(cx, 62));
 			cx += static_cast<int16_t>(chip.width() + 8);
 			if (cx > PREVIEW_X - 80)
@@ -445,13 +503,17 @@ namespace ms
 				const Point<int16_t> dim = icon.get_dimensions();
 				const float scale = std::min(1.0f, 32.0f / static_cast<float>(std::max(dim.x(), dim.y())));
 				const Point<int16_t> origin = icon.get_origin();
-				icon.draw(DrawArgument(
-					cell + Point<int16_t>(static_cast<int16_t>(CELL_W / 2 + origin.x() * scale),
-					                      static_cast<int16_t>(5 + dim.y() * scale + origin.y() * scale)),
-					scale, scale));
+				const Point<int16_t> icon_pos(cell.x() + static_cast<int16_t>(CELL_W / 2 + origin.x() * scale),
+				                              cell.y() + static_cast<int16_t>(5 + dim.y() * scale + origin.y() * scale));
+				icon.draw(DrawArgument(icon_pos, scale, scale));
+				// 2026-11-30：现金道具角标（商城商品均为现金道具）叠在图标格右下。
+				if (cash_badge.is_valid())
+					cash_badge.draw(icon_pos + Point<int16_t>(20, 20));
 			}
 
-			Text name(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT, row.name);
+			// 2026-11-30 参考端：道具名用【】包裹。
+			Text name(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
+			          u8"【" + row.name + u8"】");
 			name.draw(cell + Point<int16_t>(CELL_W / 2, 44));
 			Text price(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
 			           format_cash(row.price) + " " + Locale::text("windowcashshop.currency"));
@@ -480,10 +542,12 @@ namespace ms
 
 	void UIWindowCashShop::draw_preview(float inter) const
 	{
-		// 三背景（212×165 裁到 182 宽，与参考包 kPlayW/kPrevArtSrcX 同口径）。
+		// 2026-11-30 修复预览区超出窗口：背景源 212×165，但预览井只有 PREVIEW_W=182，
+		// 旧代码整张 212 宽绘制 → 右侧超出窗口 30px。按参考包裁到 182 宽。
 		if (preview_bg[preview_bg_index].is_valid())
 			preview_bg[preview_bg_index].draw(
-				DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y), 1.0f, 1.0f));
+				DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y)),
+				Range<int16_t>(0, 0), Range<int16_t>(0, PREVIEW_W));
 
 		// 现金特效：角色脚底坐标（复用 preview_feet_art）。
 		avatar_look.draw(DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y) + preview_feet_art()), inter);
@@ -731,6 +795,23 @@ namespace ms
 				{
 					active_tab = indices[i].tab;
 					active_cat = indices[i].cat;
+					rebuild_cat_buttons();
+					rebuild_visible_rows();
+					ensure_category_requested();
+					status_message = Locale::text("windowcashshop.loading");
+				}
+				return Button::State::MOUSEOVER;
+			}
+			if (id >= BT_CAT0 && id < BT_CAT_MAX)
+			{
+				const size_t i = id - BT_CAT0;
+				// 收集当前 active_tab 的 cat 列表（与 rebuild_cat_buttons 同序）。
+				std::vector<int8_t> cats;
+				for (const auto& e : indices)
+					if (e.tab == active_tab) cats.push_back(e.cat);
+				if (i < cats.size())
+				{
+					active_cat = cats[i];
 					rebuild_visible_rows();
 					ensure_category_requested();
 					status_message = Locale::text("windowcashshop.loading");

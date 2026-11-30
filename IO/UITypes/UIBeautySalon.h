@@ -1,15 +1,22 @@
 //////////////////////////////////////////////////////////////////////////////////
 // UIBeautySalon — 美容院造型槽窗（3 tab × 6 槽）。数据源 BeautyState（0x174 DATA）。
-// 纯文本列表 + AreaButton，无 avatar 预览（预览为后续增强）；功能：保存/应用/删除/解锁。
+// 2026-11-30：接原生 UI —— live Data/UI/New.img/beautyRoom 全套精灵（背景/tab/
+// 槽位/锁头/应用保存/删除/关闭/头像预览帧）替换旧 ColorBox+Text+AreaButton。
+// 协议 tab 索引保持 0=Hair / 1=Face / 2=Skin 不变（与 BeautyState/BeautyPackets 对齐），
+// 仅显示文案按参考端重映射为 造型/整容/发型。
 //////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
 #include "../UIDragElement.h"
-#include "../../Graphics/Geometry.h"   // ColorBox：自绘底板/标题条
+#include "../../Graphics/Geometry.h"
 #include "../../Graphics/Text.h"
+#include "../../Graphics/Texture.h"
+#include "../../Character/Look/CharLook.h"
 #include "../../Util/BeautyState.h"
 
+#include <array>
 #include <vector>
+#include <string>
 
 namespace ms
 {
@@ -40,19 +47,44 @@ namespace ms
 			BtDelete = 300   // + slot
 		};
 
-		static constexpr int16_t WIN_W = 380;
-		static constexpr int16_t WIN_H = 320;
-		static constexpr int16_t TITLE_H = 24;   // 标题条高度，与 dragarea 一致
-		static constexpr int16_t ROW_H = 26;
-		static constexpr int16_t ROW_Y0 = 60;
+		// 原生底板 397×370；槽位 121×153，3 列 × 2 行。
+		static constexpr int16_t WIN_W = 397;
+		static constexpr int16_t WIN_H = 370;
+		static constexpr int16_t SLOT_W = 121;
+		static constexpr int16_t SLOT_H = 153;
+		static constexpr int16_t SLOT_X0 = 10;
+		static constexpr int16_t SLOT_Y0 = 45;
+		static constexpr int16_t SLOT_GAP_X = 121;
+		static constexpr int16_t SLOT_GAP_Y = 155;
+		static constexpr int16_t TAB_X0 = 8;
+		static constexpr int16_t TAB_Y = 24;
 
 		int32_t tab = 0;
 		void rebuild();
-		// A1：CN_50100 是魔女森林底图，本窗专用资源缺失，改自绘深色底避免串窗。
-		ColorBox window_bg;   // MINESHAFT 0.95f 底板
-		ColorBox title_bar;   // DARKGREY 标题条
+
+		// 原生精灵
+		Texture backgrnd;      // beautyRoom/backgrnd（含烤字标题「美容室」）
+		Texture slotNormal;    // Slot/layer:slot
+		Texture slotLocked;    // Slot/layer:unavailableSlot
+		Texture closeBtn;      // BtClose/normal/0
+		std::array<Texture, 3> tabNormal;    // tab:Tab/normal/{0,1,3}
+		std::array<Texture, 3> tabSelected;  // tab:Tab/selected/{0,1,3}
+		// 每 tab 的应用/保存按钮（95×24 四态，简化取 normal 贴图 + MapleButton 态）
+		std::array<Texture, 3> applyBtn;
+		std::array<Texture, 3> saveBtn;
+		std::array<Texture, 3> applyBtnDisabled;  // 未解锁格仍显示按钮（disabled 态）
+		std::array<Texture, 3> saveBtnDisabled;
+		Texture deleteBtn;     // Slot/button:Delete/normal/0
+		// 2026-11-30：角色头像预览（第一解锁格画玩家 CharLook 头部）。
+		CharLook avatar_look;
+		bool has_avatar_look = false;
+		// 头像预览框（enableHM/FM/SM，60×66）——按 tab 显示对应预览背景；
+		// 实际角色头像需 CharLook 集成，本轮以预览框 + 文本 id 占位。
+		std::array<Texture, 3> previewFrame;
+
+		bool has_native = false;
 		mutable std::vector<Text> row_texts;
-		Text title;
+		mutable std::vector<Point<int16_t>> row_pos;
 		Text info;
 	};
 }

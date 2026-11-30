@@ -434,7 +434,27 @@ namespace ms
 				return map_life;
 			}
 
-			std::vector<MapMobInfo> get_mobs_on_map(int32_t mapid)
+			std::unordered_map<int64_t, int32_t> get_life_counts_on_map(int32_t mapid)
+		{
+			// 2026-11-30：按 life id 统计同一地图内数量（参考端怪物行 ×N）。
+			std::unordered_map<int64_t, int32_t> counts;
+			if (mapid <= 0)
+				return counts;
+			nl::node portal = query_map_node(mapid);
+			if (!portal)
+				return counts;
+			for (nl::node life : portal["life"])
+			{
+				if (life["hide"])
+					continue;
+				const int64_t life_id = life["id"];
+				if (life_id > 0)
+					++counts[life_id];
+			}
+			return counts;
+		}
+
+		std::vector<MapMobInfo> get_mobs_on_map(int32_t mapid)
 			{
 				std::vector<MapMobInfo> result;
 				std::unordered_set<int32_t> seen;

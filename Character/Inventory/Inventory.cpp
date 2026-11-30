@@ -296,12 +296,19 @@ namespace ms
 
 		EquipSlot::Id eqslot = cloth.get_eqslot();
 
+		// 2026-11-30 现金层（对齐 MinMS has_layer_equipped）：现金装按 100+BP 判断占位，
+		// 普通装按 BP 判断；两者互不抢槽。
+		const bool cash_layer = cloth.is_cash();
+		auto taken = [&](EquipSlot::Id s) -> bool {
+			return has_equipped(static_cast<EquipSlot::Id>(static_cast<int16_t>(s) + (cash_layer ? 100 : 0)));
+		};
+
 		// 2026-11-28：第二项链。项链 islot=Pe 恒归一到 PENDANT1（EquipSlot.cpp:203），
 		// 原 find_equipslot 无 PENDANT1→PENDANT2 补位（不像 RING/TOTEM），导致
 		// PENDANT1 已占、PENDANT2 空着时双击自动穿仍只选 PENDANT1 → 第二项链穿不上。
 		if (eqslot == EquipSlot::Id::PENDANT1)
 		{
-			if (!has_equipped(EquipSlot::Id::PENDANT2))
+			if (!taken(EquipSlot::Id::PENDANT2))
 				return EquipSlot::Id::PENDANT2;
 			return EquipSlot::Id::PENDANT1;
 		}
@@ -309,22 +316,22 @@ namespace ms
 		if (eqslot == EquipSlot::Id::RING1)
 		{
 			// 高版本序靠后：先填 RING2→3→4→1，再填 sidecar RING5→6。
-			if (!has_equipped(EquipSlot::Id::RING2))
+			if (!taken(EquipSlot::Id::RING2))
 				return EquipSlot::Id::RING2;
 
-			if (!has_equipped(EquipSlot::Id::RING3))
+			if (!taken(EquipSlot::Id::RING3))
 				return EquipSlot::Id::RING3;
 
-			if (!has_equipped(EquipSlot::Id::RING4))
+			if (!taken(EquipSlot::Id::RING4))
 				return EquipSlot::Id::RING4;
 
-			if (!has_equipped(EquipSlot::Id::RING1))
+			if (!taken(EquipSlot::Id::RING1))
 				return EquipSlot::Id::RING1;
 
-			if (!has_equipped(EquipSlot::Id::RING5))
+			if (!taken(EquipSlot::Id::RING5))
 				return EquipSlot::Id::RING5;
 
-			if (!has_equipped(EquipSlot::Id::RING6))
+			if (!taken(EquipSlot::Id::RING6))
 				return EquipSlot::Id::RING6;
 
 			return EquipSlot::Id::RING1;
@@ -338,7 +345,7 @@ namespace ms
 				EquipSlot::Id::TOTEM3
 			};
 			for (EquipSlot::Id s : totems)
-				if (!has_equipped(s))
+				if (!taken(s))
 					return s;
 			return EquipSlot::Id::TOTEM1;
 		}
@@ -351,7 +358,7 @@ namespace ms
 				EquipSlot::Id::MYSTIC5, EquipSlot::Id::MYSTIC6
 			};
 			for (EquipSlot::Id s : mystics)
-				if (!has_equipped(s))
+				if (!taken(s))
 					return s;
 			return EquipSlot::Id::MYSTIC1;
 		}
@@ -365,7 +372,7 @@ namespace ms
 				EquipSlot::Id::ANDROID7
 			};
 			for (EquipSlot::Id s : androids)
-				if (!has_equipped(s))
+				if (!taken(s))
 					return s;
 			return EquipSlot::Id::ANDROID1;
 		}

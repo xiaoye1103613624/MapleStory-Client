@@ -716,6 +716,13 @@ namespace ms
 		void handle(InPacket& recv) const override;
 	};
 
+	// 2026-11-30 收纳背包 S->C 0x3725 快照。
+	class BagWindowHandler : public PacketHandler
+	{
+	public:
+		void handle(InPacket& recv) const override;
+	};
+
 	// 七彩棱镜染色下发（S->C 0x184，中文包）。
 	// respType：0 OPEN 开窗 / 1 DYE_LIST 本人 / 2 DYE_MERGE 他人。
 	// D1：旧巴西服 WeaponTintHandler(0x372F) 已移除，代之以本 handler。

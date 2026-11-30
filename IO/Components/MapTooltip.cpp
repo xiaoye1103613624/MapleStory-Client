@@ -204,7 +204,7 @@ namespace ms
 		switch (parent)
 		{
 			case Tooltip::Parent::WORLDMAP:
-				set_worldmap_mapid(life, portal);
+				set_worldmap_mapid(life, portal, mapid);
 				break;
 			case Tooltip::Parent::MINIMAP:
 				set_minimap_mapid(life, portal);
@@ -529,11 +529,14 @@ namespace ms
 		rebuild_minimap_layout();
 	}
 
-	void MapTooltip::set_worldmap_mapid(std::unordered_map<int64_t, std::pair<std::string, std::string>> life, bool)
+	void MapTooltip::set_worldmap_mapid(std::unordered_map<int64_t, std::pair<std::string, std::string>> life, bool, int32_t mapid)
 	{
 		int32_t m = 0;
 		int32_t n = 0;
 		bool desc_empty = desc_label.empty();
+		// 2026-11-30 参考端：同 id 怪物聚合数量 ×N。
+		const auto life_counts = mapid > 0 ? NxHelper::Map::get_life_counts_on_map(mapid)
+		                                   : std::unordered_map<int64_t, int32_t>{};
 
 		if (!desc_empty)
 			fillheight += title_label.height() + 7;
@@ -544,7 +547,14 @@ namespace ms
 
 			if (life_object.first == "m" && m < MAX_LIFE)
 			{
-				mob_labels[m] = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::CHARTREUSE, life_object.second);
+				// 2026-11-30 参考端：[Lv. N] 名字 (×count)。life_object.second 现为「名字(Lv. N)」，
+				// 这里重排为参考格式并追加同屏数量。
+				std::string mob_text = life_object.second;
+				const auto cit = life_counts.find(l.first);
+				const int32_t cnt = (cit != life_counts.end()) ? cit->second : 1;
+				if (cnt > 1)
+					mob_text += " (\xD7" + std::to_string(cnt) + ")"; // × UTF-8
+				mob_labels[m] = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::CHARTREUSE, mob_text);
 				mob_icon_stand[m] = life_stand_icon(l.first, "m");
 				if (m == 0)
 					Mob = mob_icon_stand[m]; // 分区头图 = 首行真实图标

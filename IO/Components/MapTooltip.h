@@ -58,7 +58,7 @@ namespace ms
 		void set_minimap_title(bool bolded);
 		void set_worldmap_desc();
 		void set_minimap_desc();
-		void set_worldmap_mapid(std::unordered_map<int64_t, std::pair<std::string, std::string>> life, bool portal);
+		void set_worldmap_mapid(std::unordered_map<int64_t, std::pair<std::string, std::string>> life, bool portal, int32_t mapid = 0);
 		void set_minimap_mapid(std::unordered_map<int64_t, std::pair<std::string, std::string>> life, bool portal);
 
 		TooltipBackdrop backdrop;

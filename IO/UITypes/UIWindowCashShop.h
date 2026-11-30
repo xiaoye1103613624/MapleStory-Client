@@ -99,15 +99,15 @@ namespace ms
 		static constexpr int16_t CELL_W = 86;
 		static constexpr int16_t CELL_H = 88;
 		static constexpr int16_t CELL_X0 = 12;
-		static constexpr int16_t CELL_Y0 = 90;
+		static constexpr int16_t CELL_Y0 = 98;   // 2026-11-30 对齐参考包面板内容起点 y=98
 		static constexpr int16_t CART_MAX = 20;
 		static constexpr int16_t CART_COLS = 5;
 		static constexpr int16_t CART_ROWS = 4;
 		static constexpr int16_t CART_BOX = 34;
 		static constexpr int16_t CART_GAP = 2;
-		static constexpr int16_t CART_X0 = 566;
+		static constexpr int16_t CART_X0 = 569;   // 2026-11-30 参考包 kPrevX+7
 		static constexpr int16_t CART_Y0 = 322;
-		static constexpr int16_t PREVIEW_X = 566;
+		static constexpr int16_t PREVIEW_X = 562; // 2026-11-30 参考包 x=562
 		static constexpr int16_t PREVIEW_Y = 90;
 		static constexpr int16_t PREVIEW_W = 182;
 		static constexpr int16_t PREVIEW_H = 165;
@@ -212,6 +212,8 @@ namespace ms
 		// 焦点灯贴图（Fill/Border，两态）；Basic.img 缺失时退化成纯色块。
 		Texture focus_fill;
 		Texture focus_border;
+		// 2026-11-30：现金道具角标 UI/CashShop.img/CashItem/0（商城商品均为现金道具）。
+		Texture cash_badge;
 
 		// ---------- 预览沙盒（复用 UICashShop 逻辑） ----------
 		CharLook avatar_look;
@@ -245,6 +247,7 @@ namespace ms
 		};
 
 		void rebuild_visible_rows();
+		void rebuild_cat_buttons();   // 2026-11-30：为当前 active_tab 的二级分类创建可点击按钮
 		void ensure_category_requested();
 		void draw_grid(float inter) const;
 		void draw_cart(float inter) const;

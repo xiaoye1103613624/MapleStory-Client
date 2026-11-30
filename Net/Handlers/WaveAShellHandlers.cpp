@@ -5,6 +5,7 @@
 
 // 窗口内商城（方案 C）：收包线程只解析 + 入队，主线程 pump 消费。
 #include "CashShopWindowSync.h"
+#include "BagWindowSync.h"   // 2026-11-30 收纳背包快照桥接
 
 // UpdateHpMpAlertHandler 回灌本地设置需要 Setting<SysOptHpWarn/MpWarn>。
 // QuickslotInitHandler 的真机验收判据走 perf::mark（Release 唯一观测通道）。
@@ -3479,6 +3480,38 @@ namespace ms
 			ui->apply_snapshot(current_day, mask, just_claimed, icon_ids, tooltips, reward_counts);
 		LOG(LOG_DEBUG, "DAILY_CHECKIN day=" << (int)current_day << " mask=" << mask
 			<< " icons=" << icon_ids.size() << " tips=" << tooltips.size());
+	}
+
+	void BagWindowHandler::handle(InPacket& recv) const
+	{
+		// 2026-11-30 收纳背包 S→C 0x3725，与 s9 PacketCreator.bagWindowSnapshot 对齐：
+		//   byte respType(1) + byte kind + short slotLimit + short count
+		//   + count×[short slot + int itemId + short quantity + byte cash]
+		if (recv.available() < 6)
+			return;
+		const uint8_t resp = static_cast<uint8_t>(recv.read_byte());
+		if (resp != 1)
+			return;
+
+		BagWindowSnapshot snap;
+		snap.kind = static_cast<int8_t>(recv.read_byte());
+		snap.slotLimit = recv.read_short();
+		const int16_t count = recv.read_short();
+		if (count < 0 || count > 1000)
+			return;
+		snap.items.reserve(count);
+		for (int16_t i = 0; i < count; ++i)
+		{
+			if (recv.available() < 9)
+				return;
+			BagSlotItem item;
+			item.slot = recv.read_short();
+			item.itemId = recv.read_int();
+			item.quantity = recv.read_short();
+			item.cash = recv.read_byte() != 0;
+			snap.items.push_back(item);
+		}
+		BagWindowSync::enqueue(std::move(snap));
 	}
 
 	void DailyGiftHandler::handle(InPacket& recv) const

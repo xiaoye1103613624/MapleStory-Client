@@ -290,6 +290,8 @@ namespace ms
 		// 2026-11-25 D2：bonus 扩到 3 槽，对齐 197 六槽模型。
 		bool haspotlines[6] = {};
 		Text potlines[6];
+		// 2026-11-30：潜能行前置方形点颜色（按品阶强弱分档，隐藏=灰/稀有=蓝/史诗=紫/唯一=金/传说=青绿）。
+		Color::Name potline_dot_color[6] = {};
 		bool haspotlines_preview[6] = {};
 		Text potlines_preview[6];
 		// 095 布局：潜在属性(绿●) / 附加潜能(紫●) 分组标题行。

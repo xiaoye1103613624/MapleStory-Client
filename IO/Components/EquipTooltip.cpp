@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "EquipTooltip.h"
+#include "../../Graphics/Geometry.h"   // 2026-11-30 潜能行前置方形点 ColorBox
 
 #include "../../Configuration.h"
 #include "../../Data/EquipData.h"
@@ -734,9 +735,12 @@ namespace ms
 			const EquipData& equipdata = EquipData::get(item_id);
 			EquipSlot::Id eqslot = equipdata.get_eqslot();
 
-			if (inventory.has_equipped(eqslot))
+			// 2026-11-30 大类型门控：现金镜像槽 100+BP，只与现金对比。
+			const int16_t preview_slot = static_cast<int16_t>(eqslot) + (equipdata.is_cash() ? 100 : 0);
+
+			if (inventory.has_equipped(static_cast<EquipSlot::Id>(preview_slot)))
 			{
-				auto eequip = inventory.get_equip(InventoryType::Id::EQUIPPED, eqslot);
+				auto eequip = inventory.get_equip(InventoryType::Id::EQUIPPED, preview_slot);
 
 				if (eequip)
 				{
@@ -995,11 +999,11 @@ namespace ms
 					{
 						const int64_t lb_total = equip.get_total_limit_break();
 						const int32_t used = equip.get_add_limit_num() > 0 ? 1 : 0;
-						breakthrough_label_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+						breakthrough_label_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
 							Locale::text("equip.breakthrough.label"));
 						breakthrough_value_preview = "+" + std::to_string(lb_total);
 						breakthrough_times_preview = std::to_string(used);
-						breakthrough_line_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+						breakthrough_line_preview = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
 							Locale::format_all("equip.breakthrough", { std::to_string(lb_total), std::to_string(used) }),
 							FRAME_WIDTH - 20);
 						height_preview += LINE_STEP;
@@ -1274,6 +1278,26 @@ namespace ms
 			break;
 		}
 
+		// 2026-11-30 参考端：潜能/附加潜能标题颜色随品阶档位变化（不再固定绿/橙）。
+		// 色表对齐 item 名称品阶色：隐藏=红/稀有=蓝/史诗=紫/唯一=金/传说=青绿。
+		{
+			Color::Name pot_title_color = Color::Name::GREEN;
+			switch (prank)
+			{
+			case Equip::Potential::POT_HIDDEN:     pot_title_color = Color::Name::RED; break;
+			case Equip::Potential::POT_RARE:       pot_title_color = Color::Name::MEDIUMBLUE; break;
+			case Equip::Potential::POT_EPIC:       pot_title_color = Color::Name::VIOLET; break;
+			case Equip::Potential::POT_UNIQUE:     pot_title_color = Color::Name::YELLOW; break;
+			case Equip::Potential::POT_LEGENDARY:  pot_title_color = Color::Name::LIGHTGREEN; break;
+			default: break;
+			}
+			pot_title.change_color(pot_title_color);
+			bonus_title.change_color(pot_title_color);
+			// 潜能行方形点：按品阶档位着色（参考端「属性越强点越醒目」）。
+			for (int i = 0; i < 6; ++i)
+				potline_dot_color[i] = pot_title_color;
+		}
+
 		Color::Name namecolor;
 
 		switch (equip.get_quality())
@@ -1432,11 +1456,11 @@ namespace ms
 			const int32_t used = equip.get_add_limit_num() > 0 ? 1 : 0;
 			// 数值部分以 192 原生 YellowNumber canvas 字模绘制（has_breakthrough_nums 时），
 			// 标签仍走 locale 文案；字模缺失时整行回退为原 Text 行。
-			breakthrough_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+			breakthrough_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
 				Locale::text("equip.breakthrough.label"));
 			breakthrough_value = "+" + std::to_string(lb_total);
 			breakthrough_times = std::to_string(used);
-			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
 				Locale::format_all("equip.breakthrough", { std::to_string(lb_total), std::to_string(used) }),
 				FRAME_WIDTH - 20);
 			height += LINE_STEP;
@@ -1469,9 +1493,13 @@ namespace ms
 		{
 			EquipSlot::Id eqslot = equipdata.get_eqslot();
 
-			if (inventory.has_equipped(eqslot))
+			// 2026-11-30 大类型门控：现金只与现金对比、普通只与普通对比（原生/MinMS 行为）。
+			// 穿戴时现金进镜像槽 100+BP（InventoryPackets.h / EquipSlot.cpp），容器 key 即 100+BP。
+			const int16_t compare_slot = static_cast<int16_t>(eqslot) + (equipdata.is_cash() ? 100 : 0);
+
+			if (inventory.has_equipped(static_cast<EquipSlot::Id>(compare_slot)))
 			{
-				compare_equipped = inventory.get_equip(InventoryType::Id::EQUIPPED, eqslot);
+				compare_equipped = inventory.get_equip(InventoryType::Id::EQUIPPED, compare_slot);
 
 				if (compare_equipped)
 				{
@@ -1742,65 +1770,53 @@ namespace ms
 
 	int16_t EquipTooltip::draw_stars(Point<int16_t> pos, uint8_t sf_value) const
 	{
-		// 2026-11-25 按 192 原生重做：名称上方只画「实际星数」颗黄星，
-		// 不再画 10 格满格 + 灰星尾。原生正确版(参考图)就是一串连续黄星，无灰尾占位。
-		// 回退像素星仍保留 13x13；192 canvas 星为 11×10（见下方 has192 分支）。
-		constexpr uint8_t STAR_SLOTS = 25;  // 仅作溢出上限保护，不再是"必须画满"的格数
-		constexpr int16_t STAR_STEP = 15;   // 星间距（含 2px 间隙，095 回退用）
+		// 2026-11-30 参考端高版本样式：星之力 5 颗一组、3 组一排（最多 15/排），
+		// 超过换行；组间额外间隙、行内居中。返回多行总高度供背板/高度回算。
+		constexpr uint8_t STAR_SLOTS = 120;
+		constexpr int16_t GROUP_SIZE = 5;
+		constexpr int16_t GROUPS_PER_ROW = 3;
+		constexpr int16_t GROUP_GAP = 6;
+		constexpr int16_t ROW_GAP = 2;
+		constexpr int16_t STAR_STEP = 15;
 		constexpr int16_t STAR_W = 13;
 		constexpr int16_t STAR_H = 13;
 
 		if (sf_value == 0)
 			return 0;
 
-		uint8_t sf = sf_value > STAR_SLOTS ? STAR_SLOTS : sf_value;
-
-		// ===== 192 星形 canvas 优先（UiAssetResolve::tooltip()）=====
-		// Item/Equip/Star/Star0/Star(亮) 与 Star1/Star(暗) 是带 origin 的 canvas。
-		// 用它替代内嵌 BGRA 常量。两态任一缺失即整段回退到下方 095 像素星逻辑，
-		// 绝不因新资源缺失导致星区空白或崩溃。
+		const uint8_t sf = sf_value > STAR_SLOTS ? STAR_SLOTS : sf_value;
 		const bool has192 = starTex[0] && starTex[1];
+		const int16_t tex_w = has192 ? starTex[0].get_dimensions().x() : STAR_W;
+		const int16_t tex_h = has192 ? starTex[0].get_dimensions().y() : STAR_H;
+		const int16_t step = has192 ? static_cast<int16_t>(tex_w + 2) : STAR_STEP;
+		const int16_t per_row = GROUP_SIZE * GROUPS_PER_ROW; // 15
 
-		if (has192)
+		const int16_t rows = static_cast<int16_t>((sf + per_row - 1) / per_row);
+		for (int16_t r = 0; r < rows; ++r)
 		{
-			// 画布宽高/origin 直接取自 canvas（192 星 11×10，非 095 的 13×13）。
-			const Point<int16_t> dim = starTex[0].get_dimensions();
-			const int16_t tex_w = dim.x();
-			const int16_t tex_h = dim.y();
-			const int16_t step = static_cast<int16_t>(tex_w + 2);   // 与 095 一致的 2px 间隙
-			// 192 原生：只画实际星数颗黄星，整体居中；无未激活灰星尾。
-			const int16_t total_w = static_cast<int16_t>((sf - 1) * step + tex_w);
-			const int16_t start_x = static_cast<int16_t>((FRAME_WIDTH - total_w) / 2);
+			const uint8_t in_row = static_cast<uint8_t>(
+				(r + 1 < rows) ? per_row : (sf - r * per_row));
+			const int16_t groups = static_cast<int16_t>((in_row + GROUP_SIZE - 1) / GROUP_SIZE);
+			const int16_t row_w = static_cast<int16_t>(
+				(in_row - 1) * step + tex_w + (groups - 1) * GROUP_GAP);
+			const int16_t start_x = static_cast<int16_t>((FRAME_WIDTH - row_w) / 2);
+			const int16_t row_y = static_cast<int16_t>(r * (tex_h + ROW_GAP));
 
-			for (uint8_t i = 0; i < sf; ++i)
+			for (uint8_t i = 0; i < in_row; ++i)
 			{
-				const Texture& tex = starTex[0];   // 全部黄星（激活态）
-				const Point<int16_t> sp = pos + Point<int16_t>(start_x + i * step, 0);
-
-				// canvas 有自身 origin：draw 的 pos 就是 origin 落点，按原点对齐即可
-				// （与 Texture::draw 的 origin 语义一致，见 Graphics/Texture.cpp）。
-				if (tex)
-					tex.draw(sp);
+				const int16_t x = static_cast<int16_t>(start_x + i * step + (i / GROUP_SIZE) * GROUP_GAP);
+				const Point<int16_t> sp = pos + Point<int16_t>(x, row_y);
+				if (has192)
+				{
+					if (starTex[0]) starTex[0].draw(sp);
+				}
+				else if (star_yellow.is_valid())
+				{
+					star_yellow.draw(sp, STAR_W, STAR_H);
+				}
 			}
-
-			return tex_h;
 		}
-
-		// ===== 095 回退：内嵌 BGRA 像素星（EquipStarPixels.h）=====
-		if (!star_yellow.is_valid() || !star_gray.is_valid())
-			return 0;
-
-		// 095 回退同样只画实际星数颗亮星（192 布局），不画灰星尾。
-		int16_t total_w = static_cast<int16_t>((sf - 1) * STAR_STEP + STAR_W);
-		int16_t start_x = static_cast<int16_t>((FRAME_WIDTH - total_w) / 2);
-
-		for (uint8_t i = 0; i < sf; ++i)
-		{
-			Point<int16_t> sp = pos + Point<int16_t>(start_x + i * STAR_STEP, 0);
-			star_yellow.draw(sp, STAR_W, STAR_H);
-		}
-
-		return STAR_H;
+		return static_cast<int16_t>(rows * tex_h + (rows - 1) * ROW_GAP);
 	}
 
 	void EquipTooltip::draw_pot_grade_icon(Point<int16_t> linepos, int16_t text_w,
@@ -2158,7 +2174,11 @@ namespace ms
 
 				if (has_main)
 				{
-					pot_title.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					// 2026-11-30 参考端：标题前画品阶色点（grade_tex[prank]，7px 小色点）。
+					const int pidx = static_cast<int>(prank);
+					if (pidx >= 0 && pidx < 6 && grade_tex[pidx].is_valid())
+						grade_tex[pidx].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					pot_title.draw(pos + Point<int16_t>(BODY_LEFT_X + 10, 0));
 					pos.shift_y(LINE_STEP);
 
 					for (size_t i = 0; i < 3; ++i)
@@ -2166,7 +2186,10 @@ namespace ms
 						if (!haspotlines[i])
 							continue;
 
-						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+						// 2026-11-30 参考端：潜能行前置方形点（颜色随品阶强弱），文字右移。
+						{ ColorBox dot(5, 5, potline_dot_color[i], 1.0f);
+						  dot.draw(pos + Point<int16_t>(BODY_LEFT_X, 5)); }
+						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X + 9, 0));
 						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
 						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
 						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，
@@ -2177,7 +2200,11 @@ namespace ms
 
 				if (has_bonus)
 				{
-					bonus_title.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					// 附加潜能标题前同样画品阶色点。
+					const int bidx = static_cast<int>(prank);
+					if (bidx >= 0 && bidx < 6 && grade_tex[bidx].is_valid())
+						grade_tex[bidx].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+					bonus_title.draw(pos + Point<int16_t>(BODY_LEFT_X + 10, 0));
 					pos.shift_y(LINE_STEP);
 
 					for (size_t i = 3; i < 6; ++i)
@@ -2185,7 +2212,10 @@ namespace ms
 						if (!haspotlines[i])
 							continue;
 
-						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+						// 2026-11-30 参考端：潜能行前置方形点（颜色随品阶强弱），文字右移。
+						{ ColorBox dot(5, 5, potline_dot_color[i], 1.0f);
+						  dot.draw(pos + Point<int16_t>(BODY_LEFT_X, 5)); }
+						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X + 9, 0));
 						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
 						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
 						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，

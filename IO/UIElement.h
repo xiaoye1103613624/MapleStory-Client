@@ -319,6 +319,9 @@ namespace ms
 			/// 双击传承卷轴 2538000 入口，C→S 0x3797 / S→C 0x3798）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			INHERITANCE,
+			/// 2026-11-30 收纳背包（独立额外储物空间，5 分类 tab + 中英搜索）。
+			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
+			BAGWINDOW,
 			NUM_TYPES
 		};
 
