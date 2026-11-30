@@ -47,7 +47,8 @@ UIArtMegaphone::UIArtMegaphone() {
 		dimension = backgrnd.get_dimensions();
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	}
-	if (root["BtEx"]) buttons[BtEx] = std::make_unique<MapleButton>(root["BtEx"], Point<int16_t>(static_cast<int16_t>(dimension.x()-30), 8));
+	// 2026-11-30 布局修复：BtEx 原生宽 60，旧 x=dimension.x()-30 使右缘溢出 30px。
+	if (root["BtEx"]) buttons[BtEx] = std::make_unique<MapleButton>(root["BtEx"], Point<int16_t>(static_cast<int16_t>(dimension.x()-60), 8));
 	if (root["BtPreView"]) buttons[BtPreView] = std::make_unique<MapleButton>(root["BtPreView"], Point<int16_t>(180, static_cast<int16_t>(dimension.y()-36)));
 	center_on_screen();
 #endif
@@ -88,8 +89,9 @@ UIAvatarMegaphone::UIAvatarMegaphone()
 		dragarea = Point<int16_t>(dimension.x(), 20);
 	}
 	int16_t by = static_cast<int16_t>(dimension.y() - 36);
-	if (root["BtOk"]) buttons[BtOk] = std::make_unique<MapleButton>(root["BtOk"], Point<int16_t>(30, by));
-	if (root["BtCancel"]) buttons[BtCancel] = std::make_unique<MapleButton>(root["BtCancel"], Point<int16_t>(100, by));
+	// 2026-11-30 布局修复：两钮各 47×18，按背景宽居中对称（旧 30/100 偏左、gap=23）。
+	if (root["BtOk"]) buttons[BtOk] = std::make_unique<MapleButton>(root["BtOk"], Point<int16_t>(static_cast<int16_t>((dimension.x() - 47 * 2 - 4) / 2), by));
+	if (root["BtCancel"]) buttons[BtCancel] = std::make_unique<MapleButton>(root["BtCancel"], Point<int16_t>(static_cast<int16_t>((dimension.x() - 47 * 2 - 4) / 2 + 47 + 4), by));
 	center_on_screen();
 #endif
 }

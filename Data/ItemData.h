@@ -56,6 +56,12 @@ namespace ms
 		// Returns one of the item's icons
 		// For each item there is a 'raw' icon and an icon with a drop shadow
 		const Texture& get_icon(bool raw) const;
+
+		// 2026-11-30 统一"展示图标"决策：技能书（228/229 段）在 WZ 里 icon
+		// 是通用书本、iconRaw 才是各技能专属图（掉落侧 MapDrops.cpp:93 即用
+		// iconRaw）。全仓展示图标统一走这里，取代散落各处的 /10000==238 判断。
+		// 怪物卡（238 段）沿用 raw=true；其余沿用旧规则 raw=false。
+		static const Texture& get_display_icon(int32_t id);
 		// Wave 2a：召唤袋判定 —— 与 s9 ItemInformationProvider.getSummonMobs
 		// 同规则（Item 数据 info 节点下存在 mob 子表 = 刷怪袋；s9 无前缀规则；
 		// 2022 段的 useType==2022 判定属于"即时传送类"，不可混用）。

@@ -296,4 +296,13 @@ namespace ms
 	{
 		return icons[raw];
 	}
+
+	const Texture& ItemData::get_display_icon(int32_t id)
+	{
+		// 技能书 228/229 段：icon 是通用书本，iconRaw 才是各技能专属图
+		// （与掉落 MapDrops.cpp:93 的 get_icon(true) 对齐）。怪物卡 238 段沿用 raw。
+		const int32_t prefix = id / 10000;
+		const bool raw = (prefix == 228 || prefix == 229 || prefix == 238);
+		return get(id).get_icon(raw);
+	}
 }

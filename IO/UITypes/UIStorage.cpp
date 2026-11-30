@@ -72,7 +72,7 @@ namespace ms
 		for (const auto& si : stored)
 		{
 			Point<int16_t> pos = position + slot_pos(si.slot);
-			const Texture& icon = ItemData::get(si.itemid).get_icon(si.itemid / 10000 == 238);
+			const Texture& icon = ItemData::get_display_icon(si.itemid);
 
 			if (icon)
 				icon.draw(pos);

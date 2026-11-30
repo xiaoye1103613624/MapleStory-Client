@@ -112,6 +112,7 @@ namespace ms
 		enum class SubPanel : uint8_t { NONE, PET, MOUNT, WISH, ITEM, MEDAL, EXCLUDE };
 		void show_subpanel(SubPanel panel);
 		SubPanel active_panel = SubPanel::NONE;
+		uint8_t pet_tab_index = 0;   // 宠物子窗当前选中下标（0/1/2），原生 BtPet1/2/3 切换
 
 		void draw_subpanel(float inter) const;
 		void draw_pet_panel(float inter) const;
@@ -145,7 +146,12 @@ namespace ms
 			// 正确端个人情报框（UserInfo.img 扁平 v83）顶部/底部按钮：
 			// 追加在末尾以保留既有枚举值（send_key / draw 分段依赖旧值）。
 			BtWish,        // 想买的 ▶ (UserInfo/BtWish 60x19)，顶部右行下
-			BtException    // 排除道具 ▶ (UserInfo/BtExceptionShow 71x17)，底部最右
+			BtException,   // 排除道具 ▶ (UserInfo/BtExceptionShow 71x17)，底部最右
+			// 2026-11-30：宠物 tab（原生 UserInfo/BtPet1/2/3，30x27 origin 15,13）。
+			// 追加末尾保留既有枚举值；draw 需显式循环（不在 BtArrayGet 范围内）。
+			BtPetTab1,
+			BtPetTab2,
+			BtPetTab3
 		};
 
 		/// Main Window

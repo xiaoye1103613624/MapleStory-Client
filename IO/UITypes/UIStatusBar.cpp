@@ -2859,7 +2859,7 @@ namespace ms
 		if (mapping.type == KeyType::Id::ITEM)
 		{
 			count = Stage::get().get_player().get_inventory().get_total_item_count(mapping.action);
-			tex = ItemData::get(mapping.action).get_icon(mapping.action / 10000 == 238);
+			tex = ItemData::get_display_icon(mapping.action);
 		}
 		else if (mapping.type == KeyType::Id::SKILL)
 		{

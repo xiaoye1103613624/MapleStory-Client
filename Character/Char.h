@@ -140,7 +140,7 @@ namespace ms
 		void clear_shield(int stat);
 
 		// Add a pet with the specified stats
-		void add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag = false, bool balloon = false, uint16_t attribute = 0);
+		void add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag = false, bool balloon = false, uint16_t attribute = 0, uint8_t fullness = 100);
 		// Remove a pet with the specified index and reason
 		void remove_pet(uint8_t index, bool hunger);
 		// Update pet position/stance from MOVE_PET

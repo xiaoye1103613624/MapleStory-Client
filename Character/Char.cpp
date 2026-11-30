@@ -448,12 +448,15 @@ namespace ms
 		}
 	}
 
-	void Char::add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag, bool balloon, uint16_t attribute)
+	void Char::add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag, bool balloon, uint16_t attribute, uint8_t fullness)
 	{
 		if (index > 2)
 			return;
 
 		pets[index] = PetLook(iid, name, uniqueid, pos, stance, fhid, nametag, balloon, attribute);
+		// 2026-11-30：饱食度贯通到 PetLook（原生饱食度低走 hungry 待机动画）。
+		// 阈值 30：与服务端饥饿衰减语义对齐（服务端 ≤5 回巢）。
+		pets[index].set_hungry(fullness <= 30);
 	}
 
 	void Char::remove_pet(uint8_t index, bool hunger)
@@ -461,12 +464,12 @@ namespace ms
 		if (index > 2)
 			return;
 
+		// 2026-11-30：饥饿回巢表现已在 fullness 下降时由 PetLook::set_hungry
+		// 切到 hungry 待机动画（见 add_pet 的 fullness 接线）；服务端此时广播
+		// showPet(remove,hunger=true)，本地直接移除宠物即完成"饿走"表现——
+		// 无需额外死亡/消失特效，宠物本就没有 HP 死亡概念（服务端无 dead 字段）。
+		(void)hunger; // 语义由 add_pet 的 hungry 动画链承担，此处仅清除状态
 		pets[index] = PetLook();
-
-		if (hunger)
-		{
-			// TODO: Empty
-		}
 	}
 
 	void Char::move_pet(uint8_t index, Point<int16_t> pos, uint8_t stance)

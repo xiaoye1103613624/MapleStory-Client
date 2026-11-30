@@ -9,6 +9,7 @@
 #include "../../Audio/Audio.h"
 #include "../../Character/Inventory/Inventory.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Data/ItemData.h"
 #include "../../MapleStory.h"
 #include "../../Util/Locale.h"
 #include "../../Util/Misc.h"
@@ -798,7 +799,7 @@ namespace ms
 			const ItemData& item = ItemData::get(d.item_id);
 
 			if (item.is_valid())
-				cell.icon = item.get_icon(d.item_id / 10000 == 238);
+				cell.icon = ItemData::get_display_icon(d.item_id);
 
 			normalize_icon_origin(cell.icon);
 

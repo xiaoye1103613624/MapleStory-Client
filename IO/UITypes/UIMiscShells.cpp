@@ -1396,7 +1396,7 @@ void UISpeedQuiz::load_tip(int32_t type, int32_t answer)
 	}
 	else
 	{
-		const Texture& icon = ItemData::get(answer).get_icon(answer / 10000 == 238);
+		const Texture& icon = ItemData::get_display_icon(answer);
 		if (icon)
 		{
 			tip_tex = icon;
@@ -1434,15 +1434,16 @@ void UISpeedQuiz::setup_input()
 	const Point<int16_t> br(
 		static_cast<int16_t>(tl.x() + edit_w),
 		static_cast<int16_t>(tl.y() + edit_h));
+	// 2026-11-30：输入框内容居中（范本 UIItemInventory.cpp:413-423）。
 	input_field = Textfield(
 		Text::Font::A12M,
-		Text::Alignment::LEFT,
+		Text::Alignment::CENTER,
 		Color::Name::BLACK,
 		Rectangle<int16_t>(tl, br),
 		64,
 		12);
 	input_field.set_accept_unicode(true);
-	input_field.set_text_shift(Point<int16_t>(1, 11));
+	input_field.set_text_shift(Point<int16_t>(edit_w / 2, 11));
 	input_field.set_enter_callback([this](std::string)
 	{
 		if (try_submit())
@@ -1736,15 +1737,16 @@ void UIInitialQuiz::setup_input()
 		static_cast<int16_t>(tl.x() + edit_w),
 		static_cast<int16_t>(tl.y() + edit_h));
 	const size_t limit = max_len > 0 ? static_cast<size_t>(max_len) : 64u;
+	// 2026-11-30：输入框内容居中（范本 UIItemInventory.cpp:413-423）。
 	input_field = Textfield(
 		Text::Font::A12M,
-		Text::Alignment::LEFT,
+		Text::Alignment::CENTER,
 		Color::Name::BLACK,
 		Rectangle<int16_t>(tl, br),
 		limit,
 		12);
 	input_field.set_accept_unicode(true);
-	input_field.set_text_shift(Point<int16_t>(1, 11));
+	input_field.set_text_shift(Point<int16_t>(edit_w / 2, 11));
 	input_field.set_enter_callback([this](std::string)
 	{
 		if (try_submit())
@@ -2725,7 +2727,24 @@ bool UIItemMegaphone::send_icon(const Icon& icon, Point<int16_t> cursor)
 }
 void UIItemMegaphone::open_softkey()
 {
-	
+	// 2026-11-30：接上真实输入（旧空函数 → 无输入框）。5076xxx 道具喇叭
+	// 需携带拖入的道具（attach_inv/attach_slot），确认后发 UseItemMegaphonePacket。
+	int16_t slot = 0;
+	int32_t itemid = 0;
+	if (!find_item_mega(slot, itemid))
+		return;
+	const bool has_item = has_attach;
+	const int8_t inv_type = attach_inv;
+	const int16_t inv_slot = attach_slot;
+	UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+	UI::get().emplace<UISoftKey>(
+		[slot, itemid, has_item, inv_type, inv_slot](const std::string& text)
+		{
+			if (!text.empty())
+				UseItemMegaphonePacket(slot, itemid, text, false, has_item, inv_type, inv_slot).dispatch();
+		},
+		[]() {},
+		"请输入道具喇叭内容");
 }
 void UIItemMegaphone::draw(float) const
 {
@@ -2896,7 +2915,21 @@ bool UIMegaphoneBasic::find_megaphone(int16_t& slot, int32_t& itemid) const
 }
 void UIMegaphoneBasic::open_softkey()
 {
-	
+	// 2026-11-30：旧实现空函数 → 双击喇叭只弹一个空背景窗、无输入框。
+	// 接上真实 UISoftKey：确认后发 UseMegaphonePacket(5071xxx/5072xxx/5076xxx)。
+	int16_t slot = 0;
+	int32_t itemid = 0;
+	if (!find_megaphone(slot, itemid))
+		return;
+	UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+	UI::get().emplace<UISoftKey>(
+		[slot, itemid](const std::string& text)
+		{
+			if (!text.empty())
+				UseMegaphonePacket(slot, itemid, text).dispatch();
+		},
+		[]() {},
+		"请输入喇叭内容");
 }
 void UIMegaphoneBasic::draw(float) const
 {
@@ -6442,8 +6475,33 @@ void UIUtilDlgExPet::send_key(int32_t keycode, bool pressed, bool escape)
 		// W1：PET_COMMAND — SoftKey 输入命令号 0..9
 		
 	} else if (keycode == 'T' || keycode == 't') {
-		// W1：PET_CHAT — SoftKey 文本
-		
+		// 2026-11-30：宠物说话——原生是专用输入窗、直接输入内容（无前缀）。
+		// 弹 UISoftKey，确认后对首只已召唤宠物发 PET_CHAT(168)。
+		{
+			int32_t uid = 0;
+			const Player& player = Stage::get().get_player();
+			for (uint8_t i = 0; i < 3; ++i)
+			{
+				const PetLook& pet = player.get_pet(i);
+				if (pet.get_itemid() > 0 && pet.get_uniqueid() > 0)
+				{
+					uid = pet.get_uniqueid();
+					break;
+				}
+			}
+			if (uid > 0)
+			{
+				UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+				UI::get().emplace<UISoftKey>(
+					[uid](const std::string& text)
+					{
+						if (!text.empty())
+							PetChatPacket(uid, 0, text).dispatch();
+					},
+					[]() {},
+					"请输入宠物要说的话");
+			}
+		}
 	} else if (keycode == 'E' || keycode == 'e') {
 		// W1：PET_EXCLUDE_ITEMS — SoftKey 逗号分隔 itemId 列表
 		

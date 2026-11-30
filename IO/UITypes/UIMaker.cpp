@@ -24,6 +24,7 @@
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/MakerPackets.h"
 #include "../../Data/MakerRecipes.h"
+#include "../../Data/ItemData.h"
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/Misc.h"
 #include "../../Util/Misc.h"
@@ -132,7 +133,7 @@ namespace ms
 		for (const Recipe& r : recipes)
 		{
 			const ItemData& id = ItemData::get(r.itemId);
-			icons.push_back(id.get_icon(r.itemId / 10000 == 238));
+			icons.push_back(ItemData::get_display_icon(r.itemId));
 			names.push_back(Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, id.get_name()));
 
 			std::string coststr = Locale::format("maker.cost_meso", std::to_string(r.meso));

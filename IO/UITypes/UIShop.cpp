@@ -622,7 +622,7 @@ namespace ms
 
 		if (item.is_valid())
 		{
-			icon = item.get_icon(item.get_id() / 10000 == 238);
+			icon = ItemData::get_display_icon(item.get_id());
 			namelabel.change_text(item.get_name());
 		}
 
@@ -653,7 +653,7 @@ namespace ms
 	{
 		const ItemData& idata = ItemData::get(item_id);
 
-		icon = idata.get_icon(idata.get_id() / 10000 == 238);
+		icon = ItemData::get_display_icon(idata.get_id());
 		id = item_id;
 		sellable = count;
 		slot = s;

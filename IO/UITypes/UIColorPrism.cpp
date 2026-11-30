@@ -398,7 +398,7 @@ namespace ms
 		// 已穿戴槽 wire 号为负（EquipSlot::Id 为正绝对值 → 取负）。
 		target_slot = static_cast<int16_t>(-static_cast<int16_t>(eqslot));
 		target_item_id = item_id;
-		target_icon = Texture(ItemData::get(item_id).get_icon(item_id / 10000 == 238));
+		target_icon = Texture(ItemData::get_display_icon(item_id));
 		refresh_labels();
 
 		// 若服务端已下发该件染色，滑条切到其近似值，否则归零。

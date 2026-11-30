@@ -64,7 +64,7 @@ namespace ms
 
 		const ItemData& idata = ItemData::get(itemid);
 
-		itemicon = idata.get_icon(idata.get_id() / 10000 == 238);
+		itemicon = ItemData::get_display_icon(idata.get_id());
 		untradable = idata.is_untradable();
 		unique = idata.is_unique();
 

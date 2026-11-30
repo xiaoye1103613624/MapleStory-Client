@@ -95,6 +95,16 @@ namespace ms
 		// 底部按钮区：骑宠(47x17) / 宠物(49x17) / 收藏(49x17) / 排除道具(71x17)
 		try_btn(Buttons::BtRide, character["BtTamingShow"] ? character["BtTamingShow"] : UserInfo["BtTamingShow"], Point<int16_t>(5, 173));
 		try_btn(Buttons::BtPet, character["BtPetShow"] ? character["BtPetShow"] : UserInfo["BtPetShow"], Point<int16_t>(93, 173));
+		// 2026-11-30：宠物 tab（原生 UserInfo/BtPet1/2/3，30x27 origin 15,13）。
+		// 锚点 = MinMS 槽位原点(168+34i,179) + 按钮 origin(15,13) = (183+34i,192)，
+		// 贴图覆盖 x=168..266/y=179..206，全在 backgrnd2(275x399) 内。
+		for (uint16_t i = 0; i < 3; i++)
+		{
+			std::string btnname = "BtPet" + std::to_string(i + 1);
+			nl::node src = character[btnname] ? character[btnname] : UserInfo[btnname];
+			try_btn(static_cast<uint16_t>(Buttons::BtPetTab1 + i), src,
+				Point<int16_t>(static_cast<int16_t>(183 + i * 34), 192));
+		}
 		try_btn(Buttons::BtCollect, character["BtCollectionShow"] ? character["BtCollectionShow"] : UserInfo["BtCollectionShow"], Point<int16_t>(147, 173));
 		try_btn(Buttons::BtException, character["BtExceptionShow"] ? character["BtExceptionShow"] : UserInfo["BtExceptionShow"], Point<int16_t>(198, 173));
 		// 兼容保留：旧子窗/调试按钮（运行时扁平 UserInfo 多不存在，try_btn guard 跳过），不给定坐标。
@@ -270,6 +280,17 @@ namespace ms
 			auto it = buttons.find(id);
 			if (it != buttons.end() && it->second)
 				it->second->draw(position);
+		}
+		// 2026-11-30：宠物 tab 按钮（追加枚举 > BtArrayGet，需显式绘制）；仅宠物子窗展开时显示。
+		if (active_panel == SubPanel::PET)
+		{
+			for (uint16_t id : { static_cast<uint16_t>(Buttons::BtPetTab1),
+				static_cast<uint16_t>(Buttons::BtPetTab2), static_cast<uint16_t>(Buttons::BtPetTab3) })
+			{
+				auto it = buttons.find(id);
+				if (it != buttons.end() && it->second)
+					it->second->draw(position);
+			}
 		}
 
 		/// Main Window
@@ -451,6 +472,16 @@ namespace ms
 			case Buttons::BtPet:
 			{
 				show_subpanel(SubPanel::PET);
+				return Button::State::NORMAL;
+			}
+			// 2026-11-30：宠物 tab 切换（点选即切索引，不做 toggle，对齐 MinMS）。
+			case Buttons::BtPetTab1:
+			case Buttons::BtPetTab2:
+			case Buttons::BtPetTab3:
+			{
+				pet_tab_index = static_cast<uint8_t>(buttonid - Buttons::BtPetTab1);
+				if (active_panel != SubPanel::PET)
+					active_panel = SubPanel::PET;
 				return Button::State::NORMAL;
 			}
 			case Buttons::BtCollect:
@@ -965,7 +996,7 @@ namespace ms
 				v.itemid = itemid;
 				if (idata)
 				{
-					v.icon = idata.get_icon(idata.get_id() / 10000 == 238);
+					v.icon = ItemData::get_display_icon(idata.get_id());
 					v.name = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, idata.get_name());
 				}
 				else
@@ -1022,19 +1053,29 @@ namespace ms
 	void UICharInfo::draw_pet_panel(float inter) const
 	{
 		if (panel_bg_pet.width() > 0) panel_bg_pet.draw(position, inter);
-		// backgrnd2(275x399) 下半：左侧头像框 x≈5..100，右侧三行信息 x≈110、y≈205/240/275；
-		// 底部「种类/等级/亲密度/饱清感」标签由资源烘焙，值画在右侧对应空栏。
-		for (size_t i = 0; i < 3 && i < pet_name_texts.size(); i++)
+		// 2026-11-30：改为三只宠物 tab 切换——一次只画 pet_tab_index 选中的那只
+		// （原生 BtPet1/2/3，MinMS UIUserInfo 同款单套显示）。右侧信息 y=210 起，
+		// 避开顶部 tab 按钮 y=179..206 的交叠带。
+		const size_t i = pet_tab_index < pet_name_texts.size() ? pet_tab_index : 0;
+		const bool has_pet = i < full_data.pets.size() && full_data.pets[i].itemid != 0;
+		if (has_pet)
 		{
-			Point<int16_t> base = position + Point<int16_t>(110, static_cast<int16_t>(205 + i * 35));
+			Point<int16_t> base = position + Point<int16_t>(110, 210);
 			pet_name_texts[i].draw(base);
 			pet_level_texts[i].draw(base + Point<int16_t>(0, 15));
+			const ItemData& pdata = ItemData::get(full_data.pets[i].itemid);
+			if (pdata)
+			{
+				Texture picon = pdata.get_icon(false);
+				if (picon.width() > 0)
+					picon.draw(DrawArgument(position + Point<int16_t>(40, 210)));
+			}
 		}
-		// 空态提示（Admin 无宠物）：避免整片空白被误判为「没实现」
-		if (full_data.pets.empty())
+		else
 		{
+			// 空态：该 tab 对应的宠物不存在时保持可见"-"，不整片空白。
 			Text empty(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-");
-			empty.draw(position + Point<int16_t>(110, 205));
+			empty.draw(position + Point<int16_t>(110, 210));
 		}
 	}
 

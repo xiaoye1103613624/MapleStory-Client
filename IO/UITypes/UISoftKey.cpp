@@ -111,11 +111,18 @@ namespace ms
 			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtKey0 + n), keys[std::to_string(n)],
 				Point<int16_t>(KEY_X[n], KEY_Y[n]), "softkey key");
 
-		// 输入缓冲：窗口下方紧凑条，取代旧实现漂到 x=419 的散落文本框。
-		Point<int16_t> textfield_topleft = position + Point<int16_t>(10, 130);
+		// 2026-11-30 布局修复：旧输入条 y=130、h=18 → 底 148 越过 frame 高 127，
+		// 溢出 21px（所有依赖 UISoftKey 的壳输入都错位/框外）；且 LEFT 未居中。
+		// 收进 frame 内（y=100..118），宽 200 于 frame 315 内居中，文本 CENTER。
+		// 居中算法抄 UIItemInventory.cpp:413-423 范本（CENTER + set_text_shift 半框宽）。
+		const Point<int16_t> tf_dim(200, 18);
+		Point<int16_t> textfield_topleft = position + Point<int16_t>(
+			static_cast<int16_t>((315 - tf_dim.x()) / 2), 100);
 
-		textfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			Rectangle<int16_t>(textfield_topleft, textfield_topleft + Point<int16_t>(200, 18)), MAX_TEXT_LEN);
+		textfield = Textfield(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK,
+			Rectangle<int16_t>(textfield_topleft, textfield_topleft + tf_dim), MAX_TEXT_LEN);
+		textfield.set_text_shift(Point<int16_t>(tf_dim.x() / 2, 0));
+		textfield.center_text_vertically(tf_dim.y());
 		// 软键盘输入框支持中文（含"角色名"等需中文的入口）；Pic 密文场景仍按 set_cryptchar 掩码。
 		textfield.set_accept_unicode(true);
 

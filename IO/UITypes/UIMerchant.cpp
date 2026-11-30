@@ -110,7 +110,7 @@ namespace ms
 			else if (mi.quantity <= 0 && has_soldout)
 				soldout_tex.draw(base);
 
-			ItemData::get(mi.itemid).get_icon(mi.itemid / 10000 == 238).draw(DrawArgument(base + Point<int16_t>(4, 2), 1.0f, 1.0f));
+			ItemData::get_display_icon(mi.itemid).draw(DrawArgument(base + Point<int16_t>(4, 2), 1.0f, 1.0f));
 			price_labels[i].draw(base + Point<int16_t>(40, 8));
 		}
 

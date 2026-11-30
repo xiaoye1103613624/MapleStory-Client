@@ -482,7 +482,7 @@ namespace ms
 
 		if (item_id)
 		{
-			const Texture& texture = ItemData::get(item_id).get_icon(item_id / 10000 == 238);
+			const Texture& texture = ItemData::get_display_icon(item_id);
 
 			icons[slot] = std::make_unique<Icon>(
 				std::make_unique<EquipIcon>(slot),

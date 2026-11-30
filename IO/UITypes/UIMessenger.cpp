@@ -151,9 +151,19 @@ namespace ms
 
 		if (close)
 		{
+			// 2026-11-30 聊天室 UI 错乱修复：BT_CLOSE_X=276 是 IDA 为原生 BtClose3
+			// 算的；退回 close_btn()（BtClose/2/3）宽度不同，套同坐标会偏位/压边。
+			// 按实际贴图宽度让关闭钮右缘对齐窗右缘（原生 BtClose3 右缘≈295），
+			// 无论退回哪个资源都不越窗。
+			int16_t close_x = BT_CLOSE_X;
+			if (!UiAssetResolve::usable(nl::nx::UI["Basic.img"]["BtClose3"]))
+			{
+				const int16_t close_w = static_cast<int16_t>(Texture(close).get_dimensions().x());
+				close_x = static_cast<int16_t>(dimension.x() - close_w - 6); // 右留边 6px
+			}
 			buttons[Buttons::BtClose] = std::make_unique<MapleButton>(
 				close,
-				Point<int16_t>(BT_CLOSE_X, BT_CLOSE_Y)
+				Point<int16_t>(close_x, BT_CLOSE_Y)
 			);
 		}
 

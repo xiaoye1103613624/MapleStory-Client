@@ -514,8 +514,13 @@ namespace ms
 			bool nametag = recv.available() ? recv.read_bool() : false;
 			bool balloon = recv.available() ? recv.read_bool() : false;
 
+			// 2026-11-30：饱食度从背包 Pet 快照取，贯通到 PetLook 驱饥饿动画。
+			uint8_t fullness = 100;
+			if (auto pet = Stage::get().get_player().get_inventory().find_pet_by_unique_id(uniqueid))
+				fullness = pet->get_fullness();
+
 			character->add_pet(petindex, itemid, name,
-				static_cast<int32_t>(uniqueid), pos, stance, fhid, nametag, balloon);
+				static_cast<int32_t>(uniqueid), pos, stance, fhid, nametag, balloon, 0, fullness);
 		}
 		else if (mode == 0)
 		{
@@ -565,12 +570,18 @@ namespace ms
 			Stage::get().show_character_effect(cid, CharEffect::MONSTER_CARD);
 			// 卡牌特效自显，不 tip
 		}
-		else if (effect == 4) // showPetLevelUp（PC:4542-4548：byte0 + byte index）
+		else if (effect == 4) // showPetLevelUp（s9 PC:5115-5121：byte4/byte0/byte index）
 		{
 			if (recv.available())
-				recv.skip_byte(); // 0
+				recv.skip_byte(); // 4
+			uint8_t petindex = 0;
 			if (recv.available())
-				recv.skip_byte(); // pet index（宠物升级冒泡留给宠物线）
+				petindex = static_cast<uint8_t>(recv.read_byte()); // pet slot
+			// 2026-11-30：原生旧实现只 skip 两个字节、无任何表现。这里补可见的
+			// 升级光效（复用 Effect.img/LevelUp，CharEffect::LEVELUP）；等级数值
+			// 本身由服务端 forceUpdateItem 重发宠物物品→ItemParser::add_pet 重建快照刷新。
+			Stage::get().show_character_effect(cid, CharEffect::LEVELUP);
+			LOG(LOG_DEBUG, "[PetLevelUp] cid=" << cid << " slot=" << (int)petindex);
 		}
 		else if (recv.available()) // skill
 		{
