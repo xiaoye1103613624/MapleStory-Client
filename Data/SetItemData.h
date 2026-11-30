@@ -23,6 +23,7 @@
 
 #include "../Character/EquipStat.h"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -73,6 +74,9 @@ namespace ms
 
 		static size_t definition_count();
 
+		/// 后台加载是否完成（atomic 发布；未完成时将 set_of/get 走空，避免读到半写 map）。
+		static bool is_loaded();
+
 		/// 服务端下发的套装展示文案缓存（0x176，服务端权威优先）。
 		static void set_server_text(int32_t set_id, const std::string& text);
 		static std::string get_server_text(int32_t set_id);
@@ -93,6 +97,6 @@ namespace ms
 		static std::unordered_map<int32_t, int32_t> item_to_set;
 		static std::unordered_map<int32_t, std::string> server_text;
 		static std::unordered_map<int32_t, bool> bonus_pending;
-		static bool loaded;
+		static std::atomic<bool> loaded;
 	};
 }

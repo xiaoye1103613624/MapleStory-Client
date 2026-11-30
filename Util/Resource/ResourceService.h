@@ -71,6 +71,12 @@ namespace ms
 		// 取某个标准根；未装载时返回空 node。
 		nl::node root(RootId id) const;
 
+		// 2026-11-30 启动优化：直读单张 .img（id=根枚举，rootname="Etc" 等目录名，
+		// filename="SetItemInfo.img"），避免 lazy 根被 root() 触发整目录同步加载。
+		// img 后端走隔离单文件查询；wz/nx 后端已全绑，直接索引。
+		// 返回的 node 仅在下次查询前可靠，调用方须即时拷贝所需数据。
+		nl::node query_img_file(RootId id, const char* rootname, const std::string& filename) const;
+
 		// 当前生效的格式；未装载时为 Unknown。
 		Format format() const noexcept;
 
@@ -83,6 +89,12 @@ namespace ms
 		// 诊断信息：格式、后端名、已绑定/缺失的根、能力标记。
 		// verbose 时额外列出每一个缺失的根名字。
 		std::string diagnostics(bool verbose) const;
+
+		// 2026-11-30 启动优化：后台加载重根（Map/Map001/Sound），非阻塞。
+		// init() 只同步装 UI+String；本方法起后台线程加载重根，主线程用
+		// heavy_roots_ready() 轮询并在期间跑转圈动画。重复调用安全。
+		void start_heavy_load();
+		bool heavy_roots_ready() const noexcept;
 
 		// 长跑内存/性能采样（debug.perf_log 开启时落盘）：Private Bytes、图集占用、
 		// 常驻根诊断（ImgSource::memory_diagnostics）、FPS。由主循环每数秒空闲帧调用。
@@ -99,6 +111,8 @@ namespace ms
 
 		std::unique_ptr<IDataSource> backend_;
 		std::string base_;
+		std::atomic<bool> heavy_roots_ready_{ false };
+		std::atomic<bool> heavy_load_started_{ false };
 
 		std::atomic<bool> prewarm_started_{ false };
 		std::atomic<bool> game_roots_ready_{ false };

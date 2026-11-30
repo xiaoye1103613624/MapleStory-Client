@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 namespace ms
@@ -32,6 +33,10 @@ namespace ms
 
 		// Load Logo.img/Nexon once UI root is bound. No-op if already loaded / missing.
 		bool try_load_nexon();
+
+		// 2026-11-30：后台加载重根期间，主线程逐帧泵事件并画流畅转圈动画，
+		// 直到 ready() 返回 true。60fps（SDL_Delay 保持），任意键不跳过（加载必须完成）。
+		void spin_until(const std::function<bool()>& ready, const char* message);
 
 		// Drop logo textures before UI atlas pressure (optional).
 		void clear();

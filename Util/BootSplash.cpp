@@ -53,6 +53,51 @@ namespace ms
 	{
 	}
 
+	void BootSplash::spin_until(const std::function<bool()>& ready, const char* message)
+	{
+		GraphicsGL& gl = GraphicsGL::get();
+		const int16_t vw = Constants::Constants::get().get_viewwidth();
+		const int16_t vh = Constants::Constants::get().get_viewheight();
+		const int16_t cx = vw / 2;
+		const int16_t cy = vh / 2;
+		constexpr int SPOKES = 12;
+		constexpr double RADIUS = 42.0;
+
+		// 逐帧泵事件 + 画旋转方块环，60fps；直到后台重根加载完成。
+		// 不检查按键跳过：重根加载必须完成，否则登录页缺背景/木牌。
+		while (!ready())
+		{
+			Window::get().check_events();
+			Window::get().begin();
+
+			gl.drawscreenfill(0.08f, 0.10f, 0.16f, 1.0f); // 深蓝灰底，非纯黑
+
+			// 旋转的 12 段环：每段亮度随相位错开，形成"转圈"观感。
+			spin_phase += 0.06f;
+			for (int i = 0; i < SPOKES; ++i)
+			{
+				const double a = (spin_phase + i * (6.2831853 / SPOKES));
+				const int16_t x = static_cast<int16_t>(cx + RADIUS * std::cos(a));
+				const int16_t y = static_cast<int16_t>(cy + RADIUS * std::sin(a));
+				const float bright = 0.35f + 0.65f * static_cast<float>(
+					(1.0 + std::sin(a - spin_phase)) / 2.0);
+				gl.drawrectangle(static_cast<int16_t>(x - 5), static_cast<int16_t>(y - 5),
+					10, 10, bright, bright, bright * 1.15f, 1.0f);
+			}
+
+			if (message && message[0])
+			{
+				Text label(Text::Font::A12M, Text::Alignment::CENTER,
+					Color::Name::WHITE, message);
+				label.draw(DrawArgument(cx, static_cast<int16_t>(cy + 90)));
+			}
+
+			Window::get().end();
+			SDL_Delay(16); // ~60fps，动画真正流畅
+		}
+		LOG(LOG_INFO, "[BOOT] spin_until done (heavy roots ready)");
+	}
+
 	void BootSplash::clear()
 	{
 		// 帧纹理按需构建（见 draw_logo），这里只需复位状态标记。
@@ -194,10 +239,25 @@ namespace ms
 		// 启动阶段不再显示“黑屏 Loading…”转圈页：Logo 资源一旦就绪（UI 根
 		// 绑定后即可），铺首帧静态 Logo 作为启动垫屏（无文字）；未就绪时仅
 		// 清黑底。真正的片头动画由 play_logo() 在登录前播放。
+		// 2026-11-30：resource init 期间（~11s，UI 根未绑、Logo 未就绪）此前
+		// 只清纯黑底 → 用户看到 11s 黑屏。改为非黑加载垫屏：深蓝灰底 + 加载文字，
+		// 让"资源加载中"可见。Logo 就绪后铺首帧静态 Logo，片头由 play_logo 播放。
 		if (logo_frames > 0)
+		{
 			draw_logo(0, nullptr);
+		}
 		else
-			GraphicsGL::get().drawscreenfill(0.0f, 0.0f, 0.0f, 1.0f);
+		{
+			const int16_t vw = Constants::Constants::get().get_viewwidth();
+			const int16_t vh = Constants::Constants::get().get_viewheight();
+			GraphicsGL::get().drawscreenfill(0.08f, 0.10f, 0.16f, 1.0f); // 深蓝灰，非纯黑
+			if (message && message[0])
+			{
+				Text label(Text::Font::A12M, Text::Alignment::CENTER,
+					Color::Name::WHITE, message);
+				label.draw(DrawArgument(vw / 2, vh / 2));
+			}
+		}
 
 		Window::get().end();
 	}

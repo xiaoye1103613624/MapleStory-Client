@@ -28,6 +28,9 @@
 #include "MapleStory.h"
 
 #include "Util/BootSplash.h"
+#include "Util/Resource/ImgSource.h"
+
+#include <thread>
 #include "Util/Patch/BootTimer.h"
 #include "Util/Patch/PatchUpdater.h"
 #include "Util/Resource/ResourceProbe.h"
@@ -126,6 +129,19 @@ namespace ms
 		}
 		dbginit("resource:ok");
 		ms::perf::mark("BOOT", "after_resource");
+		// 2026-11-30：Map/Map001/Sound 重根（~10s）改后台加载，主线程期间跑
+		// 流畅转圈动画（非黑屏/非冻结）。加载完成后再播片头、构建登录页。
+		ms::res::ResourceService::get().start_heavy_load();
+		BootSplash::get().spin_until(
+			[]() { return ms::res::ResourceService::get().heavy_roots_ready(); },
+			"Loading resources...");
+		ms::res::ImgSource::set_pump_enabled(true); // 恢复（后台重根加载期间禁用）
+		ms::perf::mark("BOOT", "after_heavy_roots");
+		// UI 根已绑（Logo.img/Nexon 可用），播放原生启动片头（任意键可跳过）。
+		BootSplash::get().try_load_nexon();
+		BootSplash::get().play_logo();
+		BootSplash::get().clear();
+		ms::perf::mark("BOOT", "after_logo");
 		// img：登录根就绪后立即在后台预热选角根（Character/Item/… +
 		// BodyDrawInfo）。它与片头/登录界面并行，等用户点完连接时通常
 		// 已装载完——此前这一步在登录响应后同步执行，会冻结 Wait 弹窗
@@ -162,19 +178,29 @@ namespace ms
 
 		Char::init();
 		dbginit("char:ok");
+		ms::perf::mark("BOOT", "after_charinit");
 		DamageNumber::init();
 		dbginit("damagenumber:ok");
 		MapPortals::init();
 		dbginit("mapportals:ok");
+		ms::perf::mark("BOOT", "after_mapportals");
 		// ⑤ 套装花名册（2026-11-17 升级）：主源 = live WZ Etc/SetItemInfo.img；
 		//    WZ 不可用（lazy 根未装载/缺节点）时降级 Data/SetItem.txt；
 		//    两者都失败则按「无套装」运行，不影响正常游戏。
 		//    Etc 是 lazy 根，此处经 nlnx 门面访问（与 QuestData 读 Quest/ 同范式）。
-		if (!SetItemData::load_from_wz())
-			SetItemData::load("");
-		dbginit("setitem:ok");
+		// 2026-11-30：套装花名册解析 ~23s（625 set），移到后台线程，不阻塞启动到登录页。
+		// SetItemData.loaded 为 atomic，未加载完时 set_of/get 返回空，无数据竞争。
+		ms::perf::mark("BOOT", "before_setitem");
+		std::thread([]()
+		{
+			if (!SetItemData::load_from_wz())
+				SetItemData::load("");
+		}).detach();
+		dbginit("setitem:queued");
+		ms::perf::mark("BOOT", "setitem_queued");
 		Stage::get().init();
 		dbginit("stage:ok");
+		ms::perf::mark("BOOT", "after_stageinit");
 		// Seed the locally selected damage skin before any damage number is drawn.
 		// The login DAMAGE_SKIN(247) packet remains authoritative when non-zero.
 		Stage::get().get_player().set_damage_skin(Configuration::get().get_damage_skin());
@@ -191,14 +217,12 @@ namespace ms
 		{
 			ms::patch::BootTimer _bt("ui");
 			Configuration::get().set_start_shown(true);
+			ms::perf::mark("BOOT", "before_loginbg");
 			LoginBackground::get().init();
 			dbginit("loginbg:ok");
+			ms::perf::mark("BOOT", "after_loginbg");
 			BootSplash::get().pump("Preparing...");
-			// 原生启动动画：资源就绪后、进登录页前播放 Logo.img/Nexon 片头。
-			// 放在最后一步是为了"片头 → 登录页"直接衔接，中间不再插回 spinner。
-			// 开关 boot.logo（默认开），任意按键/点击可跳过。
-			BootSplash::get().play_logo();
-			BootSplash::get().clear();
+			// 片头已前置到 resource 之后（见 after_logo），此处只建登录 UI。
 			UI::get().init();
 			dbginit("ui:ok");
 		}

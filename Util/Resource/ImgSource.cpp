@@ -176,11 +176,10 @@ namespace ms
 			// Boot 仅装登录页立即需要的根（UI/Map/Map001/Sound/String）。
 			// Effect/Etc 仅用于角色创建与游戏内特效/伤害皮肤等，登录页绘制
 			// 不依赖，移入 prewarm 后台装载，缩短启动到登录页的时间。
+			// 2026-11-30：boot 只同步装登录页主路径（UI+String，<1s）；
+			// Map/Map001/Sound 移到 ensure_heavy_roots() 后台加载，主线程转圈。
 			static const RootId kBootRoots[] = {
 				RootId::UI,
-				RootId::Map,
-				RootId::Map001,
-				RootId::Sound,
 				RootId::String
 			};
 
@@ -193,6 +192,20 @@ namespace ms
 				<< " (heavy roots deferred)");
 
 			return Error(Error::Code::NONE);
+		}
+
+		void ImgSource::ensure_heavy_roots()
+		{
+			// 登录背景 fallback（Map001/Back/login.img）与木牌（Map/Obj/login.img）
+			// 依赖 Map/Map001；Sound 供 Sound::init。这三根后台加载，主线程转圈等待。
+			static const RootId kHeavyRoots[] = {
+				RootId::Map,
+				RootId::Map001,
+				RootId::Sound
+			};
+			for (RootId id : kHeavyRoots)
+				ensure(id);
+			LOG(LOG_INFO, "[IMG] heavy roots loaded bound_roots=" << RootTable::bound_count());
 		}
 
 		void ImgSource::ensure_remaining()

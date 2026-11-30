@@ -134,6 +134,31 @@ namespace ms
 		return Error::Code::NONE;
 	}
 
+	void ResourceService::start_heavy_load()
+	{
+		if (!backend_ || heavy_load_started_.exchange(true))
+			return;
+		// 非 img 后端（wz/nx/.nxcache mmap）open() 已绑全部根，无需后台加载。
+		if (!backend_->requires_preload())
+		{
+			heavy_roots_ready_.store(true);
+			return;
+		}
+		// 禁止后台 ImgSource 泵 SDL 事件（只许主线程 spin_until 泵），避免并发竞争。
+		// 由主线程在 spin_until 结束后恢复 true（见 MapleStory.cpp）。
+		ImgSource::set_pump_enabled(false);
+		std::thread([]()
+		{
+			ImgSource::ensure_heavy_roots();
+			ResourceService::get().heavy_roots_ready_.store(true);
+		}).detach();
+	}
+
+	bool ResourceService::heavy_roots_ready() const noexcept
+	{
+		return heavy_roots_ready_.load();
+	}
+
 	void ResourceService::ensure_game_roots()
 	{
 		if (!backend_)
@@ -269,6 +294,17 @@ namespace ms
 	nl::node ResourceService::root(RootId id) const
 	{
 		return backend_ ? backend_->root(id) : nl::node{};
+	}
+
+	nl::node ResourceService::query_img_file(RootId id, const char* rootname, const std::string& filename) const
+	{
+		if (!backend_)
+			return nl::node{};
+		// 堆式 ImgSource（lazy 根）：直读单文件，避免 root(Etc) 触发整目录同步加载。
+		if (backend_->requires_preload())
+			return ImgSource::ensure_entity_query(rootname, filename);
+		// 预绑定后端（wz/nx/.nxcache mmap）：全部根已绑，直接索引即可（无同步开销）。
+		return backend_->root(id)[filename];
 	}
 
 	Format ResourceService::format() const noexcept

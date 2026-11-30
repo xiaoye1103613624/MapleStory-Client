@@ -42,6 +42,11 @@ namespace ms
 			// 扫描并记录 base 下 16 标准根目录（不解析内容）。
 			static Error init(const std::string& base_dir);
 
+			// 2026-11-30 启动优化：后台加载登录背景重根（Map/Map001/Sound）。
+			// init() 只同步装 UI+String（登录页主路径 <1s），这 10s 的重根由
+			// 后台线程调本方法加载，主线程期间跑转圈动画。重复调用安全。
+			static void ensure_heavy_roots();
+
 			// 懒加载：确保某根已经解析并绑定（首次访问时触发，重复调用安全）。
 			static void ensure(RootId id);
 

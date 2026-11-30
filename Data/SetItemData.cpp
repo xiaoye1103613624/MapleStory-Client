@@ -20,7 +20,12 @@ namespace ms
 {
 	std::unordered_map<int32_t, SetItemData::Definition> SetItemData::definitions;
 	std::unordered_map<int32_t, int32_t> SetItemData::item_to_set;
-	bool SetItemData::loaded = false;
+	std::atomic<bool> SetItemData::loaded{ false };
+
+	bool SetItemData::is_loaded()
+	{
+		return loaded.load(std::memory_order_acquire);
+	}
 
 	namespace
 	{
@@ -42,12 +47,11 @@ namespace ms
 		item_to_set.clear();
 		loaded = false;
 
-		// 必须经资源门面取 Etc 根，不能直接读 nl::nx::Etc：
-		// 堆式 ImgBackend 下 Etc 是 lazy 根，门面 root() 会按需 ensure() 装载；
-		// 裸读全局变量在未绑定时为空 → 静默降级 txt（WZ 改造形同虚设）。
-		// wz/nx/.nxcache mmap 后端 open() 已绑全部根，门面同样返回有效节点。
-		nl::node etc_root = res::ResourceService::get().root(res::RootId::Etc);
-		nl::node root = etc_root ? etc_root["SetItemInfo.img"] : nl::node{};
+		// 2026-11-30 启动优化：只直读 SetItemInfo.img，不再经 root(Etc)。
+		// 旧实现 root(Etc) 在堆式后端会 ensure() 整个 lazy Etc 目录（大量 img），
+		// 实测启动 after_music→ui 卡 24s。单文件查询绕过整根同步加载。
+		nl::node root = res::ResourceService::get().query_img_file(
+			res::RootId::Etc, "Etc", "SetItemInfo.img");
 
 		if (!root)
 		{
@@ -279,12 +283,17 @@ namespace ms
 
 	int32_t SetItemData::set_of(int32_t item_id)
 	{
+		// 后台加载未完成时不读半写 map（setitem 解析 625 set 需 ~20s）。
+		if (!is_loaded())
+			return 0;
 		auto it = item_to_set.find(item_id);
 		return it == item_to_set.end() ? 0 : it->second;
 	}
 
 	const SetItemData::Definition* SetItemData::get(int32_t set_id)
 	{
+		if (!is_loaded())
+			return nullptr;
 		auto it = definitions.find(set_id);
 		return it == definitions.end() ? nullptr : &it->second;
 	}
