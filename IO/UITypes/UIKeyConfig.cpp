@@ -1412,7 +1412,7 @@ namespace ms
 	Texture UIKeyConfig::get_item_texture(int32_t item_id) const
 	{
 		const ItemData& data = ItemData::get(item_id);
-		Texture tex = data.get_icon(item_id / 10000 == 238);
+		Texture tex = ItemData::get_display_icon(item_id);
 		// 图标/数量错位修复（用户 bug 2）：背包 ItemIcon::get_type()==ITEM，Icon 构造会对
 		// ITEM 纹理 shift(0,32) 让图标下移一格与 Basic.img/ItemNo 数量字模对齐；本窗 KeyIcon
 		// 为保证 drop 路由恒返回 KEY，不会触发那段 shift，导致道具图标比数量上移 32px。
