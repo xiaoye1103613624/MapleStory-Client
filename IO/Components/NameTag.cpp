@@ -282,11 +282,26 @@ namespace ms
 		draw_label(position);
 	}
 
+	void NameTag::set_combat_power(int64_t power)
+	{
+		combat_power = power;
+		if (power > 0)
+			// 同 Char.cpp 战力行：与名称名牌同款 NAMETAG 背景（Text.h:128 五参构造），
+			// 四参构造会落到 Background::NONE 导致透明无底、与名字不一致。
+			combatpowerlabel = Text(Text::Font::A11M, Text::Alignment::CENTER,
+				Color::Name::WHITE, Text::Background::NAMETAG, "战力: " + std::to_string(power));
+		else
+			combatpowerlabel = Text();
+	}
+
 	void NameTag::draw_label(Point<int16_t> position) const
 	{
 		if (!tinted)
 		{
 			name.draw(position);
+			if (!combatpowerlabel.empty())
+				combatpowerlabel.draw(position + Point<int16_t>(0,
+					static_cast<int16_t>(name.height() + 2)));
 			return;
 		}
 

@@ -48,8 +48,11 @@ namespace ms
 			// text_or：locale 缺键回退中文文案，避免名牌显示原始键名。
 			const std::string label = Locale::text_or("equip.label_combatpower", "战力")
 				+ ": " + std::to_string(combat_power);
+			// 与名称名牌同款 NAMETAG 半透明底板（Text.h:128 五参构造）；
+			// 原先走 Text.h:129 四参构造→Text.cpp:29 默认 Background::NONE 透明无底，
+			// 真机表现为"战力行没有名牌背景"，与名字不一致。
 			combatpowerlabel = Text(Text::Font::A11M, Text::Alignment::CENTER,
-				Color::Name::WHITE, label);
+				Color::Name::WHITE, Text::Background::NAMETAG, label);
 		}
 		else
 			combatpowerlabel = Text();
