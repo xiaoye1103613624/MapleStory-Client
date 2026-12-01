@@ -347,21 +347,10 @@ namespace ms
 					: 0.0;
 				const double draw_y = sy - base_offset;
 
-				// [DIAG] 真机取证：灯柱底吸附前后 y、art/纹理是否有效、夜色强度。限频 40 条。
-				{
-					static int lamp_trace_n = 0;
-					if (lamp_trace_n < 40)
-					{
-						diag::trace("[LAMP] map=" + std::to_string(map_id) + " lamp_id=" + std::to_string(lamp_id)
-							+ " x=" + std::to_string(x) + " y_manual=" + std::to_string(y)
-							+ " y_grounded=" + std::to_string(grounded_y(x, y))
-							+ " base_off=" + std::to_string(static_cast<int>(base_offset))
-							+ " draw_y=" + std::to_string(static_cast<int>(draw_y))
-							+ " art=" + (art ? "OK" : "NULL") + " tex=" + (tex ? "OK" : "NULL")
-							+ " night=" + std::to_string(night_) + " ga=" + std::to_string(ga));
-						++lamp_trace_n;
-					}
-				}
+				// 2026-12-01 层级修复：本函数只负责入队灯柱 sprite 与柔光 quad，
+				// 绘制层级由 Stage.cpp（draw 移到角色之前）与 GraphicsGL::draw_batches
+				// （路灯柔光背景批次在主 quads 之前提交）统一把控。
+				// 原 [LAMP] 真机取证 diag::trace 已在定位完成后删除（DiagTrace.h:8 约定）。
 				// 原生 GLOW_ALPHA_MAX=95/255≈0.37（realism-design:39-41）：总光晕强度
 				// 封顶 ≈0.37，且 120px 内多灯泡互相压暗。旧值外0.55+内0.45=1.0 再加
 				// 8×8 实体核 → 加色叠加直接 clip 成白硬斑。这里外0.22+内0.15=0.37，

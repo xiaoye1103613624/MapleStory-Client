@@ -2092,7 +2092,13 @@ namespace ms
 			static_cast<GLshort>(x - radius), static_cast<GLshort>(x + radius),
 			static_cast<GLshort>(y - radius), static_cast<GLshort>(y + radius),
 			off, Color(red, green, blue, intensity), 0.0f);
-		(soft ? glow_quads_soft : glow_quads).emplace_back(std::move(q));
+		// 2026-12-01 层级修复：soft=true 的长尾柔光目前仅路灯使用（月光为默认
+		// soft=false），属背景装饰，须画在角色之前。单独入背景批次，在
+		// draw_batches 主 quads 之前加色提交；其它光晕批次与调用方不受影响。
+		if (soft)
+			glow_quads_soft_bg.emplace_back(std::move(q));
+		else
+			glow_quads.emplace_back(std::move(q));
 	}
 
 
@@ -2113,6 +2119,64 @@ namespace ms
 
 	void GraphicsGL::draw_batches()
 	{
+		// 径向光晕批次绘制器：独立渐变纹理 + 加色混合，边缘由纹理 alpha 平滑到 0。
+		// 临时把 shader 的 atlassize 指向渐变纹理尺寸、fontregion=0，使其统一走
+		// texture2D(rgba)*colormod 分支；绘制完恢复 atlas/atlassize/fontregion。
+		// 2026-12-01 从函数末段前移：使路灯柔光背景批次可在主 quads（角色）之前提交。
+		auto flush_glow = [&](std::vector<Quad>& batch, GLuint tex)
+		{
+			if (batch.empty() || tex == 0)
+				return;
+			const GLsizeiptr gsize = batch.size() * sizeof(Quad);
+			const GLsizeiptr gfsize = batch.size() * Quad::LENGTH;
+
+			glBindTexture(GL_TEXTURE_2D, tex);
+			glUniform2f(uniform_atlassize, GLOW_TEX_SIZE, GLOW_TEX_SIZE);
+			glUniform1i(uniform_fontregion, 0);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			glEnableVertexAttribArray(attribute_coord);
+			glEnableVertexAttribArray(attribute_color);
+			glBindBuffer(GL_ARRAY_BUFFER, VBO);
+			glBufferData(GL_ARRAY_BUFFER, gsize, batch.data(), GL_STREAM_DRAW);
+#ifdef USE_OPENGL_ES
+			{
+				const size_t icount = batch.size() * 6;
+				std::vector<GLushort> indices(icount);
+				for (size_t i = 0; i < batch.size(); ++i)
+				{
+					GLushort b = static_cast<GLushort>(i * 4);
+					indices[i * 6 + 0] = b;
+					indices[i * 6 + 1] = b + 1;
+					indices[i * 6 + 2] = b + 2;
+					indices[i * 6 + 3] = b;
+					indices[i * 6 + 4] = b + 2;
+					indices[i * 6 + 5] = b + 3;
+				}
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+				glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLushort), indices.data(), GL_STREAM_DRAW);
+				glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(icount), GL_UNSIGNED_SHORT, 0);
+				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+			}
+#else
+			glDrawArrays(GL_QUADS, 0, gfsize);
+#endif
+			glDisableVertexAttribArray(attribute_coord);
+			glDisableVertexAttribArray(attribute_color);
+			glBindBuffer(GL_ARRAY_BUFFER, 0);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			// 恢复主 atlas 的 uniform 状态，供下一帧/其它绘制使用。
+			glBindTexture(GL_TEXTURE_2D, atlas);
+			glUniform2f(uniform_atlassize, ATLASW, ATLASH);
+			glUniform1i(uniform_fontregion, fontymax);
+			batch.clear();
+		};
+
+		// 2026-12-01 层级修复：路灯柔光是背景装饰，须在角色之前绘制。
+		// 在主 quads（含 tiles/objs/角色/FX）提交之前先画路灯背景柔光，
+		// 之后角色 sprite 画在其上，光晕不再遮挡角色。月光等其它光晕批次
+		// 仍在函数末段绘制，时机与语义不变。
+		flush_glow(glow_quads_soft_bg, glow_soft_id);
+
 		GLsizeiptr csize = quads.size() * sizeof(Quad);
 		GLsizeiptr fsize = quads.size() * Quad::LENGTH;
 
@@ -2228,58 +2292,9 @@ namespace ms
 			quads_add.clear();
 		}
 
-		// 径向光晕批次：独立渐变纹理 + 加色混合，边缘由纹理 alpha 平滑到 0（无矩形边）。
-		// 临时把 shader 的 atlassize 指向渐变纹理尺寸、fontregion=0，使其统一走
-		// texture2D(rgba)*colormod 分支；绘制完恢复 atlas/atlassize/fontregion。
-		auto flush_glow = [&](std::vector<Quad>& batch, GLuint tex)
-		{
-			if (batch.empty() || tex == 0)
-				return;
-			const GLsizeiptr gsize = batch.size() * sizeof(Quad);
-			const GLsizeiptr gfsize = batch.size() * Quad::LENGTH;
-
-			glBindTexture(GL_TEXTURE_2D, tex);
-			glUniform2f(uniform_atlassize, GLOW_TEX_SIZE, GLOW_TEX_SIZE);
-			glUniform1i(uniform_fontregion, 0);
-			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-			glEnableVertexAttribArray(attribute_coord);
-			glEnableVertexAttribArray(attribute_color);
-			glBindBuffer(GL_ARRAY_BUFFER, VBO);
-			glBufferData(GL_ARRAY_BUFFER, gsize, batch.data(), GL_STREAM_DRAW);
-#ifdef USE_OPENGL_ES
-			{
-				const size_t icount = batch.size() * 6;
-				std::vector<GLushort> indices(icount);
-				for (size_t i = 0; i < batch.size(); ++i)
-				{
-					GLushort b = static_cast<GLushort>(i * 4);
-					indices[i * 6 + 0] = b;
-					indices[i * 6 + 1] = b + 1;
-					indices[i * 6 + 2] = b + 2;
-					indices[i * 6 + 3] = b;
-					indices[i * 6 + 4] = b + 2;
-					indices[i * 6 + 5] = b + 3;
-				}
-				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-				glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLushort), indices.data(), GL_STREAM_DRAW);
-				glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(icount), GL_UNSIGNED_SHORT, 0);
-				glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-			}
-#else
-			glDrawArrays(GL_QUADS, 0, gfsize);
-#endif
-			glDisableVertexAttribArray(attribute_coord);
-			glDisableVertexAttribArray(attribute_color);
-			glBindBuffer(GL_ARRAY_BUFFER, 0);
-			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-			// 恢复主 atlas 的 uniform 状态，供下一帧/其它绘制使用。
-			glBindTexture(GL_TEXTURE_2D, atlas);
-			glUniform2f(uniform_atlassize, ATLASW, ATLASH);
-			glUniform1i(uniform_fontregion, fontymax);
-			batch.clear();
-		};
-		flush_glow(glow_quads, glow_texture_id);       // 月光等 smoothstep
-		flush_glow(glow_quads_soft, glow_soft_id);     // 路灯长尾柔光
+		// 2026-12-01 层级修复：路灯柔光背景批次已在 draw_batches 开头（主 quads 之前）
+		// 经 flush_glow 提交；此处仅绘制月光等普通光晕，绘制时机与语义不变。
+		flush_glow(glow_quads, glow_texture_id);   // 月光等 smoothstep（原时机，零回归）
 	}
 
 	void GraphicsGL::flush_scene()

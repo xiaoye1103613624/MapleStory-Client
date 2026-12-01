@@ -287,6 +287,26 @@ namespace ms
 		backgrounds.drawbackgrounds(viewx, viewy, alpha, sky_end, backgrounds.size()); // 山树 back/2+：压暗
 		if (night_active) gl.pop_tint();
 
+		// 2026-12-01 层级修复：路灯是背景装饰（暖色光晕 + 灯柱 sprite），
+		// 必须在角色之前入队，否则灯柱/光晕盖在玩家与 NPC 身上。
+		// 放在 Layer 循环之前 = 背景侧：灯柱先画、角色后画覆盖；
+		// 灯柱底仍被地砖/草皮挡住（对齐 WeatherLamps.cpp:269-271 原生落地语义）。
+		// 光晕走独立加色批次 glow_quads_soft，其绘制时机已由 GraphicsGL::draw_batches
+		// 移到主 quads 之前（背景柔光），确保同样在角色之前提交。
+		// 传入 foothold 树：绘制期把手工灯位 y 吸附到 x 正下方平台表面，治悬空
+		// （原生经 MakeObj_hook 按 foothold z 落地，本端此前只搬坐标表未搬落地逻辑）。
+		weather::Lamps::get().draw(viewx, viewy, alpha, &physics.get_fht());
+		// 上线级节点日志：每张图只记一次层级修复生效（Debug 构建可见，Release 编译为 void(0)）。
+		// 不在每帧/每灯刷屏；记录 mapid 便于真机核对路灯是否落在目标图。
+		{
+			static int last_logged_map = -1;
+			if (last_logged_map != mapid)
+			{
+				last_logged_map = mapid;
+				LOG(LOG_INFO, "[LampZOrder] background-behind-char active map=" << mapid);
+			}
+		}
+
 		for (auto id : Layer::IDs)
 		{
 			// 瓦片/物件/反应器/NPC/怪物/角色/掉落/标记：全部不压暗。
@@ -316,10 +336,7 @@ namespace ms
 		// 天气地面层（水坑/积雪/溅射）：角色之后、夜色光照之前。
 		weather::Ground::get().draw(viewpos, player.get_position(), &physics.get_fht());
 		weather::Fx::get().draw_lightning();
-		// 路灯暖色光晕：盖在场景之上、UI 之下（照亮街道，不被建筑挡）。
-		// 传入 foothold 树：绘制期把手工灯位 y 吸附到 x 正下方平台表面，治悬空
-		// （原生经 MakeObj_hook 按 foothold z 落地，本端此前只搬坐标表未搬落地逻辑）。
-		weather::Lamps::get().draw(viewx, viewy, alpha, &physics.get_fht());
+		// 2026-12-01：路灯 draw 已上移到 Layer 循环之前（角色背后），此处不再重复绘制。
 
 		// 2026-11-23 夜色只压场景、不压 UI：把场景批次（含夜色乘色/灯光/光晕）
 		// 在此即时提交。修复前所有 quad 挤到帧末唯一 flush()，乘色在 UI 绘制后

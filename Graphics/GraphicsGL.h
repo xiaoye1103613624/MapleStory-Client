@@ -384,6 +384,11 @@ namespace ms
 		std::vector<Quad> glow_quads;
 		// 长尾柔光批次（soft=true）：核心集中、边缘长尾淡出，配 glow_soft_id。
 		std::vector<Quad> glow_quads_soft;
+		// 2026-12-01 层级修复：路灯柔光专用「背景批次」。原生光晕是背景装饰，
+		// 须在角色之前绘制；但普通 glow_quads_soft 在 draw_batches 末段统一绘制，
+		// 永远晚于角色 sprite。把路灯柔光单独入此队列，在主 quads（含角色）之前
+		// 用加色混合绘制，避免光晕盖住角色。其它 soft=false 调用（月光）不受影响。
+		std::vector<Quad> glow_quads_soft_bg;
 		// 分层夜色 tint 栈：栈顶为当前场景乘色（alpha=1 只压 RGB）。空栈=不变。
 		std::vector<Color> tint_stack;
 		GLuint VBO;
