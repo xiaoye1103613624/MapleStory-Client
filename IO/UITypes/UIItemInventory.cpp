@@ -21,6 +21,7 @@
 #include "UINotice.h"
 #include "UIViciousHammer.h"
 #include "UIVegaSpell.h"
+#include "UIAnvilDialog.h"   // 融合外观：5900000 双击入口（契约 fusionanvil-contract.md:307）
 #include "UIEnhance.h"
 #include "UIMiscShells.h"
 #include "UICharInfo.h"
@@ -34,6 +35,7 @@
 #include "UIMaker.h"
 #include "UIPlant.h"
 #include "UISoftKey.h"
+#include "../../Net/Packets/BagPackets.h" // 2026-12-01 drag-out: bag -> inventory WITHDRAW
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 
 #include "../UI.h"
@@ -317,15 +319,31 @@ namespace ms
 			// old (80,285) sat below the 289px collapsed frame ("button outside the window").
 			const int16_t W = bg_dimensions.x();
 			try_maple_btn(buttons, Buttons::BT_COIN, Item["BtCoin"], Point<int16_t>(7, 266));
-			try_maple_btn(buttons, Buttons::BT_FULL, Item["BtFull"], Point<int16_t>(W - 51, 4));
-			try_maple_btn(buttons, Buttons::BT_SMALL, Item["BtSmall"], Point<int16_t>(W - 51, 4));
+			// 2026-12-01 问题4（真机截图修正）：右上角四按钮按「实际宽度 + 固定间距」重排，
+			// 不再用硬编码 W-51/W-31（中心距20但按钮宽不同→间隔不一致）。
+			// orange-wz 实测（GMS key128 + TSPHKw==，live UIWindow.img）：
+			//   BtFull/BtSmall/BtSort/BtGather 均 12x12；Bag.img/BtOreBag(BT_BAG) 25x12。
+			// try_maple_btn 传入 position = 贴图左上角（MapleButton.cpp:30-52 内部加 origin
+			// 得锚点，bounds() 反算回左上角），故 x 即按钮左缘，占 [x, x+宽]。
+			// 从右往左统一 gap=4：GATHER/SORT@W-31（占 W-31..W-19）→ FULL/SMALL@W-47
+			// （占 W-47..W-35，与 gather 间隙4）→ BT_BAG@W-76（25宽，占 W-76..W-52，
+			// 与 full 间隙4）。见下方 BT_BAG 行与 set_full 重排段的同步注释。
+			try_maple_btn(buttons, Buttons::BT_FULL, Item["BtFull"], Point<int16_t>(W - 47, 4));
+			try_maple_btn(buttons, Buttons::BT_SMALL, Item["BtSmall"], Point<int16_t>(W - 47, 4));
 			try_maple_btn(buttons, Buttons::BT_GATHER, Item["BtGather"], Point<int16_t>(W - 31, 4));
 			try_maple_btn(buttons, Buttons::BT_SORT, Item["BtSort"], Point<int16_t>(W - 31, 4));
 			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"], Point<int16_t>(bg_full_dimensions.x() - 113, 266));
-			// 2026-11-30 收纳背包入口：优先原生 BtBag 贴图，缺失用 AreaButton + "BAG" 文字兜底。
-			try_maple_btn(buttons, Buttons::BT_BAG, Item["BtBag"], Point<int16_t>(36, 266));
-			if (!buttons.count(Buttons::BT_BAG))
-				buttons[Buttons::BT_BAG] = std::make_unique<AreaButton>(Point<int16_t>(36, 266), Point<int16_t>(28, 16));
+			// 2026-11-30 收纳背包入口：改用参考包原生素材 UI["Bag.img"]["BtOreBag"] 四态 MapleButton。
+			// 依据：E:\MXD\扩展改动\收纳背包\client\storagebag.cpp:1157-1183 —— 原生注入按钮资源
+			//   = UIWindow.img/Bag/BtOreBag，窗口内位置 (97,6)，为 BtFull (125,6) 左边一格、间距 28px。
+			// 该资源已由 lead 导入 live 为独立 img：Data/UI/Bag.img；orange-wz 核验节点结构：
+			//   Bag/BtOreBag/{normal,pressed,disabled,mouseOver}/0，每态 25x12，origin=(19,6)。
+			// try_maple_btn 的 position 是 sprite 左上角，内部加回 normal origin 得 anchor；
+			// 资源缺失/unload 的诊断日志由 try_maple_btn 内部 diag_once 统一输出，避免重复打点。
+// 2026-12-01 问题5（真机截图修正）：BT_BAG 实测 25x12，旧 x=W-71 占 W-71..W-46，
+			// 与 BT_FULL(12x12)@W-51..W-39 重叠 5px。改为 x=BT_FULL左缘(W-47) - 25宽 - gap(4)
+			// = W-76，占 W-76..W-52，与 BT_FULL 间隙 4px，彻底消除重叠。
+						try_maple_btn(buttons, Buttons::BT_BAG, nl::nx::UI["Bag.img"]["Bag"]["BtOreBag"], Point<int16_t>(W - 76, 4), "item-bag-expanded");
 		}
 		else
 		{
@@ -335,9 +353,9 @@ namespace ms
 			try_maple_btn(buttons, Buttons::BT_FULL, Item["BtFull"]);
 			try_maple_btn(buttons, Buttons::BT_SMALL, Item["BtSmall"]);
 			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"]);
-			try_maple_btn(buttons, Buttons::BT_BAG, Item["BtBag"]);
-			if (!buttons.count(Buttons::BT_BAG))
-				buttons[Buttons::BT_BAG] = std::make_unique<AreaButton>(Point<int16_t>(36, 266), Point<int16_t>(28, 16));
+			// 2026-11-30 收纳背包入口（折叠态）：与展开态共用同一真实资源与固定坐标 (97,6)，
+			// 依据同上 storagebag.cpp:1157-1183；不再随 bg_dimensions.x() 宽度漂移，也不再用隐形兜底。
+			try_maple_btn(buttons, Buttons::BT_BAG, nl::nx::UI["Bag.img"]["Bag"]["BtOreBag"], Point<int16_t>(bg_dimensions.x() - 76, 4), "item-bag-collapsed");
 		}
 
 		if (FullAutoBuild)
@@ -900,6 +918,7 @@ namespace ms
 							}
 
 							// 2026-11-29：现金装备发镜像槽 -(100+BP)，不替换普通装备。
+							// 2026-11-30：src 直接用 UI 槽号（服务端已改为下发真实 slot，见 PacketCreator:658）。
 							const bool is_cash_equip = EquipData::get(item_id).is_cash();
 							EquipItemPacket(slot, equipslot, is_cash_equip).dispatch();
 						}
@@ -1008,6 +1027,16 @@ namespace ms
 					{
 						// 现金道具双击：开对应壳（拖装备由各 UI 自己处理）
 						int32_t prefix = item_id / 10000;
+						// �ں���ۣ���Լ fusionanvil-contract.md:307 / ��3 �򿪴���������
+						// 5900000 ˫����ֱ����Ĭ�����ѣ���Ϊ�� UIAnvilDialog ������ cashSlot��
+						// ��ȷ id ���أ�category 590 �������ֽ���߷�֧�������������� CASH ���ߡ�
+						if (item_id == 5900000)
+						{
+							UIAnvilDialog::ensure_open(slot);
+							LOG(LOG_INFO, "UIItemInventory: fuse anvil dblclick id=" << item_id
+								<< " cashSlot=" << slot);
+							break;
+						}
 						// UI_004 强化族：双击魔方/印章/石净化等道具 → 通用强化壳 UIEnhance。
 						// 映射依据 CONTRACT.md 族 id 表；锤(557)/维加(561)/保护(559)走各自既有壳。
 						// UI_004 药剂罐(18)：5820000(永久)/5820001(7天) 双击开罐；
@@ -1142,16 +1171,21 @@ namespace ms
 							if (sub == 6) {
 								open_window_gated<UIItemMegaphone>("ItemMegaphone", "ItemMegaphone");
 							} else if (sub == 3 || sub == 7) {
-								// 5073*/5077* → ArtMegaphone 壳
-								open_window_gated<UIArtMegaphone>("ArtMegaphone", "ArtMegaphone");
+								// 2026-12-01: 5073x心形/5077x三行 开输入窗发包
+								UI::get().emplace<UIArtMegaphone>();
+								if (auto art = UI::get().get_element<UIArtMegaphone>()) art->begin_send(slot, item_id);
 							} else {
 								open_window_gated<UIMegaphoneBasic>("Megaphone", "Megaphone");
 							}
 						} else if (prefix == 539) {
-							open_window_gated<UIAvatarMegaphone>("AvatarMegaphone", "AvatarMegaphone");
-							int16_t cash_slot = slot;
-							int32_t cash_id = item_id;
-							
+							// 2026-12-01: 539x 头像喇叭(Diablo/Cloud9/Loveholic/CuteTiger/RoaringTiger)
+							// 弹输入窗并发 UseAvatarMegaphonePacket(此前只 open 空窗、无发包)。
+							if (auto av = UI::get().get_element<UIAvatarMegaphone>())
+								av->begin_send(slot, item_id);
+							else {
+								UI::get().emplace<UIAvatarMegaphone>();
+								if (auto av2 = UI::get().get_element<UIAvatarMegaphone>()) av2->begin_send(slot, item_id);
+							}
 						} else if (prefix == 537) {
 							int16_t cash_slot = slot;
 							int32_t cash_id = item_id;
@@ -1275,6 +1309,32 @@ namespace ms
 
 	bool UIItemInventory::send_icon(const Icon& icon, Point<int16_t> cursorpos)
 	{
+		// 2026-12-01 drag-out: recognize icons FROM storage bag -> WITHDRAW(action1).
+		// Contract (see UIBagWindow.h BagItemIcon): tab==NONE && itemId>0;
+		// inventory's own ItemIcon always returns a real InventoryType, so no false hit.
+		// bagKind travels via get_macro_index() channel (skill/macro icons have itemId==0).
+		if (icon.get_inventory_tab() == InventoryType::Id::NONE && icon.get_item_id() > 0)
+		{
+			const int16_t bagSlot = icon.get_inventory_slot();
+			const int8_t bagKind = static_cast<int8_t>(icon.get_macro_index());
+			if (bagSlot >= 0 && bagKind >= 0 && bagKind < 5)
+			{
+				// quantity: stacked >1 pops native UIEnterNumber (same as :2267).
+				// P0 UAF: callback deferred -> capture by value, never capture this.
+				const int16_t qty = icon.get_count();
+				auto do_withdraw = [bagSlot, bagKind](int32_t amount) {
+					BagWindowPacket::withdraw(bagKind, bagSlot, static_cast<int16_t>(amount)).dispatch();
+					LOG(LOG_INFO, "UIItemInventory: drag-out FROM bag kind=" << static_cast<int>(bagKind)
+					    << " slot=" << bagSlot << " amount=" << amount);
+				};
+				if (qty > 1)
+					UI::get().emplace<UIEnterNumber>(Locale::text("inventory.drop_quantity"), do_withdraw, qty, qty);
+				else
+					do_withdraw(qty);
+				return true;
+			}
+		}
+
 		int16_t slot = slot_by_position(cursorpos - position);
 
 		if (slot > 0)
@@ -2139,8 +2199,12 @@ namespace ms
 		place(Buttons::BT_CLOSE, Point<int16_t>(W - 15, 3));
 		place(Buttons::BT_GATHER, Point<int16_t>(W - 31, 4));
 		place(Buttons::BT_SORT, Point<int16_t>(W - 31, 4));
-		place(Buttons::BT_FULL, Point<int16_t>(W - 51, 4));
-		place(Buttons::BT_SMALL, Point<int16_t>(W - 51, 4));
+		place(Buttons::BT_FULL, Point<int16_t>(W - 47, 4));
+		place(Buttons::BT_SMALL, Point<int16_t>(W - 47, 4));
+		// 2026-12-01 问题4/5 修正：四按钮按实际宽+gap=4 重排；BT_BAG(W-76,25宽) 与 BT_FULL(W-47,12宽) 间隙 4px 不重叠。
+		// 旧版 pitch=20 (W-51->W-71) 已过时（BT_BAG 25宽与 FULL 12宽重叠 5px）。
+		// W tracks the expanded/collapsed frame width so the button shifts right on expand.
+		place(Buttons::BT_BAG, Point<int16_t>(W - 76, 4));
 
 		// "扩充道具栏" (BtCashshop) exists only in the expanded frame, bottom-right.
 		place(Buttons::BT_CASHSHOP, Point<int16_t>(bg_full_dimensions.x() - 113, 266));

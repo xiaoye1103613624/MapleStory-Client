@@ -1090,6 +1090,15 @@ namespace ms
 			chatbar->show_message(tip.c_str(), UIChatBar::ChatChannel::MEGAPHONE);
 	}
 
+	void AvatarMegaphoneClearHandler::handle(InPacket& recv) const
+	{
+		// 2026-12-01 P1：CLEAR 包只关闭头像喇叭窗，不解析内容、不弹窗、不加聊天行。
+		// 服务端 byeAvatarMega() 仅 writeByte(1)，无 itemId/name/4行字段。
+		while (recv.available())
+			recv.skip_byte();
+		UI::get().remove(UIElement::Type::AVATARMEGAPHONE);
+	}
+
 	void ClaimResultHandler::handle(InPacket& recv) const
 	{
 		int8_t result = recv.available() ? recv.read_byte() : 0;
@@ -3487,6 +3496,8 @@ namespace ms
 		// 2026-11-30 收纳背包 S→C 0x3725，与 s9 PacketCreator.bagWindowSnapshot 对齐：
 		//   byte respType(1) + byte kind + short slotLimit + short count
 		//   + count×[short slot + int itemId + short quantity + byte cash]
+		// 2026-12-01 扩展：包尾可选追加 byte atCapacity(0/1)，见 BagWindowSync.h 头注释。
+		// 服务端尚未带该字段时 available()==0 → atCapacity 保持默认 false（零回归）。
 		if (recv.available() < 6)
 			return;
 		const uint8_t resp = static_cast<uint8_t>(recv.read_byte());
@@ -3511,6 +3522,10 @@ namespace ms
 			item.cash = recv.read_byte() != 0;
 			snap.items.push_back(item);
 		}
+		// 2026-12-01：包尾可选 atCapacity。只在字节仍在时读，保证服务端未升级时
+		// 旧包也能解（false），避免把标志误当下一包数据或越界读。
+		if (recv.available() >= 1)
+			snap.atCapacity = recv.read_byte() != 0;
 		BagWindowSync::enqueue(std::move(snap));
 	}
 
@@ -4705,8 +4720,7 @@ namespace ms
 	{
 		// Same family as CHATTEXT / CHAT_RECEIVED
 		int32_t charid = recv.available() >= 4 ? recv.read_int() : 0;
-		if (recv.available())
-			recv.read_bool(); // gm
+		bool gm = recv.available() ? recv.read_bool() : false; // gm 标志（决定 GM/ALL 频道）
 		std::string message = recv.available() ? recv.read_string() : "";
 		int8_t type = recv.available() ? recv.read_byte() : 0;
 		LOG(LOG_DEBUG, "ChatText1 cid=" << charid << " len=" << message.size());
@@ -4720,10 +4734,22 @@ namespace ms
 		}
 		if (!message.empty())
 		{
-			auto linetype = static_cast<UIChatBar::MessageType>(type);
+			// 2026-12-01 P1：对齐 ChatReceivedHandler:593-607 的已修口径。
+			// 旧逻辑 static_cast<MessageType>(type) 在 type 越界时落 UNK0→RED 颜色丢失，
+			// 该坑 ChatReceivedHandler 已修，这里不能重犯。CHATTEXT1 与 CHAT_RECEIVED 同族，
+			// type 只是白/黄背景标记无频道语义，一律走频道（gm→GM/否则 ALL，均白字）。
+			(void)type;
+			UIChatBar::ChatChannel ch = gm ? UIChatBar::ChatChannel::GM : UIChatBar::ChatChannel::ALL;
 			if (auto chatbar = UI::get().get_element<UIChatBar>())
-				chatbar->show_message(message.c_str(), linetype);
-			// note
+			{
+				std::string speaker;
+				if (auto character = Stage::get().get_character(charid))
+					speaker = character->get_name();
+				if (speaker.empty())
+					chatbar->show_message(message.c_str(), ch);
+				else
+					chatbar->show_message("", speaker, message, ch);
+			}
 		}
 	}
 

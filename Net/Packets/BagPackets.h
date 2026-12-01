@@ -6,6 +6,14 @@
 //   byte kind(0 装备 / 1 消耗 / 2 设置 / 3 其他 / 4 特殊)
 //   WITHDRAW: short bagSlot ; DEPOSIT: short invSlot ; MOVE: short from, short to
 //
+//  2026-12-01 扩展（README:44-50），服务端 BagWindowHandler.java 配套新增：
+//   action 5 AUTO_COLLECT / 6 SORT / 7 EXPAND，三者都只带 byte kind（无额外字段）。
+//   · AUTO_COLLECT：把角色背包中当前 kind 大类型的道具自动收进收纳背包同 kind，
+//     服务端按 StorageBag 容量逐件收，回整包快照。
+//   · SORT：整理当前 kind 的收纳格子（服务端重排 slot）。
+//   · EXPAND：扣 1000 点券 + 当前 kind 上限 +5 + DB 持久化，回带 atCapacity 的快照。
+//   三者 wire 均为 [byte action][byte kind]，与 0/3 工厂同构，易核对。
+//
 //  S→C 快照走 0x3725（PacketSwitch::BAG_WINDOW_SNAPSHOT），handler 解码后
 //  落地到 UIBagWindow。禁用发明字段。
 ////////////////////////////////////////////////////////////////////////////////
@@ -26,17 +34,21 @@ namespace ms
 			return p;
 		}
 
-		static BagWindowPacket withdraw(int8_t kind, int16_t bag_slot)
+		// 2026-12-01 互拖指定数量：wire 在 slot 后追加 short quantity。
+		// 兼容契约：服务端 available()<4 时只读 slot、按整栈处理（旧客户端零回归）。
+		static BagWindowPacket withdraw(int8_t kind, int16_t bag_slot, int16_t qty = 0)
 		{
 			BagWindowPacket p(1, kind);
 			p.write_short(bag_slot);
+			p.write_short(qty);   // 0 = 整栈（双击/未弹数量框）
 			return p;
 		}
 
-		static BagWindowPacket deposit(int8_t kind, int16_t inv_slot)
+		static BagWindowPacket deposit(int8_t kind, int16_t inv_slot, int16_t qty = 0)
 		{
 			BagWindowPacket p(2, kind);
 			p.write_short(inv_slot);
+			p.write_short(qty);   // 0 = 整栈
 			return p;
 		}
 
@@ -52,6 +64,26 @@ namespace ms
 			p.write_short(from);
 			p.write_short(to);
 			return p;
+		}
+
+		// 2026-12-01 新增：action 5 = AUTO_COLLECT。按当前激活 kind 自动从角色背包
+		// 对应大类型收道具进收纳背包（服务端配套 BagWindowHandler）。只带 kind。
+		static BagWindowPacket auto_collect(int8_t kind)
+		{
+			return BagWindowPacket(5, kind);
+		}
+
+		// 2026-12-01 新增：action 6 = SORT。整理当前 kind 收纳格（服务端重排 slot）。
+		static BagWindowPacket sort(int8_t kind)
+		{
+			return BagWindowPacket(6, kind);
+		}
+
+		// 2026-12-01 新增：action 7 = EXPAND。确认窗点 YES 后才发；服务端扣 1000
+		// 点券 + 当前 kind 上限 +5 + DB 持久化（用户已授权 DML）。只带 kind。
+		static BagWindowPacket expand(int8_t kind)
+		{
+			return BagWindowPacket(7, kind);
 		}
 
 	private:

@@ -203,6 +203,14 @@ namespace ms
 		void handle(InPacket& recv) const override;
 	};
 
+	// 2026-12-01 P1：CLEAR_AVATAR_MEGAPHONE(112) 专用——服务端只 writeByte(1)，
+	// 复用 SET handler 会把它当 itemId 读、整包错位→复活动画+多一条聊天行。
+	class AvatarMegaphoneClearHandler : public PacketHandler
+	{
+	public:
+		void handle(InPacket& recv) const override;
+	};
+
 	class ClaimResultHandler : public PacketHandler
 	{
 	public:

@@ -18,6 +18,7 @@
 #include "UIStateGame.h"
 
 #include <fstream>
+#include <vector>
 
 
 #include "UI.h"
@@ -251,7 +252,17 @@ namespace ms
 				<< new_width << "x" << new_height);
 		}
 
-		for (auto& type : elementorder)
+		// 2026-12-01 UAF 根治：elementorder 是 std::list（UIStateGame.h:89），本循环原先
+		// 直接 range-for 迭代它；而 element->update() 内部可能经 UI::remove() 回调到
+		// UIStateGame::remove()，其 :1270 elementorder.remove(type) 会摘掉当前/后续节点，
+		// 使 range-for 的 ++it 落到已失效迭代器上（UAF）。:1283-1284 的 bring_to_front
+		// 注释已自认同类风险。UIBagWindow 关闭改延迟到本循环内 remove 后，该路径被实测
+		// 触发，故先快照 type 列表再遍历：回调里改 elementorder 不再影响本轮迭代。
+		// 说明：循环内 update() 之后不再访问 element（当前代码即如此），故被 remove 的
+		// type 即便本轮已被快照，其 elements[type] 被 reset 也不会在 update() 后解引用；
+		// 下一轮迭代的 if (element && element->is_active()) 会挡住已 reset 的条目。
+		std::vector<UIElement::Type> snapshot(elementorder.begin(), elementorder.end());
+		for (auto type : snapshot)
 		{
 			auto& element = elements[type];
 
@@ -1253,6 +1264,14 @@ namespace ms
 
 	void UIStateGame::remove(UIElement::Type type)
 	{
+		// 2026-11-30 P0：重入守卫。UISoftKey::deactivate() 内部会
+		// UI::remove(SOFTKEYBOARD) 重入本函数；无守卫时 elements[type] 尚未 reset，
+		// 会再次 deactivate → 无限递归 → 栈溢出闪退（ESC 关软键盘必崩）。
+		if (removing)
+			return;
+		removing = true;
+		struct Guard { bool& f; ~Guard() { f = false; } } guard{ removing };
+
 		if (type == focused)
 			focused = UIElement::Type::NONE;
 
