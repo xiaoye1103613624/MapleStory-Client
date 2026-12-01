@@ -30,6 +30,7 @@
 #include "../../Graphics/Geometry.h"
 #include "../../Graphics/Texture.h"
 #include "../../Graphics/Text.h"
+#include "../Components/Textfield.h"  // 2026-12-01：搜索输入框
 
 #include <map>
 #include <vector>
@@ -68,8 +69,10 @@ namespace ms
 	private:
 		struct CardEntry
 		{
-			int16_t id;
-			int8_t level;
+			int16_t id;       // cardid%10000（suffix）
+			int8_t level;     // 玩家等级 0=未收集 1..5
+			int32_t mob_id;   // 对应怪物 id（2026-12-01：全量目录用）
+			bool owned;       // 是否已收集（2026-12-01：未收集灰显）
 		};
 
 		void load_cards();
@@ -77,6 +80,7 @@ namespace ms
 		void sync_note_indicators();	// UpdateCheckList：有卡的便签亮
 		void sync_infotab_indicators();	// 右标签常驻激活态：旧签 NORMAL + 当前 PRESSED（UISkillBook::change_tab 范式）
 		void select_card_by_index(int32_t index);	// 全局序号（含跨页，相对当前 view）
+		void do_search();                          // 2026-12-01：按怪名精确查找并跳卡（对齐 Angel 0x867ABD）
 		void page_cards(int8_t delta);
 		int32_t page_count() const;
 		int32_t cell_at(Point<int16_t> cursorpos) const;	// -> 全局序号，-1 无
@@ -143,6 +147,8 @@ namespace ms
 		std::vector<bool> note_checked;			// UpdateCheckList：该分类是否有卡
 
 		Text header;			// 原生控件 2005 (49,30) 120x15
+		// 2026-12-01：原生控件2005实为 CCtrlEdit 搜索框(IDA 0x8629cc)，不是静态Text。
+		Textfield search_field;
 		Text info_line[6];
 		// 基本情报页数值列：infoPage.png 已印死 5 个原生标签，数值按 Angel
 		// DrawTextA nTop=5/56/89/108/146（canvas 相对，右对齐 nLeft=140-w）

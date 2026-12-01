@@ -10,10 +10,13 @@
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/MonsterBookPackets.h"
 #include "../../Util/Locale.h"
+#include "../../Util/Misc.h"  // 2026-12-01：NxHelper::Map::get_map_info_by_id（地图名）
+#include "../../Data/ItemData.h" // 2026-12-01：掉落道具名
 #include "../../Util/UiAssetResolve.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <map>
 #include <string>
 
@@ -114,6 +117,9 @@ namespace ms
 
 	UIMonsterBook::UIMonsterBook() :
 		header(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, ""),
+		// 2026-12-01：搜索框（原生 CCtrlEdit @49,30 120x15，加 ORG_X 偏移）。
+		search_field(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			Rectangle<int16_t>(49 + 10, 30, 49 + 10 + 120, 30 + 16), 24),
 		page_label(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK, ""),
 		status_line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR, "")
 	{
@@ -201,11 +207,10 @@ namespace ms
 
 		load_cards();
 		sync_infotab_indicators();	// 右标签初始激活态（默认 tab 0 = 基本情报）
-		// 有卡则默认选中首张，进入图3/5 卡片页；无卡保持图4 基本情报。
-		if (!cards.empty())
-			select_card_by_index(0);
-		else
-			refresh_info();
+		// 2026-12-01 修正：原生首页是"汇总信息页"（无选中卡），不自动选中任何卡。
+		// 上轮"优先选中首张已收集卡"导致一打开就显示某只怪（如猪猪），是回归，撤销。
+		// 用户点卡片/左分类后才进入卡片详情；右页签 tab0 回到汇总。
+		refresh_info();
 	}
 
 	int16_t UIMonsterBook::note_category_of(int16_t card_suffix)
@@ -225,10 +230,40 @@ namespace ms
 	void UIMonsterBook::load_cards()
 	{
 		all_cards.clear();
-
 		const MonsterBook& mb = Stage::get().get_player().get_monsterbook();
-		for (const auto& kv : mb.get_cards())
-			all_cards.push_back({ kv.first, kv.second });
+		const auto& owned_cards = mb.get_cards();
+
+#ifdef USE_NX
+		// 2026-12-01：全量卡片目录（对齐 Angel LoadCard@0x6848a6 / MinMS load_cards_from_nx）。
+		// 读 Item/Consume/0238.img 全部 238xxxx 卡，未收集的也建条目（灰显占位）。
+		nl::node cardroot = nl::nx::Item["Consume"]["0238.img"];
+		if (cardroot)
+		{
+			std::set<int16_t> seen;
+			for (const nl::node& entry : cardroot)
+			{
+				const std::string idstr = entry.name();
+				if (idstr.size() < 7) continue;
+				const int32_t itemid = std::atoi(idstr.c_str());
+				if (itemid / 10000 != 238) continue;
+				const int16_t suffix = static_cast<int16_t>(itemid % 10000);
+				if (!seen.insert(suffix).second) continue;
+				int32_t mobid = 0;
+				if (entry["info"]["mob"])
+					mobid = entry["info"]["mob"].get_integer();
+				auto it = owned_cards.find(suffix);
+				const bool owned = (it != owned_cards.end());
+				const int8_t lvl = owned ? static_cast<int8_t>(it->second) : 0;
+				all_cards.push_back({ suffix, lvl, mobid, owned });
+			}
+		}
+#endif
+		// 兜底：若 WZ 目录为空，至少显示已收集卡（保证不比旧版差）。
+		if (all_cards.empty())
+		{
+			for (const auto& kv : owned_cards)
+				all_cards.push_back({ kv.first, static_cast<int8_t>(kv.second), mob_id_for_card(kv.first), true });
+		}
 
 		sync_note_indicators();
 		apply_note_filter();
@@ -238,6 +273,7 @@ namespace ms
 	{
 		// Angel UpdateCheckList @0x867be6：便签 i 亮 = 分类 i 计数>0。
 		note_checked.assign(NOTE_COUNT, false);
+		// 2026-12-01：全量目录后，每个分类都有卡（含未收集灰卡），便签全部可点。
 		for (const auto& c : all_cards)
 		{
 			const int16_t cat = note_category_of(c.id);
@@ -245,23 +281,14 @@ namespace ms
 				note_checked[static_cast<size_t>(cat)] = true;
 		}
 
+		// 2026-12-01：状态与可点性解耦——所有签恒 NORMAL（永远可点），
+		// 选中态由 draw 的高亮框表达，不用 PRESSED/MOUSEOVER/DISABLED 门控。
 		for (int16_t i = 0; i < NOTE_COUNT; ++i)
 		{
 			const uint16_t bid = static_cast<uint16_t>(Buttons::BtNote0 + i);
 			auto it = buttons.find(bid);
-			if (it == buttons.end() || !it->second)
-				continue;
-			// 三态（对齐 Angel UpdateCheckList @0x867be6 的勾选/禁用）：
-			// 当前筛选签 PRESSED 常驻；其余有卡 NORMAL、无卡 DISABLED。
-			// 常驻态不会被框架冲掉——UIElement 只重置 MOUSEOVER（:290/:342），不碰 PRESSED/DISABLED。
-			Button::State st;
-			if (active_note == i)
-				st = Button::State::PRESSED;
-			else if (note_checked[static_cast<size_t>(i)])
-				st = Button::State::NORMAL;
-			else
-				st = Button::State::DISABLED;
-			it->second->set_state(st);
+			if (it != buttons.end() && it->second)
+				it->second->set_state(Button::State::NORMAL);
 		}
 	}
 
@@ -275,8 +302,8 @@ namespace ms
 			const uint16_t bid = static_cast<uint16_t>(Buttons::BtInfoTab0 + i);
 			auto it = buttons.find(bid);
 			if (it != buttons.end() && it->second)
-				it->second->set_state(i == active_infotab
-					? Button::State::PRESSED : Button::State::NORMAL);
+				// 2026-12-01：状态与可点性解耦——恒 NORMAL，选中态由 draw 高亮框表达。
+				it->second->set_state(Button::State::NORMAL);
 		}
 	}
 
@@ -355,11 +382,15 @@ namespace ms
 		// 不再重复画 label——这正是截图里标签与数值叠成"乱码"的根因。
 		if (selected_index < 0 || selected_index >= static_cast<int32_t>(cards.size()))
 		{
-			int32_t total = static_cast<int32_t>(all_cards.size());
+			// 2026-12-01：全量目录后，统计只算已收集（owned），否则总数虚高。
+			int32_t total = 0;
 			int32_t special = 0;
 			for (const auto& c : all_cards)
-				if (c.level >= 2)
-					++special;
+			{
+				if (!c.owned) continue;
+				++total;
+				if (c.level >= 2) ++special;
+			}
 
 			// 手册等级：复刻服务端 MonsterBook.calculateLevel 的 collectionExp 公式，
 			// 只是本地现算（手册包不含 bookLevel；读服务端 charInfo 会动公共协议）。
@@ -408,7 +439,10 @@ namespace ms
 			{
 				if (shown >= 3) break;
 				if (!maps.empty()) maps += ",";
-				maps += std::to_string(static_cast<int32_t>(m.get_integer()));
+				const int32_t mapid = static_cast<int32_t>(m.get_integer());
+				// 2026-12-01：IDA 实证 GetMapString 显示地图名（非裸 id）。
+				std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
+				maps += mn.empty() ? std::to_string(mapid) : mn;
 				++shown;
 			}
 			status_line.change_text(maps.empty()
@@ -423,7 +457,10 @@ namespace ms
 			{
 				if (shown >= 4) break;
 				if (!drops.empty()) drops += ",";
-				drops += std::to_string(static_cast<int32_t>(r.get_integer()));
+				const int32_t itemid = static_cast<int32_t>(r.get_integer());
+				// 2026-12-01：IDA 实证 GetItemSlot 显示道具（名字优先，兜底 id）。
+				std::string in = ItemData::get(itemid).get_name();
+				drops += in.empty() ? std::to_string(itemid) : in;
 				++shown;
 			}
 			status_line.change_text(drops.empty()
@@ -433,6 +470,19 @@ namespace ms
 		else if (active_infotab == 3)
 		{
 			status_line.change_text(Locale::format("monsterbook.info_id", std::to_string(c.id)));
+		}
+		else if (active_infotab == 0 && mbnode)
+		{
+			// 2026-12-01：原生/MinMS tab0 选中卡时显示怪异故事 episode（IDA LoadMobInfo）。
+			nl::node ep = mbnode["episode"];
+			if (ep)
+			{
+				std::string story = ep.get_string();
+				if (story.size() > 60) story = story.substr(0, 60) + "...";
+				status_line.change_text(story);
+			}
+			else
+				status_line.change_text("");
 		}
 		else
 		{
@@ -452,6 +502,37 @@ namespace ms
 		selected_card_id = cards[static_cast<size_t>(index)].id;
 		card_page = index / CARDS_PER_PAGE;
 		refresh_info();
+	}
+
+	// 2026-12-01：搜索（对齐 Angel v83 CMonsterBookMan::GetCard 哈希精确匹配）。
+	// BtSearch/回车 → 读搜索框 → 按怪名匹配当前视图卡片 → 跳转该卡；找不到给提示。
+	void UIMonsterBook::do_search()
+	{
+		const std::string q = search_field.get_text();
+		if (q.empty())
+			return;
+		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
+		{
+			const std::string nm = mob_name_of(mob_id_for_card(cards[static_cast<size_t>(i)].id));
+			if (nm == q)
+			{
+				select_card_by_index(i); // 精确匹配（原生 0x686368 ZXString::operator==）
+				status_line.change_text(Locale::format("monsterbook.found", nm));
+				return;
+			}
+		}
+		// 精确未中：兜底子串匹配（highver/MinMS 体验，原生精确优先不丢）。
+		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
+		{
+			const std::string nm = mob_name_of(mob_id_for_card(cards[static_cast<size_t>(i)].id));
+			if (!nm.empty() && nm.find(q) != std::string::npos)
+			{
+				select_card_by_index(i);
+				status_line.change_text(Locale::format("monsterbook.found", nm));
+				return;
+			}
+		}
+		status_line.change_text(Locale::text("monsterbook.not_found"));
 	}
 
 	void UIMonsterBook::page_cards(int8_t delta)
@@ -521,6 +602,7 @@ namespace ms
 		const Point<int16_t> org = position + Point<int16_t>(ORG_X, ORG_Y);
 
 		backgrnd.draw(DrawArgument(org) + fade);
+		search_field.draw(position); // 2026-12-01：搜索框（原生控件2005）
 
 		// 便签筛选态（active_note>=0）即便筛出 0 张也留在卡片页（空 5×5 格），
 		// 不跳基本情报页——否则切到没有卡的分类就以为卡片丢了。只有"未筛选且无选中卡"
@@ -556,9 +638,16 @@ namespace ms
 						static_cast<int16_t>(GRID_X + (k % GRID_COLS) * CELL_W),
 						static_cast<int16_t>(GRID_Y + (k / GRID_COLS) * CELL_H));
 
+					const bool owned = cards[static_cast<size_t>(i)].owned;
 					if (!cell_icon.empty())
-						cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(
-							DrawArgument(cell + Point<int16_t>(4, 7)) + fade);
+					{
+						// 2026-12-01：未收集卡灰显（半透明），已收集正常（对齐 Angel LoadBookIcon / MinMS :437-452）。
+						const Point<int16_t> ipos = cell + Point<int16_t>(4, 7);
+						if (owned)
+							cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(DrawArgument(ipos) + fade);
+						else
+							cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(DrawArgument(ipos, 0.35f) + fade);
+					}
 
 					if (i == selected_index && selectOv)
 						selectOv.draw(DrawArgument(cell + selectOv.get_origin()) + fade);
@@ -568,7 +657,7 @@ namespace ms
 					// 收集完成（level>=5，服务端 addCard 上限 5）的卡画满级角标：
 					// 复用 fullMark 7x11，落在格子右上角。原生 LoadBookIcon/LoadMobInfo
 					// 对满级卡有专门标记，本端以现有 IMG fullMark 表达，不新增资源。
-					if (cards[static_cast<size_t>(i)].level >= 5 && fullMark)
+					if (owned && cards[static_cast<size_t>(i)].level >= 5 && fullMark)
 						fullMark.draw(DrawArgument(cell + Point<int16_t>(CELL_W - 9, 0)) + fade);
 				}
 			}
@@ -588,11 +677,24 @@ namespace ms
 		status_line.draw(DrawArgument(org + Point<int16_t>(49, 322)) + fade);
 
 		UIElement::draw_buttons(inter);
+
+		// 2026-12-01：选中态高亮框（与可点性解耦；按钮恒 NORMAL），对齐原生选中贴图语义。
+		if (active_note >= 0 && active_note < NOTE_COUNT)
+		{
+			ColorBox hl(42, 18, Color::Name::IRISHCOFFEE, 0.45f);
+			hl.draw(DrawArgument(position + Point<int16_t>(-3, 131 + 20 * active_note)) + fade);
+		}
+		if (active_infotab >= 0 && active_infotab < INFOTAB_COUNT)
+		{
+			ColorBox hl(54, 38, Color::Name::IRISHCOFFEE, 0.45f);
+			hl.draw(DrawArgument(position + Point<int16_t>(448, 30 + 39 * active_infotab)) + fade);
+		}
 	}
 
 	void UIMonsterBook::update()
 	{
 		UIElement::update();
+		search_field.update(); // 2026-12-01：搜索框（bounds 自持）
 	}
 
 	Button::State UIMonsterBook::button_pressed(uint16_t buttonid)
@@ -603,13 +705,10 @@ namespace ms
 				deactivate();
 				return Button::State::NORMAL;
 			case Buttons::BtSearch:
-			{
-				// IDA 核对（13337，input MD5 同 Angel）：CUIMonsterBook/CMonsterBookMan
-				// 全部具名方法无 Search handler、无软键盘调用；find_regex 全库仅
-				// NewYearsCard/BtSearch，MonsterBook 无搜索字符串。故 BtSearch 在原生
-				// 无独立逻辑（或走基类未具名 handler），本端不再自创软键盘搜索。
+				// 2026-12-01：IDA 反汇编翻案——原生 BtSearch(id2000) → sub_862009 →
+				// GetText → sub_867ABD → CMonsterBookMan::GetCard 精确匹配（非字符串检索可判）。
+				do_search();
 				return Button::State::NORMAL;
-			}
 			case Buttons::BtPrevCard:
 				select_card_by_index(selected_index - 1);
 				return Button::State::NORMAL;
@@ -634,24 +733,23 @@ namespace ms
 			sync_note_indicators();
 			// 常驻 PRESSED 由 sync_note_indicators 统一设（当前筛选签），
 			// 返回 PRESSED 让框架 send_cursor 不把它打回 NORMAL（UISkillBook 范式）。
-			return Button::State::PRESSED;
+			return Button::State::NORMAL;
 		}
 
 		if (buttonid >= Buttons::BtInfoTab0 && buttonid < static_cast<uint16_t>(Buttons::BtInfoTab0 + INFOTAB_COUNT))
 		{
 			active_infotab = static_cast<int16_t>(buttonid - Buttons::BtInfoTab0);
-			// 点"基本情报"(tab 0)回首页：清便签筛选 + 清选中卡 → 走统计页。
+			// 2026-12-01：点 tab0 清便签筛选，但保留选中卡以显示 episode（原生/MinMS）。
+			// 统计页只在"无任何选中卡"时出现（draw 的 book_stats_mode 判定）。
 			if (active_infotab == 0)
 			{
 				active_note = -1;
-				selected_index = -1;
-				selected_card_id = 0;
 				card_page = 0;
 				apply_note_filter();
 			}
 			sync_infotab_indicators();
 			refresh_info();
-			return Button::State::PRESSED;
+			return Button::State::NORMAL;
 		}
 
 		return Button::State::DISABLED;
@@ -659,6 +757,14 @@ namespace ms
 
 	Cursor::State UIMonsterBook::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
+		// 2026-12-01：搜索框优先（原生 CCtrlEdit 聚焦）。bounds 与构造一致（局部坐标）。
+		const Point<int16_t> srel(cursorpos.x() - position.x(), cursorpos.y() - position.y());
+		if (srel.x() >= 59 && srel.x() < 179 && srel.y() >= 30 && srel.y() < 46)
+		{
+			if (clicked)
+				search_field.set_state(Textfield::State::FOCUSED);
+			return Cursor::State::CANCLICK;
+		}
 		if (clicked)
 		{
 			int32_t idx = cell_at(cursorpos);
@@ -701,6 +807,14 @@ namespace ms
 	{
 		if (pressed && escape) { deactivate(); return; }
 		if (!pressed) return;
+
+		// 2026-12-01：搜索框聚焦时，回车搜索（原生 0x862120）、Esc 失焦；其余键不误触快捷键。
+		if (search_field.get_state() == Textfield::State::FOCUSED)
+		{
+			if (keycode == 13) { do_search(); search_field.set_state(Textfield::State::NORMAL); return; }
+			if (keycode == 27) { search_field.set_state(Textfield::State::NORMAL); return; }
+			return;
+		}
 
 		switch (keycode)
 		{
