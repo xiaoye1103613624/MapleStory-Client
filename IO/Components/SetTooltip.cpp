@@ -486,9 +486,9 @@ namespace ms
 				// 消除 STR:+8 / 攻击力:+6 / MaxHP:+100 数值忽左忽右（用户图证）。
 				// 标签/值拆成两段 Text，值从固定列 ATTR_LABEL_W 起排。
 				// 2026-11-28 用户要求：套装各阶段满足的属性统一默认白色（原攻击力特判橙）。
-				const Color::Name vcolor = reached
-					? Color::Name::WHITE
-					: Color::Name::SILVER;
+				// 2026-12-01 用户新要求：未达成阶段的属性值也改默认白色（原 SILVER 偏灰）；
+				// 只改「属性值」vcolor，不动阶段标题 tier_header_color 与套装名 title 颜色。
+				const Color::Name vcolor = Color::Name::WHITE;
 				std::string valuestr = "+ " + std::to_string(t.value);
 				if (is_percent(t.stat_key))
 					valuestr += "%";
