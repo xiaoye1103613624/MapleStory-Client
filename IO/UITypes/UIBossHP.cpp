@@ -11,8 +11,10 @@
 #include "../../Util/HudLayout.h"
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/Misc.h"
+#include "../../Util/MobElemAttr.h"   // 2026-12-02 data::elem_attr_display 属性/抗性解码
 
 #include <algorithm>
+#include <sstream>
 #include <string>
 
 #ifdef USE_NX
@@ -103,6 +105,40 @@ namespace ms
 		e.hide_ms = 8000;
 		const int pct = static_cast<int>((static_cast<int64_t>(e.cur_hp) * 100) / e.max_hp);
 		e.label.change_text(std::to_string(pct) + "%");
+
+		// 2026-12-02 方案A：按 mobId（包里的 oid 即 showBossHP(getId())）查本地资源，
+		// 生成红字信息行：Lv<等级> <名称> <剩余/总血量> [属性] [抗性]。
+		// 全部走现成 API/节点，不改服务端协议；查不到时只显示血量，不崩。
+		{
+			std::ostringstream info;
+#ifdef USE_NX
+			const std::string idstr = std::to_string(id);
+			int level = 0;
+			std::string elem;
+			nl::node mnode = nl::nx::Mob[idstr + ".img"]["info"];
+			if (mnode) {
+				level = mnode["level"].get_integer();
+				elem = mnode["elemAttr"].get_string();
+			}
+			nl::node nameNode = nl::nx::String["Mob.img"][idstr]["name"];
+			std::string name = nameNode ? nameNode.get_string() : std::string();
+			if (level > 0) info << "Lv." << level << " ";
+			if (!name.empty()) info << name << " ";
+
+			std::string cur_s = std::to_string(cur), max_s = std::to_string(e.max_hp);
+			string_format::split_number(cur_s);
+			string_format::split_number(max_s);
+			info << cur_s << "/" << max_s;
+
+			std::string decoded = data::elem_attr_display(elem);
+			if (!decoded.empty()) {
+				info << "  " << decoded;
+			}
+#endif
+			if (info.tellp() == std::streampos(0))
+				info << cur << "/" << e.max_hp;
+			e.info = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::RED, info.str());
+		}
 		touch_order(id);
 		LOG(LOG_DEBUG, "UIBossHP: oid=" << id << " " << e.cur_hp << "/" << e.max_hp
 			<< " bars=" << bars.size());
@@ -144,6 +180,15 @@ namespace ms
 				backgrnd ? static_cast<int16_t>(bh / 2 - 6) : 10
 			);
 			e.label.draw(mid);
+
+			// 2026-12-02 红字信息行：画在血条正下方、整条水平居中。
+			if (!e.info.empty())
+			{
+				Point<int16_t> info_pos = pos + Point<int16_t>(
+					backgrnd ? static_cast<int16_t>(backgrnd.width() / 2) : 340,
+					backgrnd ? static_cast<int16_t>(bh - 2) : 40);
+				e.info.draw(info_pos);
+			}
 
 			stack = static_cast<int16_t>(stack + bh + STACK_GAP);
 		}

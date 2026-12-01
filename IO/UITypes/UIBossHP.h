@@ -29,6 +29,8 @@ namespace ms
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 		UIElement::Type get_type() const override;
 
+		// 2026-12-02 方案A：mobId 即包里的 oid（showBossHP(getId(),...)），
+		// 客户端按 mobId 查本地 Mob.img/String 补 name/level/属性抗性，不改服务端协议。
 		void set_hp(int32_t oid, int32_t cur, int32_t max, uint8_t tag_color, uint8_t tag_bg);
 
 	private:
@@ -39,7 +41,8 @@ namespace ms
 			int32_t hide_ms = 0;
 			uint8_t tag_color = 0;
 			uint8_t tag_bg = 0;
-			Text label;
+			Text label;      // 百分比（原生位）
+			Text info;       // 2026-12-02 红字信息：Lv/名称/血量/属性/抗性（画在血条下方）
 		};
 
 		static constexpr int16_t BAR_INNER_W = 640;
