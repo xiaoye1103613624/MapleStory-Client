@@ -17,10 +17,15 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "SkillData.h"
 
+// LOG 宏定义于 MapleStory.h（LOG_INFO/LOG_DEBUG 等），Data 层显式引入，
+// 与 Data/MobDropData.cpp:6 同口径；Release 下 LOG 为 no-op，无额外开销。
+#include "../MapleStory.h"
 #include "../Character/SkillId.h"
 #include "../Util/Misc.h"
 
 #include <utility>
+#include <functional>
+#include <algorithm>
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -28,6 +33,110 @@
 
 namespace ms
 {
+	// ============================================================================
+	// 5/6转 common 公式求值（客户端侧，192/282 权威对齐）
+	// ----------------------------------------------------------------------------
+	// 权威依据：
+	//   - 192 Skill_019.wz/40001.img/skill/400011001/common：
+	//       damage="320+12*x"  attackCount="6"  mobCount="8"  time="60+d(x/2)" ...
+	//   - 197 MapleStatEffectFactory.java:30-48 parseEval(data,level)：把 x 换成等级再求值，
+	//     src/tools/CaltechEval.java:119 evaluate()。
+	//   - nlnx get_integer(node.cpp:161-190) 对 string 用 std::stoll 取前缀；纯数字节点
+	//     （attackCount="6"）可直接读，含公式节点（damage="320+12*x"）需本函数求值。
+	// 本函数是 CaltechEval 的「V技能 common 实际形态」最小实现：只覆盖 a±b*x / a*b*x /
+	// a/b*x / a+b*x/c 这类线性式（192/282 common 实测全部形态），不引入通用表达式解析器。
+	// 无法解析时回退到 stoll 前缀（与 nlnx get_integer 同语义），绝不抛异常、绝不臆造数值。
+	// ============================================================================
+	static int64_t eval_vskill_formula(const std::string& formula, int32_t level)
+	{
+		if (formula.empty())
+			return 0;
+
+		// 纯整数/纯 stoll 前缀快速路径（attackCount / mobCount / maxLevel 常为纯数字或前缀数字）。
+		// 含 'x' 且有运算符才进入线性求值。
+		if (formula.find('x') == std::string::npos)
+		{
+			try { return std::stoll(formula); }
+			catch (...) { return 0; }
+		}
+
+		// 线性式求值：把 x 替换为 level，再做四则混合。用 std::string 逐个 token 扫描，
+		// 支持 + - * / 与括号（如 time="60+d(x/2)" 里的 d(...) 私有函数本端未定义 → 回退前缀）。
+		// 这里实现一个受控的小型求值器：先做 x→(level) 文本替换，再用双栈算四则。
+		std::string expr;
+		expr.reserve(formula.size() + 8);
+		for (char c : formula)
+		{
+			if (c == 'x' || c == 'X')
+				expr += std::to_string(level);
+			else
+				expr += c;
+		}
+
+		// d(...) / n(...) 等 197 私有函数本端无定义：这类 time 公式对伤害/段数无影响，
+		// 直接回退到开头数字（stoll 前缀），与 nlnx get_integer 行为一致。
+		if (expr.find('d') != std::string::npos || expr.find('n') != std::string::npos)
+		{
+			try { return std::stoll(formula); }
+			catch (...) { return 0; }
+		}
+
+		try
+		{
+			// 受控递归下降：仅 +/- * / 与括号，操作数用 stoll 读前缀。
+			size_t pos = 0;
+			auto skip = [&]() { while (pos < expr.size() && expr[pos] == ' ') ++pos; };
+			std::function<int64_t()> parse_expr, parse_term, parse_factor;
+			parse_factor = [&]() -> int64_t {
+				skip();
+				if (pos < expr.size() && expr[pos] == '(')
+				{
+					++pos;
+					int64_t v = parse_expr();
+					skip();
+					if (pos < expr.size() && expr[pos] == ')') ++pos;
+					return v;
+				}
+				size_t start = pos;
+				while (pos < expr.size() && ((expr[pos] >= '0' && expr[pos] <= '9') || expr[pos] == '-')) ++pos;
+				if (start == pos) return 0;
+				return std::stoll(expr.substr(start, pos - start));
+			};
+			parse_term = [&]() -> int64_t {
+				int64_t v = parse_factor();
+				for (;;)
+				{
+					skip();
+					if (pos >= expr.size() || (expr[pos] != '*' && expr[pos] != '/')) break;
+					char op = expr[pos++];
+					int64_t rhs = parse_factor();
+					if (op == '*') v *= rhs;
+					else if (rhs != 0) v /= rhs;
+				}
+				return v;
+			};
+			parse_expr = [&]() -> int64_t {
+				int64_t v = parse_term();
+				for (;;)
+				{
+					skip();
+					if (pos >= expr.size() || (expr[pos] != '+' && expr[pos] != '-')) break;
+					char op = expr[pos++];
+					int64_t rhs = parse_term();
+					if (op == '+') v += rhs;
+					else v -= rhs;
+				}
+				return v;
+			};
+			return parse_expr();
+		}
+		catch (...)
+		{
+			try { return std::stoll(formula); }
+			catch (...) { return 0; }
+		}
+	}
+
 	SkillData::SkillData(int32_t id)
 	{
 		/// Locate sources
@@ -63,6 +172,34 @@ namespace ms
 		for (int32_t level = 1; nl::node sub = strsrc["h" + std::to_string(level)]; level++)
 			levels.emplace(level, sub);
 
+		// 5/6转技能完整渲染链：保留 7位/8位源 id 串供 getter 现场定位节点。
+		// 分辨率（Skill.nx 根「40001.img/skill/400011001」按 7 位 strid；6转 1141500 是 7 位）：
+		//   skillid<10000000 → extend_id(skillid,7)；否则用原十进制串（与 Skill.cpp:38-43 同口径）。
+		source_id = (id < 10000000) ? string_format::extend_id(id, 7) : std::to_string(id);
+
+		// 5/6转召唤技：192 权威 <skill>/summon/<state>/<frame>，收集状态名集合。
+		// 只收集 LIST 子节点（帧集容器）；忽略 info 等属性节点。此集合供
+		// Skill 工厂/MapSummon 判断「有无召唤表现」，不缓存节点句柄。
+		nl::node summon_src = src["summon"];
+		for (auto state_node : summon_src)
+		{
+			if (state_node.data_type() != nl::node::type::none)
+				continue;
+			const std::string state_name = state_node.name();
+			if (state_name == "info")
+				continue;
+			// 帧集容器至少含一个编号子节点才算有效状态（summoned/move/attack1/attack2/stand）。
+			if (state_node.size() > 0)
+				summon_states.insert(state_name);
+		}
+
+		// 5/6转 common 公式子树（damage="320+12*x" / attackCount="6" / mobCount="8" 等）。
+		// 存在即标记：下面 stats 合成与 has_common_formulas() 共用。
+		common_formulas = (src["common"].size() > 0);
+		if (common_formulas)
+			LOG(LOG_INFO, "[SkillData] 5/6转 common 公式子树命中 skillid=" << id
+				<< " states=" << summon_states.size());
+
 		/// Load stats
 		nl::node levelsrc = src["level"];
 
@@ -96,6 +233,45 @@ namespace ms
 				std::forward_as_tuple(level),
 				std::forward_as_tuple(damage, matk, fixdamage, mastery, attackcount, mobcount, bulletcount, bulletcost, hpcost, mpcost, chance, critical, ignoredef, hrange, range, criticaldamage, time)
 			);
+		}
+
+		// 5/6转技能（如 400011001 / 1141500）没有 level/<lv> 子树，只有 common 公式，
+		// 上面的循环不会写入任何 Stats ⇒ get_stats() 恒返回全 0 ⇒ attackcount=0（段数0）、
+		// damage=0（无伤害输入）。197 MapleStatEffectFactory.parseEval 对每级求值生成 effect，
+		// 本端对齐：若 stats 为空且 common 存在，按 common/maxLevel 逐级合成 Stats。
+		// 只填 5/6转 common 实际提供的字段，其余保持默认 0（不臆造）：
+		//   damage=320+12*x → /100 得百分比；attackCount/mobCount 逐级求值；
+		//   mpCon/mpCon 公式；mastery/mastery、prop/cr 等按权威字段映射。
+		if (stats.empty() && common_formulas)
+		{
+			nl::node common = src["common"];
+			const int32_t max_level = static_cast<int32_t>(common["maxLevel"].get_integer(0));
+			const std::string dmg_formula = common["damage"].get_string();
+			const std::string atk_formula = common["attackCount"].get_string();
+			const std::string mob_formula = common["mobCount"].get_string();
+			const std::string mp_formula = common["mpCon"].get_string();
+			const std::string time_formula = common["time"].get_string();
+			// 5转召唤技段数兜底：common.attackCount 纯数字（"6"）→ eval 得 6；
+			// 6转 1141500 common.attackCount=14（服务端 XML 权威）。
+			for (int32_t lv = 1; lv <= max_level; ++lv)
+			{
+				const float damage_lv = static_cast<float>(eval_vskill_formula(dmg_formula, lv)) / 100.0f;
+				const uint8_t atk_lv = static_cast<uint8_t>(std::max<int64_t>(1, eval_vskill_formula(atk_formula, lv)));
+				const uint8_t mob_lv = static_cast<uint8_t>(std::max<int64_t>(1, eval_vskill_formula(mob_formula, lv)));
+				const int32_t mp_lv = static_cast<int32_t>(eval_vskill_formula(mp_formula, lv));
+				const int32_t time_lv = static_cast<int32_t>(eval_vskill_formula(time_formula, lv));
+				stats.emplace(
+					std::piecewise_construct,
+					std::forward_as_tuple(lv),
+					std::forward_as_tuple(damage_lv, /*matk*/0, /*fixdamage*/0, /*mastery*/0,
+						atk_lv, mob_lv, /*bulletcount*/1, /*bulletcost*/0,
+						/*hpcost*/0, mp_lv, /*chance*/1.0f, /*critical*/0.0f, /*ignoredef*/0.0f,
+						/*hrange*/0.0f, Rectangle<int16_t>(), /*criticaldamage*/0.0f, time_lv)
+				);
+			}
+			LOG(LOG_INFO, "[SkillData] common→Stats 合成 skillid=" << id
+				<< " maxLevel=" << max_level << " levels=" << stats.size()
+				<< " damage=" << dmg_formula << " attackCount=" << atk_formula);
 		}
 
 		element = src["elemAttr"].get_string();
@@ -379,6 +555,67 @@ namespace ms
 	const Texture& SkillData::get_icon(Icon icon) const
 	{
 		return icons[icon];
+	}
+
+	// ============================================================================
+	// 5/6转技能完整渲染链 getter（现场查节点构造 Animation，禁臆造）
+	// ----------------------------------------------------------------------------
+	// 节点路径口径（orange-wz 取证，见本文件构造注释与 EFFECT-CHAIN-AUDIT）：
+	//   5转召唤技：Skill/<ns>.img/skill/<source_id>/summon/<id>/<frame>
+	//              <id>=状态名（summoned/move/attack1/attack2/stand），192 共 59 帧 DXT5。
+	//   6转技    ：Skill/<ns>.img/skill/<source_id>/hit/<id>/<frame>
+	//              <id>=组号（"0"），282 _Canvas_005.wz/114.img/.../hit/0/0..10 CANVAS 真PNG。
+	// 现场查根而非缓存 nl::node：资源热更新/重载后自动拿到新帧，且规避悬空句柄。
+	// 节点不存在返回默认 Animation（0 帧）→ draw/update 静默，旧技能零回归。
+	// ============================================================================
+	Animation SkillData::get_animation(const std::string& id) const
+	{
+		if (!rooted || source_id.empty())
+			return Animation();
+
+		// 5转召唤技优先读 summon/<state>；命中即返回（DXT5 由 WzRuntime 解码）。
+		nl::node skill_root = nl::nx::Skill[std::string(string_format::skill_namespace(
+			// source_id 是十进制 id 串，用 stoll 还原 id 以复用 namespace 口径
+			string_conversion::or_default<int32_t>(source_id, 0))) + ".img"]["skill"][source_id];
+		nl::node summon_node = skill_root["summon"][id];
+		if (summon_node && summon_node.size() > 0)
+			return Animation(summon_node);
+
+		// 6转技：hit/<group>/<frame>（id 传组号如 "0"）。
+		nl::node hit_node = skill_root["hit"][id];
+		if (hit_node && hit_node.size() > 0)
+			return Animation(hit_node);
+
+		// 兜底：direct skill/<id>/<name>（部分版本 effect/prepare 直挂层）。
+		nl::node direct = skill_root[id];
+		if (direct && direct.size() > 0)
+			return Animation(direct);
+
+		return Animation();
+	}
+
+	Animation SkillData::get_effect(const std::string& id) const
+	{
+		if (!rooted || source_id.empty())
+			return Animation();
+
+		nl::node skill_root = nl::nx::Skill[std::string(string_format::skill_namespace(
+			string_conversion::or_default<int32_t>(source_id, 0))) + ".img"]["skill"][source_id];
+		nl::node effect_node = skill_root[id];
+		if (effect_node && effect_node.size() > 0)
+			return Animation(effect_node);
+		// 兼容 effect/0 单层包裹（部分 192 技能 effect 是 LIST，帧直接在其下）。
+		return Animation();
+	}
+
+	const std::set<std::string>& SkillData::get_summon_states() const
+	{
+		return summon_states;
+	}
+
+	bool SkillData::has_common_formulas() const
+	{
+		return common_formulas;
 	}
 
 	const std::unordered_map<int32_t, int32_t>& SkillData::get_reqskills() const

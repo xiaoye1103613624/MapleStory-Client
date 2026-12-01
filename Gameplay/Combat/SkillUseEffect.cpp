@@ -17,6 +17,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "SkillUseEffect.h"
 
+#include "../../Data/SkillData.h"
 #include "../../Util/Misc.h"
 
 #ifdef USE_NX
@@ -125,5 +126,23 @@ namespace ms
 	void IronBodyUseEffect::apply(Char& target) const
 	{
 		target.show_iron_body();
+	}
+
+	// 5/6转技能施放特效：从 SkillData 现场权威节点构造 Animation。
+	// 节点不存在时 get_animation 返回空 Animation（0帧），apply 静默，旧技能零回归。
+	// 完整节点路径与 DXT5 解码依据见 SkillData.cpp get_animation 注释。
+	VSkillUseEffect::VSkillUseEffect(int32_t skillid, const std::string& anim_id)
+	{
+		animation = SkillData::get(skillid).get_animation(anim_id);
+		LOG(LOG_INFO, "[SkillUseEffect] VSkillUseEffect skillid=" << skillid
+			<< " anim=" << anim_id << " frames=" << animation.get_frame_count());
+	}
+
+	void VSkillUseEffect::apply(Char& target) const
+	{
+		// 空动画（旧技能/资源未导入）：Animation::draw 内部帧集为空会静默返回。
+		if (animation.get_frame_count() == 0)
+			return;
+		target.show_attack_effect(animation, z);
 	}
 }

@@ -88,6 +88,21 @@ namespace ms
 		return result;
 	}
 
+	std::vector<int32_t> SkillBook::collect_hexaskills() const
+	{
+		// 2026-11-30：6转HEXA技能=7位、尾号1500（1141500英雄/1241500圣骑…），
+		// 来自 TMS282 HexaCore connectSkill；与5转V技能(4xxxxxxx)不同段。
+		std::vector<int32_t> result;
+		for (const auto& iter : skillentries)
+		{
+			const int32_t id = iter.first;
+			if (iter.second.level > 0 && id >= 1000000 && id < 10000000 && id % 10000 == 1500)
+				result.push_back(id);
+		}
+		std::sort(result.begin(), result.end());
+		return result;
+	}
+
 	std::unordered_map<int32_t, int32_t> SkillBook::collect_required(int32_t id) const
 	{
 		auto iter = skillentries.find(id);

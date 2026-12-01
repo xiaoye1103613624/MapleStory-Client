@@ -91,6 +91,8 @@ namespace ms
 		// 避免技能栏出现"空名+空图标"无法辨认的行（图标缺像素属资源问题，另行导入）。
 		if (namestr.empty() && id / 10000 >= 40000 && id / 10000 <= 40005)
 			namestr = "V技能 " + std::to_string(id);
+		else if (namestr.empty() && id >= 1000000 && id < 10000000 && id % 10000 == 1500)
+			namestr = "6转技能 " + std::to_string(id);
 		std::string levelstr = std::to_string(level);
 
 		// 原生 v83 经典窗技能名/等级是纯黑（参考截图行内文字最暗像素 = (0,0,0)），
@@ -103,8 +105,26 @@ namespace ms
 		constexpr uint16_t MAX_NAME_WIDTH = 97;
 		size_t overhang = 3;
 
+		// P0 2026-12-01（0xc0000005 @ 0xf8250，UIElement 构造内 operator new 后的
+		// intrusive 链表写入）：原循环每轮 overhang += 1，而 namestr 每轮只缩短
+		// (overhang-2) 字节，overhang 增长快于字符串缩短，长名时 namestr.end()-overhang
+		// 必然越过 begin() → std::string::replace 向前方堆内存越界写，破坏 allocator
+		// 元数据；下一次 UI 元素构造的 operator new 命中坏块，在 UIElement 构造函数
+		// 写 [rax+0x10] 时触发访问违例。本次 V/VI 页签常亮（change_job i>=FIFTH 强制
+		// active）使 5/6 转长占位名（"V技能 xxx"/"6转技能 xxx"）首次进入本循环，故
+		// 「打开技能窗」才崩。修复：两道守卫——(1) 剩余可截长度必须 >= 2 才动手；
+		// (2) overhang 以实际剩余长度为上限，绝不越过 begin()。越界时保留已截结果、
+		// 打 WARN 退出，宁可名字略宽也不写坏堆。
 		while (name_text.width() > MAX_NAME_WIDTH)
 		{
+			if (namestr.size() < 2 || overhang > namestr.size())
+			{
+				LOG(LOG_WARN, "UISkillBook: skill name truncate guard hit "
+					<< "id=" << id << " size=" << namestr.size() << " overhang=" << overhang
+					<< " width=" << name_text.width() << " — keep current text, no OOB write");
+				break;
+			}
+
 			namestr.replace(namestr.end() - overhang, namestr.end(), "..");
 			overhang += 1;
 
@@ -266,17 +286,58 @@ namespace ms
 		nl::node tab_plate = classic ? UiAssetResolve::window("Item")["New"] : nl::node();
 
 		// 2026-11-30：技能栏从5页签扩到7（+V=5转、+VI=6转）。083 live 的 Skill/Tab
-		// 只有0-4，tabid>=5 用节点4的贴图兜底（底板可点），V/VI 文字在 draw() 里叠。
+		// 只有0-4，tabid>=5 原先一律用节点4的贴图兜底（底板可点），V/VI 文字在 draw() 里叠。
+		// 2026-12-01：V(tabid=5) 改用从192 UI_004.wz 跨 key 导入的独立资源 Tab5.img，
+		//   节点  Skill/main/Tab/enabled/5  = 25x20 真PNG
+		//          Skill/main/Tab/disabled/5 = 25x18 真PNG
+		//   依据：192 Tab5.img probe 实证两节点均为真位图；跨 key（192 零IV AAAAAA== → xy GMS
+		//   TSPHKw==）已按 batch_convert_key 流水线 verify 通过，live Tab5.img 935B 落盘。
+		//   注意：这里必须用 nlnx 的 resolve("/" 分段)，不能用 operator[] 直接塞斜杠串——
+		//   node.cpp:93-97 的 [] 只做单名 get_child，斜杠串会查不到而静默返回 null node。
+		// VI(tabid=6) 无源：192 无 enabled/6；TMS282.5 有 /6 但像素外置 _Canvas 读1x1不可用，
+		//   继续兜底4（用 IV 图标），不复用 V 的图标。
+		// 尺寸差异：083 原页码 glyph 15x12，Tab5 是 25x20（disabled 25x18）；draw() 里
+		//   按 glyph.get_dimensions() 动态居中（cpp:553-556），无固定裁剪/缩放，故无需改 draw；
+		//   25px 宽略溢 34x19 底板但仍在 34 页距内，不会压到相邻页签。
 		for (uint16_t i = Buttons::BT_TAB0; i <= Buttons::BT_TAB6; ++i)
 		{
 			uint16_t tabid = i - Buttons::BT_TAB0;
-			uint16_t art_id = tabid <= 4 ? tabid : 4;   // 5/6 用 4 的贴图兜底
+			// art_id 只决定可点底板/兜底字形；tabid=5 的「显示字形」下面单独换成 Tab5.img。
+			uint16_t art_id = tabid <= 4 ? tabid : 4;   // 5/6 兜底4（6 无源，5 见下覆盖）
 
-			if (disabled[art_id] && enabled[art_id])
+			// 显示用字形节点：默认取 083 Skill/Tab/<state>/<art_id>；tabid=5 覆盖为 Tab5.img。
+			nl::node glyph_en = enabled[art_id];
+			nl::node glyph_dis = disabled[art_id];
+
+			if (tabid == 5)
 			{
+				nl::node tab5_en = nl::nx::UI.resolve("Tab5.img/Skill/main/Tab/enabled/5");
+				nl::node tab5_dis = nl::nx::UI.resolve("Tab5.img/Skill/main/Tab/disabled/5");
+
+				if (tab5_en && tab5_dis)
+				{
+					glyph_en = tab5_en;
+					glyph_dis = tab5_dis;
+				}
+				else
+				{
+					// Tab5.img 缺失/节点失效 → 回退 IV 图标并告警，不留空页签。
+					LOG(LOG_WARN, "UISkillBook: Tab5.img glyph invalid (enabled/5 or disabled/5) "
+						<< "— fallback to art_id=4 for V tab");
+				}
+			}
+
+			if (glyph_dis && glyph_en && disabled[art_id] && enabled[art_id])
+			{
+				// glyph_pos 只给 else 分支的按钮用，而那颗按钮仍以 083 art_id 贴图构成，
+				// 故尺寸必须取 enabled[art_id]（15x12），不能用 glyph_en（V 为 25x20）。
 				Point<int16_t> dim = Texture(enabled[art_id]).get_dimensions();
-				int16_t slot_center = TAB_SLOT0_CENTER + TAB_PLATE_PITCH * static_cast<int16_t>(tabid);
-				Point<int16_t> glyph_pos(slot_center - dim.x() / 2, TAB_CENTER_Y - dim.y() / 2);
+				// 2026-12-01 tab viewport：offset=0 的**基准**中心/位置。
+				// 真正绘制/命中由 refresh_tab_layout() 按 -pitch*tab_scroll_offset 平移；
+				// 修掉 tab5 中心 x=190 / tab6=224 超出 175 宽经典窗、按钮 bounds 在窗口外
+				// → UIElement::send_cursor:418 的 is_active&&bounds.contains 永不成立 → "点5/6转没反应"。
+				int16_t base_center = TAB_SLOT0_CENTER + TAB_PLATE_PITCH * static_cast<int16_t>(tabid);
+				Point<int16_t> glyph_pos(base_center - dim.x() / 2, TAB_CENTER_Y - dim.y() / 2);
 
 				nl::node plate_dis = tab_plate["Tab0"][art_id];
 				nl::node plate_en = tab_plate["Tab1"][art_id];
@@ -284,14 +345,15 @@ namespace ms
 				if (plate_dis && plate_en)
 				{
 					classic_tab_plate = true;
-					tab_glyph_en[tabid] = Texture(enabled[art_id]);
-					tab_glyph_dis[tabid] = Texture(disabled[art_id]);
-					buttons[i] = std::make_unique<TwoSpriteButton>(
-						plate_dis, plate_en, TAB_PLATE_TOPLEFT + Point<int16_t>(static_cast<int16_t>(TAB_PLATE_PITCH * tabid), 0));
+					tab_glyph_en[tabid] = Texture(glyph_en);
+					tab_glyph_dis[tabid] = Texture(glyph_dis);
+					tab_base_pos[tabid] = TAB_PLATE_TOPLEFT + Point<int16_t>(static_cast<int16_t>(TAB_PLATE_PITCH * tabid), 0);
+					buttons[i] = std::make_unique<TwoSpriteButton>(plate_dis, plate_en, tab_base_pos[tabid]);
 				}
 				else
 				{
-					buttons[i] = std::make_unique<TwoSpriteButton>(disabled[art_id], enabled[art_id], glyph_pos);
+					tab_base_pos[tabid] = glyph_pos;
+					buttons[i] = std::make_unique<TwoSpriteButton>(disabled[art_id], enabled[art_id], tab_base_pos[tabid]);
 				}
 			}
 		}
@@ -514,7 +576,9 @@ namespace ms
 						continue;
 
 					Point<int16_t> dim = glyph.get_dimensions();
-					int16_t slot_center = TAB_SLOT0_CENTER + TAB_PLATE_PITCH * static_cast<int16_t>(t);
+					// 2026-12-01：字形跟按钮一起按 offset 平移，保证页码点画在底板上。
+				// tab_slot_center 已含 -pitch*tab_scroll_offset；不可见页按钮 inactive，上方 is_active() 跳过。
+				int16_t slot_center = tab_slot_center(static_cast<uint16_t>(t));
 
 					glyph.draw(position + Point<int16_t>(slot_center - dim.x() / 2, TAB_CENTER_Y - dim.y() / 2) + glyph.get_origin());
 				}
@@ -656,7 +720,10 @@ namespace ms
 		case Buttons::BT_TAB4:
 		case Buttons::BT_TAB5:
 		case Buttons::BT_TAB6:
+			// 2026-12-01：命中区已由 refresh_tab_layout 平移进窗口内，点击可触发。
+			// ensure 使选中页稳定留在 viewport（TAB 键路径也走它）；可见页点击零扰动。
 			change_tab(id - Buttons::BT_TAB0);
+			ensure_tab_visible(id - Buttons::BT_TAB0);
 
 			return Button::State::PRESSED;
 		case Buttons::BT_SPUP0:
@@ -861,16 +928,22 @@ namespace ms
 			{
 				clear_tooltip();
 
+				// 2026-12-01：TAB 键循环页签放行 V/VI。旧式 `new_tab < BT_TAB6 &&
+				// id<=level` 有两个暗门：4转角色 level=FOURTH 时 id=5>4 直接回卷，
+				// 且 tab>=5 时 new_tab>=BT_TAB6 也回卷 —— 键盘永远到不了 5/6转页。
+				// 现改为：目标页 <= job level（前4页原件保持），或目标是 V/VI（5/6，
+				// 恒常亮）则前进；越过 VI 回卷到 I。
 				Job::Level level = job.get_level();
-				uint16_t id = tab + 1;
-				uint16_t new_tab = tab + Buttons::BT_TAB0;
+				uint16_t next = tab + 1;
 
-				if (new_tab < Buttons::BT_TAB6 && id <= level)
-					new_tab++;
-				else
-					new_tab = Buttons::BT_TAB0;
+				bool allowed = (next <= level) ||
+					(next >= Job::Level::FIFTH && next <= Job::Level::SIXTH);
 
-				change_tab(new_tab - Buttons::BT_TAB0);
+				uint16_t target = allowed ? next : Job::Level::BEGINNER;
+				change_tab(target);
+				// 2026-12-01：TAB 键切到 V/VI（滑出 5 槽 viewport）时自动滚动 offset 使其可见。
+				// 鼠标点击 I..IV 时目标已在视口内，ensure 早退 → 零扰动。
+				ensure_tab_visible(target);
 			}
 			else if (keycode == 'S' || keycode == 's')
 			{
@@ -908,8 +981,42 @@ namespace ms
 	{
 		// UIStateGame::send_scroll 广播给所有 active 元素；只处理光标落在本窗的情况，
 		// 否则技能窗与组合栏（同屏贴靠）会被一次滚轮同时滚动。
-		if (!is_in_range(UI::get().get_cursor_position()))
+		Point<int16_t> cursor = UI::get().get_cursor_position();
+		if (!is_in_range(cursor))
 			return;
+
+		// 2026-12-01 tab 条左右滑动：光标落在 tab 条带（窗口相对 y=21..43，
+		// x 在窗口宽内）时，经典窗滚轮滚页签 viewport；现代窗 7 页全可见、
+		// 无 tab 可滚（max=0）则不吞滚轮，照旧滚技能列表 → 零回归。
+		Point<int16_t> rel = cursor - position;
+		if (rel.y() >= TAB_STRIP_TOP && rel.y() <= TAB_STRIP_BOTTOM &&
+			rel.x() >= 0 && rel.x() <= dimension.x())
+		{
+			int16_t max = classic ? TAB_MAX_OFFSET : 0;
+			if (max > 0)
+			{
+				// 与 Slider::send_scroll(Slider.cpp:373-385) 同语义：
+				// yoffset<0（下滚）→ 看后面的页 → offset+1；yoffset>0（上滚）→ offset-1。
+				int16_t shift = (yoffset < 0) ? 1 : ((yoffset > 0) ? -1 : 0);
+				if (shift != 0)
+				{
+					int16_t next = static_cast<int16_t>(tab_scroll_offset + shift);
+					if (next < 0)
+						next = 0;
+					if (next > max)
+						next = max;
+
+					if (next != tab_scroll_offset)
+					{
+						tab_scroll_offset = next;
+						refresh_tab_layout();
+						LOG(LOG_INFO, "UISkillBook: tab_scroll offset=" << tab_scroll_offset
+							<< " visible=" << visible_tab_slots());
+					}
+				}
+				return;
+			}
+		}
 
 		slider.send_scroll(yoffset);
 	}
@@ -965,9 +1072,19 @@ namespace ms
 
 		Job::Level level = job.get_level();
 
-		for (uint16_t i = 0; i <= Job::Level::SIXTH; i++)
-			if (auto* b = find_btn(buttons, Buttons::BT_TAB0 + i))
-				b->set_active(i <= level);
+		// 2026-12-01：V/VI（5/6转）页签改为常亮常可点。
+		// 依据：简化版转职脚本不改 jobid（5/6转是技能不是 job），真实4转角色
+		// 的 job level 永远停在 FOURTH，旧逻辑 i<=level 会把 BT_TAB5/BT_TAB6
+		// set_active(false)，用户截图证实只有 I~IV 四个页签。5/6转技能已学的
+		// 角色必须能点开 V/VI 查看，故对 i>=5 强制 active；前4页签保持原逻辑。
+		// draw() 里按 is_active() 跳过贴图（:511-516）随本处联动自动放行。
+		// 2026-12-01：统一走 refresh_tab_layout —— 在职业可达门控之外，
+		// 叠加 viewport 可见性（滑出窗口的页签 set_active(false) 挡住误点）。
+		// job_allowed 规则不变：i>=FIFTH 常亮，或 i<=level。
+		refresh_tab_layout();
+
+		LOG(LOG_INFO, "UISkillBook: change_job jobid=" << id
+			<< " level=" << level << " V/VI tab forced active");
 
 		change_tab(level - Job::Level::BEGINNER);
 	}
@@ -1048,12 +1165,13 @@ namespace ms
 			skillcount++;
 		}
 
-		// 2026-11-30：V技能(4xxxxxxx)不在职业img里，改由 V/VI 页签显示已学的V技能。
-		// 从 skillbook 已学map动态发现（服务端给什么就显示什么，不硬编码id表）。
-		// 简化版尚无独立6转(HEXA)技能id段，VI页签暂复用V技能列表（如实标注）。
+		// 2026-11-30：V技能(4xxxxxxx)/6转HEXA技能(尾号1500)不在职业img里，
+		// 分别由 V(FIFTH)/VI(SIXTH) 页签显示已学技能（从 skillbook 已学map动态发现）。
 		if (joblevel == Job::Level::FIFTH || joblevel == Job::Level::SIXTH)
 		{
-			for (int32_t skill_id : skillbook.collect_vskills())
+			const std::vector<int32_t> extra = (joblevel == Job::Level::FIFTH)
+				? skillbook.collect_vskills() : skillbook.collect_hexaskills();
+			for (int32_t skill_id : extra)
 			{
 				int32_t level = skillbook.get_level(skill_id);
 				int32_t masterlevel = skillbook.get_masterlevel(skill_id);
@@ -1068,6 +1186,9 @@ namespace ms
 		slider.setrows(visible_rows(), skillcount);
 		change_offset(0);
 		change_sp();
+		// 2026-12-01：切页后同步 tab 按钮位置/可见性（例如从 V/VI 滚回时复位）。
+		// 注意：内容段（:1089-1135 的 JobData + collect_vskills/collect_hexaskills）一行未动。
+		refresh_tab_layout();
 	}
 
 	int16_t UISkillBook::visible_rows() const
@@ -1302,6 +1423,85 @@ namespace ms
 
 		UI::get().disable();
 	}
+
+// ---------------------------------------------------------------------------
+// 2026-12-01 tab 条左右滑动 viewport —— 单一真相源
+// ---------------------------------------------------------------------------
+int16_t UISkillBook::visible_tab_slots() const
+{
+	// 经典窗 175 宽物理只放 5 个 34px 底板（槽 0..4 中心 20/54/88/122/156）；
+	// 现代窗 379 宽，7 个全放得下，offset 恒 0 → 原布局零回归。
+	return classic ? TAB_VISIBLE_SLOTS : 7;
+}
+
+int16_t UISkillBook::tab_slot(uint16_t tabid) const
+{
+	// 相对 viewport 的槽号：tabid - tab_scroll_offset。
+	return static_cast<int16_t>(tabid) - tab_scroll_offset;
+}
+
+int16_t UISkillBook::tab_slot_center(uint16_t tabid) const
+{
+	// 与 TAB_SLOT0_CENTER=20 同源，减掉滚动量 → 绘制/命中同坐标。
+	return static_cast<int16_t>(TAB_SLOT0_CENTER + TAB_PLATE_PITCH * tab_slot(tabid));
+}
+
+bool UISkillBook::tab_visible(uint16_t tabid) const
+{
+	if (tabid > static_cast<uint16_t>(Job::Level::SIXTH))
+		return false;
+	int16_t slot = tab_slot(tabid);
+	return slot >= 0 && slot < visible_tab_slots();
+}
+
+void UISkillBook::refresh_tab_layout()
+{
+	// 经典窗：每颗 tab 按钮平移到 tab_base_pos - pitch*offset；
+	// 未在职业可达层（change_job 已 set_active）或滑出 viewport 的页签一并 set_active(false)，
+	// 让 UIElement::send_cursor:418 的 is_active 门控彻底挡住误点。
+	// 现代窗 offset 恒 0 → 位置与可见性都不变（零回归）。
+	Job::Level level = job.get_level();
+
+	for (uint16_t tabid = 0; tabid <= static_cast<uint16_t>(Job::Level::SIXTH); ++tabid)
+	{
+		auto* b = find_btn(buttons, static_cast<uint16_t>(Buttons::BT_TAB0 + tabid));
+		if (!b)
+			continue;
+
+		int16_t shift = static_cast<int16_t>(TAB_PLATE_PITCH * tab_scroll_offset);
+		b->set_position(tab_base_pos[tabid] - Point<int16_t>(shift, 0));
+
+		bool job_allowed = tabid >= static_cast<uint16_t>(Job::Level::FIFTH) ||
+			tabid <= static_cast<uint16_t>(level);
+		b->set_active(job_allowed && tab_visible(tabid));
+
+		// 选中页被滑出后清 PRESSED，避免高亮留在 viewport 外的旧位置。
+		if (tabid != tab && b->get_state() == Button::State::PRESSED)
+			b->set_state(Button::State::NORMAL);
+	}
+}
+
+void UISkillBook::ensure_tab_visible(uint16_t tabid)
+{
+	// TAB 键循环切到 V/VI 时，把 viewport 滚到能看见该页的区间。
+	// 经典窗 5 槽：offset ∈ [0,2]；已可见则不动（鼠标点可见页零扰动）。
+	if (tab_visible(tabid))
+		return;
+
+	int16_t slot = tab_slot(tabid);
+	if (slot < 0)
+		tab_scroll_offset = static_cast<int16_t>(tabid);
+	else if (slot >= visible_tab_slots())
+		tab_scroll_offset = static_cast<int16_t>(tabid) - visible_tab_slots() + 1;
+
+	// clamp 到经典窗上限（现代窗 visible_tab_slots=7 时 tab_visible 恒 true，不会进这里）。
+	if (tab_scroll_offset < 0)
+		tab_scroll_offset = 0;
+	if (tab_scroll_offset > TAB_MAX_OFFSET)
+		tab_scroll_offset = TAB_MAX_OFFSET;
+
+	refresh_tab_layout();
+}
 
 	Job::Level UISkillBook::joblevel_by_tab(uint16_t t) const
 	{

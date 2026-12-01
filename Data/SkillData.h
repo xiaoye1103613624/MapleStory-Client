@@ -18,9 +18,18 @@
 #pragma once
 
 #include "../Graphics/Texture.h"
+// 5/6转技能完整渲染链：暴露施放特效/命中动画/召唤动画节点。
+// 依据：Graphics/Animation.h Animation(nl::node) 官方构造器；192 权威
+// Skill_019.wz/40001.img/skill/400011001 summon 59帧 DXT5；282 权威
+// _Canvas_005.wz/114.img/skill/1141500 hit/0/0..10 CANVAS 真PNG帧。
+// 全部只读节点句柄，Animation 按节点结构现场构造，见 SkillData.cpp。
+#include "../Graphics/Animation.h"
 #include "../Template/Cache.h"
 
 #include "../Character/Inventory/Weapon.h"
+#include <map>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace ms
@@ -123,6 +132,29 @@ namespace ms
 		// Cannot fail if type is a valid enumeration
 		const Texture& get_icon(Icon icon) const;
 
+		// ---- 5/6转技能完整渲染链 getter（192/282 权威节点，只读）----
+		// 下面三个 getter 返回的都是「按该技能原始 WZ 子节点现场构造」的 Animation。
+		// 节点不存在时返回默认 Animation（无帧，draw/update 静默），调用方无需判空——
+		// 这是「新逻辑按节点存在与否守卫、旧技能零回归」的落点。
+		//
+		// get_animation(id)：通用动画子树入口。id 语义随技能而变：
+		//   - 5转召唤技（400011001）：id = 召唤状态名（"summoned"/"move"/"attack1"/"attack2"/"stand"），
+		//     对应 192 权威 <skill>/summon/<state>/<frame>。frame 是 DXT5 CANVAS，
+		//     WzRuntime.cpp:485-488/684-688 的 squish::kDxt5 分支可直接解码（用户拍板不转格式）。
+		//   - 6转技（1141500）：id = 命中组号字符串（"0"），对应 282 权威
+		//     <skill>/hit/0/0..10（CANVAS 164×212 真PNG帧，hit/0 是含 11 帧的 LIST）。
+		// 节点不存在返回默认空动画。
+		Animation get_animation(const std::string& id) const;
+		// get_effect(id)：施放特效子树。id 为节点名（如 "effect"/"prepare"/"screen"），
+		// 对应 <skill>/<id>/<frame>。5转召唤技无 effect 节点，返回空（由 summon 链表现）。
+		Animation get_effect(const std::string& id = "effect") const;
+		// get_summon_states()：该技能召唤动画实际存在的状态名集合（192 summon 子树）。
+		// MapSummon/Skill 工厂据此判断「是否有召唤表现」，空集合表示非召唤技。
+		const std::set<std::string>& get_summon_states() const;
+		// has_common_formulas()：是否带 5/6转 common 公式子树（damage/attackCount/...）。
+		// 有 common 无 level 的技能，其 Stats 由 common 公式按等级合成（见 get_stats）。
+		bool has_common_formulas() const;
+
 		// Return id and level of all required skills
 		const std::unordered_map<int32_t, int32_t>& get_reqskills() const;
 
@@ -158,6 +190,16 @@ namespace ms
 		std::unordered_map<int32_t, int32_t> reqskills;
 
 		std::array<Texture, Icon::NUM_ICONS> icons;
+
+		// ---- 5/6转技能渲染链元数据（不缓存 nl::node 句柄，避免跨资源重载悬空）----
+		// 构造时从 <skill>/summon 收集到的状态名（192 权威 summoned/move/attack1/attack2/stand）。
+		// getter 现场按名字重新查 nl::nx::Skill 根构造 Animation，保证资源热更新后拿到新帧。
+		std::set<std::string> summon_states;
+		// <skill>/common 公式子树是否存在（5/6转技能无 level/<lv> 子树的标志）。
+		bool common_formulas = false;
+		// 该技能 <skill> 节点在 namespace 内的 7 位/8位 id 串（供 getter 现场定位根）。
+		std::string source_id;
+
 		// 构造时 nl::nx::Skill 根是否已装载（只用于决定能否进缓存）
 		bool rooted;
 	};

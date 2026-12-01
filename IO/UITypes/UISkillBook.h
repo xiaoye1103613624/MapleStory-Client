@@ -134,6 +134,25 @@ namespace ms
 		Job::Level joblevel_by_tab(uint16_t tab) const;
 		const UISkillBook::SkillDisplayMeta* skill_by_position(Point<int16_t> cursorpos) const;
 
+		// 2026-12-01 tab 条左右滑动（修复 tab5/6 画在窗口外点不到 + 7 组页签放不下）：
+		// 经典窗 175 宽物理只容 5 个 34px 页签（槽 0..4 中心 20/54/88/122/156），
+		// 第 6 个中心 190 已越出右缘 → button_pressed 的 bounds 也在窗口外，
+		// UIElement::send_cursor:418 的 is_active && bounds.contains 永远不成立。
+		// 方案：5 槽可见 viewport + tab_scroll_offset ∈ [0,2]（7-5=2），
+		// 绘制/命中/点击统一走相对坐标；现代窗 bg 379 宽本就放得下 7 个，
+		// visible_tab_slots() 返回 7、offset 恒 0 → 原布局零回归。
+		int16_t visible_tab_slots() const;
+		// 页签在窗口内的槽位（tabid - offset）；不可见页返回 <0 或 >=5。
+		int16_t tab_slot(uint16_t tabid) const;
+		// slot 中心 x = 20 + 34*(tabid-offset)，与 TAB_SLOT0_CENTER 同源。
+		int16_t tab_slot_center(uint16_t tabid) const;
+		bool tab_visible(uint16_t tabid) const;
+		// 统一刷新 7 颗 tab 按钮：位置 = 基准位 - pitch*offset；可见性 = 职业可达 && 在 viewport 内。
+		// load / change_job / change_tab / send_scroll 都只调它，单一真相源。
+		void refresh_tab_layout();
+		// 切页后把目标页滚进 viewport（TAB 键切到 V/VI 时自动滚动；鼠标点可见页时不动）。
+		void ensure_tab_visible(uint16_t tabid);
+
 		void close();
 		bool check_required(int32_t id) const;
 
@@ -194,6 +213,12 @@ namespace ms
 		// 页码点居中：底板中心 x = 3+17 = 20。
 		static constexpr int16_t TAB_SLOT0_CENTER = 20;
 		static constexpr int16_t TAB_CENTER_Y = 34;
+		// 2026-12-01 tab viewport：经典窗 175 宽只能放 5 槽 → 7 页需 offset 0..2。
+		static constexpr int16_t TAB_VISIBLE_SLOTS = 5;
+		static constexpr int16_t TAB_MAX_OFFSET = 2;
+		// tab 条命中带（窗口相对 y=23..41 底板，上下放宽 2px 容错）。
+		static constexpr int16_t TAB_STRIP_TOP = 21;
+		static constexpr int16_t TAB_STRIP_BOTTOM = 43;
 		// 书页图标：帧轮廓 x10..35 / y57..84 ⇒ 左上 (10,57)。
 		static constexpr Point<int16_t> BOOK_TOPLEFT = Point<int16_t>(10, 57);
 		// 书名墨迹中心 ≈ 帧 104.5；CENTER 绘制点即中心。
@@ -234,6 +259,11 @@ namespace ms
 		uint16_t tab;
 		uint16_t skillcount;
 		uint16_t offset;
+		// 2026-12-01 tab viewport 滚动位：0=页 0..4，1=页 1..5，2=页 2..6。
+		// 经典窗上限 TAB_MAX_OFFSET=2（7 页 - 5 可见）；现代窗容得下全部 7 页，恒 0。
+		int16_t tab_scroll_offset = 0;
+		// load 时每颗 tab 按钮的基准（offset=0）窗口相对位置；refresh 只做 -pitch*offset 平移。
+		std::array<Point<int16_t>, 7> tab_base_pos;
 
 		std::vector<SkillDisplayMeta> skills;
 		bool grabbing;

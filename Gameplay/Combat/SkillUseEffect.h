@@ -20,6 +20,7 @@
 #include "../../Character/Char.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace ms
@@ -88,6 +89,32 @@ namespace ms
 
 	private:
 		Effect effect;
+	};
+
+	// ========================================================================
+	// 5/6转技能施放特效（VSkill/Hexa）
+	// ------------------------------------------------------------------------
+	// 权威依据：
+	//   192 Skill_019.wz/40001.img/skill/400011001：summon/summoned 59帧 DXT5 入场动画；
+	//   282 _Canvas_005.wz/114.img/skill/1141500：hit/0/0..10 CANVAS 真PNG命中帧。
+	// 这两类技能**没有**经典 effect 节点（audit EFFECT-CHAIN 2026-12-01:21），
+	// 旧工厂因此落 NoUseEffect（空 apply，静默跳过）。本类从 SkillData 的
+	// get_animation(id) 取真实帧，在角色锚点播一次施放可见反馈。
+	// 节点由 SkillData 现场查根、不存在返回空 Animation ⇒ 旧技能零回归。
+	// 走 Effect 基类 → Char::show_attack_effect，尊重 SysOptSkillEffects 画面开关。
+	// ========================================================================
+	class VSkillUseEffect : public SkillUseEffect
+	{
+	public:
+		// skillid + 动画节点 id：5转传 "summoned"（召唤入场），6转传 "0"（hit 组号）
+		VSkillUseEffect(int32_t skillid, const std::string& anim_id);
+		void apply(Char& target) const override;
+	private:
+		// 持有 Animation 副本（构造时按权威节点构造一次；技能生命周期内帧不变）。
+		// 与 SkillData getter 现场查根不同，这里缓存是因为 useeffect 每次释放都要用，
+		// 且 Animation 自含纹理，资源热更新由下一次 Skill 构造刷新。
+		Animation animation;
+		int8_t z = 0;
 	};
 
 	// An effect which displays an animation over the character's position

@@ -49,8 +49,36 @@ namespace ms
 
 		sound = std::make_unique<SingleSkillSound>(strid);
 
+		// ====================================================================
+		// 5/6转技能施放特效（VSkill/Hexa，权威 192/282）
+		// --------------------------------------------------------------------
+		// audit EFFECT-CHAIN-2026-12-01:21 定位：5/6转技能无经典 effect 节点，
+		// 旧工厂落 NoUseEffect（空 apply）→ 释放无可见特效。此处在既有 effect
+		// 选择之前插入权威节点检测，命中则生成真实 VSkillUseEffect：
+		//   - 192 400011001：summon/summoned 59帧 DXT5（sk 源节点存在才挂）。
+		//   - 282 1141500：hit/0/0..10 CANVAS 真PNG帧（hit 节点存在才挂）。
+		// 守卫条件严格按节点存在与否，旧技能（有 level/effect 树）完全走原分支，零回归。
+		// ====================================================================
+		// 5/6转判定必须同时满足「无经典 effect 节点」+「common 公式」，否则老技能
+		// 带 summon/hit 节点时会被误挂 VSkillUseEffect 覆盖原特效（回归风险）。
+		// 因此下面只算 vskill_anim_id，真正挂载放在 useeffect 选择的末尾兜底分支
+		// （原 NoUseEffect 位置），确保有 level/effect 树的技能完全走原逻辑。
+		const SkillData& vdata = SkillData::get(skillid);
+		bool is_vskill = vdata.has_common_formulas() && src["level"].size() == 0;
+		bool has_summon = src["summon"].size() > 0;
+		bool has_vskill_hit = src["hit"].size() > 0; // 6转：hit/0/0..10 CANVAS 帧
+		std::string vskill_anim_id;
+		if (is_vskill && has_summon)
+			vskill_anim_id = "summoned";       // 5转召唤入场帧（192 summon/summoned）
+		else if (is_vskill && has_vskill_hit)
+			vskill_anim_id = "0";              // 6转 hit 组号（282 hit/0/0..10）
+
 		bool byleveleffect = src["CharLevel"]["10"]["effect"].size() > 0;
 		bool multieffect = src["effect0"].size() > 0;
+		bool isanimation = src["effect"]["0"].data_type() == nl::node::type::bitmap;
+		bool haseffect1 = src["effect"]["1"].size() > 0;
+		// 经典 effect 节点存在即不走 V 技能兜底：与下面原分支判定同口径，保证零回归。
+		bool has_classic_effect = byleveleffect || multieffect || isanimation || haseffect1;
 
 		if (byleveleffect)
 		{
@@ -62,9 +90,7 @@ namespace ms
 		}
 		else
 		{
-			bool isanimation = src["effect"]["0"].data_type() == nl::node::type::bitmap;
-			bool haseffect1 = src["effect"]["1"].size() > 0;
-
+			// isanimation/haseffect1 已在上方公共判定中计算，复用（避免重复声明）。
 			if (isanimation)
 			{
 				useeffect = std::make_unique<SingleUseEffect>(src);
@@ -72,6 +98,15 @@ namespace ms
 			else if (haseffect1)
 			{
 				useeffect = std::make_unique<TwoHandedUseEffect>(src);
+			}
+			else if (!vskill_anim_id.empty() && !has_classic_effect)
+			{
+				// 5/6转权威节点命中且无经典 effect：生成真实施放特效替代 NoUseEffect。
+				// 此分支仅在原 NoUseEffect 位置生效，旧技能零回归。
+				useeffect = std::make_unique<VSkillUseEffect>(skillid, vskill_anim_id);
+				LOG(LOG_INFO, "[Skill] 5/6转 VSkill useeffect skillid=" << skillid
+					<< " anim=" << vskill_anim_id << " summon=" << (int)has_summon
+					<< " hit=" << (int)has_vskill_hit);
 			}
 			else
 			{
@@ -389,14 +424,29 @@ namespace ms
 		if (skillid == SkillId::THREE_SNAILS)
 			attack.always_hit = true;
 
-		switch (attack.type)
+		// 5/6转段数修复（audit EFFECT-CHAIN:22「段数0」）：这类技能无 level/<lv> 子树，
+		// 旧 get_stats 全 0 → attackcount=0。SkillData 已按 common 公式合成每级 Stats
+		// （attackCount="6"/"14" → stats.attackcount），这里统一取该值。
+		// V 技能（common 公式）无远程弹道 bullet 概念，强制走 attackcount 分支，
+		// 避免 RANGED 误取 bulletcount=1（合成默认 1）导致段数退化成 1。
+		const SkillData& skill_data = SkillData::get(skillid);
+		if (skill_data.has_common_formulas())
 		{
-		case Attack::RANGED:
-			attack.hitcount = stats.bulletcount;
-			break;
-		default:
 			attack.hitcount = stats.attackcount;
-			break;
+			LOG(LOG_DEBUG, "[Skill] VSkill hitcount skillid=" << skillid
+				<< " level=" << level << " hitcount=" << (int)attack.hitcount);
+		}
+		else
+		{
+			switch (attack.type)
+			{
+			case Attack::RANGED:
+				attack.hitcount = stats.bulletcount;
+				break;
+			default:
+				attack.hitcount = stats.attackcount;
+				break;
+			}
 		}
 
 		if (!stats.range.empty())
