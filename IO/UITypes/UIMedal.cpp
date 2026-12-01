@@ -4,6 +4,7 @@
 //	Draw 步进 49/23、OnMouseButton 行选中、SP_5301/5302 状态文本）。
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIMedal.h"
+#include "../UI.h"
 
 #include "../Components/MapleButton.h"
 #include "../../Character/QuestLog.h"
@@ -17,6 +18,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <sstream>   // 2026-12-01：NPC ID 补零
+#include <iomanip>
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -71,6 +74,13 @@ namespace ms
 		scroll_thumb = ColorBox(SB_W, 40, rgb(221, 221, 221), 1.0f);
 		scroll_btn_top = ColorBox(SB_W, SB_BTN_H, rgb(221, 221, 221), 1.0f);
 		scroll_btn_bot = ColorBox(SB_W, SB_BTN_H, rgb(221, 221, 221), 1.0f);
+
+		// 2026-12-01：真 Slider（对齐 MinMS，范本 UIQuestLog.cpp:226），x 用槽中心 SB_X+SB_W/2。
+		slider = Slider(Slider::Type::DEFAULT_SILVER,
+			Range<int16_t>(LIST_Y + SB_BTN_H, static_cast<int16_t>(LIST_BOT - SB_BTN_H)),
+			static_cast<int16_t>(SB_X + SB_W / 2),
+			8, 8,
+			std::bind(&UIMedal::on_list_scroll, this, std::placeholders::_1));
 
 		const char* names[TAB_COUNT] = { "基本", "职业", "一般", "挑战", "活动" };
 		tab_plate.reserve(TAB_COUNT);
@@ -167,6 +177,40 @@ namespace ms
 		return Locale::format("uimedal.item_id", std::to_string(item_id));
 	}
 
+	// 2026-12-01：勋章图标 hover tooltip（对齐 MinMS UIMedalQuest::hover_item）。
+	void UIMedal::hover_item(int32_t item_id)
+	{
+		if (item_id > 0)
+		{
+			hovered_item = item_id;
+			UI::get().show_item(Tooltip::Parent::SHOP, item_id);
+			return;
+		}
+		if (hovered_item == 0)
+			return;
+		hovered_item = 0;
+		UI::get().clear_tooltip(Tooltip::Parent::SHOP);
+	}
+
+	// 2026-12-01：Slider 滚动回调（替换手画滚动条）。
+	void UIMedal::on_list_scroll(bool up)
+	{
+		scroll += up ? -1 : 1;
+		const int16_t rh = row_h();
+		const int16_t visible = rh > 0 ? static_cast<int16_t>((LIST_BOT - LIST_Y) / rh) : 1;
+		const int32_t maxscroll = static_cast<int32_t>(view_rows.size()) - visible;
+		if (scroll < 0) scroll = 0;
+		if (scroll > maxscroll) scroll = maxscroll < 0 ? 0 : maxscroll;
+	}
+
+	// 2026-12-01：详情 NPC 立绘——当前端 nlnx 无 nl::nx::npc 根（NPC 名走 String/Npc.img），
+	// 权威 MinMS 的 npc 动画根在本端不可用，故防御式跳过，不臆造资源路径。
+	void UIMedal::load_npc_portrait(int32_t)
+	{
+		has_npc_portrait = false;
+		npc_portrait = Sprite();
+	}
+
 	void UIMedal::open_detail(int32_t view_row)
 	{
 		if (view_row < 0 || view_row >= static_cast<int32_t>(view_rows.size()))
@@ -201,12 +245,15 @@ namespace ms
 		detail_line[5].change_text(sum.empty() ? Locale::text("uimedal.detail_close") : sum);
 
 		detail_open = true;
+		load_npc_portrait(e.qid); // 2026-12-01：详情 NPC 立绘
 		LOG(LOG_DEBUG, "UIMedal: detail open qid=" << e.qid << " item=" << e.medal_item);
 	}
 
 	void UIMedal::close_detail()
 	{
 		detail_open = false;
+		has_npc_portrait = false; // 2026-12-01：清立绘
+		hover_item(0);            // 2026-12-01：清 tooltip
 	}
 
 	void UIMedal::draw_detail(float fade) const
@@ -223,6 +270,8 @@ namespace ms
 			detail_frame.draw(DrawArgument(dp) + fade);
 			detail_back.draw(DrawArgument(dp + Point<int16_t>(1, 1)) + fade);
 		}
+		if (has_npc_portrait)
+			npc_portrait.draw(dp, fade); // 2026-12-01：NPC 立绘
 		detail_title.draw(DrawArgument(dp + Point<int16_t>(10, 8)) + fade);
 
 		int16_t y = 36;
@@ -385,6 +434,8 @@ namespace ms
 
 		if (view_rows.empty())
 			empty_hint.change_text(Locale::text("uimedal.empty"));
+		else
+			empty_hint.change_text(""); // 2026-12-01：非空时清空，避免切页残留
 
 		int16_t visible = static_cast<int16_t>((LIST_BOT - LIST_Y) / row_h());
 		int32_t maxscroll = std::max<int32_t>(0,
@@ -392,6 +443,8 @@ namespace ms
 		scroll = static_cast<int16_t>(std::min<int32_t>(scroll, maxscroll));
 		if (scroll < 0)
 			scroll = 0;
+		// 2026-12-01：同步 Slider 行数。
+		slider.setrows(scroll, visible, std::max<int16_t>(visible, static_cast<int16_t>(view_rows.size())));
 	}
 
 	void UIMedal::select_tab(int16_t index)
@@ -522,13 +575,12 @@ namespace ms
 		}
 
 		if (view_rows.empty())
-			empty_hint.draw(DrawArgument(position + Point<int16_t>(0, 160)) + fade);
+			// 2026-12-01：空态提示原来 CENTER + x=0 贴左边缘易被裁；改列表区水平中心。
+			empty_hint.draw(DrawArgument(position + Point<int16_t>(
+				static_cast<int16_t>(LIST_X + LIST_W / 2), static_cast<int16_t>(LIST_Y + 40))) + fade);
 
-		// 滚动条：槽 x239..253，上下钮 (221,221,221) @LIST_Y / @LIST_BOT-SB_BTN_H
-		scroll_btn_top.draw(DrawArgument(position + Point<int16_t>(SB_X, LIST_Y)) + fade);
-		scroll_track.draw(DrawArgument(position + Point<int16_t>(SB_X, static_cast<int16_t>(LIST_Y + SB_BTN_H))) + fade);
-		scroll_thumb.draw(DrawArgument(position + Point<int16_t>(SB_X, LIST_Y + SB_BTN_H)) + fade);
-		scroll_btn_bot.draw(DrawArgument(position + Point<int16_t>(SB_X, static_cast<int16_t>(LIST_BOT - SB_BTN_H))) + fade);
+		// 2026-12-01：真 Slider（替代手画 scroll_*，thumb 会随 scroll 移动）。
+		slider.draw(position);
 
 		draw_detail(fade);
 		UIElement::draw_buttons(inter);
@@ -537,6 +589,8 @@ namespace ms
 	void UIMedal::update()
 	{
 		UIElement::update();
+		if (has_npc_portrait) // 2026-12-01：NPC 立绘动画
+			npc_portrait.update();
 	}
 
 	void UIMedal::toggle_active()
@@ -572,12 +626,36 @@ namespace ms
 
 	Cursor::State UIMedal::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
+		const Point<int16_t> rel(
+			static_cast<int16_t>(cursorpos.x() - position.x()),
+			static_cast<int16_t>(cursorpos.y() - position.y()));
+
+		// 2026-12-01：真 Slider 优先吃鼠标（拖动/点击滚动条）。
+		if (slider.isenabled())
+		{
+			if (auto st = slider.send_cursor(rel, clicked); st != Cursor::State::IDLE)
+			{
+				hover_item(0);
+				return st;
+			}
+		}
+
+		// 2026-12-01：hover 勋章图标 → tooltip（图标列 x≈7..29）。
+		const int32_t hrow = hit_row(cursorpos);
+		if (hrow >= 0 && rel.x() >= 7 && rel.x() < 29)
+		{
+			const size_t ci = static_cast<size_t>(hrow);
+			if (ci < view_rows.size() && view_rows[ci] < catalog.size())
+				hover_item(catalog[view_rows[ci]].medal_item);
+			else
+				hover_item(0);
+		}
+		else
+			hover_item(0);
+
 		if (clicked)
 		{
 			// 页签命中
-			const Point<int16_t> rel(
-				static_cast<int16_t>(cursorpos.x() - position.x()),
-				static_cast<int16_t>(cursorpos.y() - position.y()));
 
 			if (rel.y() >= TAB_Y && rel.y() < static_cast<int16_t>(TAB_Y + TAB_H))
 			{
@@ -648,6 +726,7 @@ namespace ms
 
 		if (scroll > maxscroll)
 			scroll = static_cast<int16_t>(maxscroll);
+		slider.setrows(scroll, visible, std::max<int16_t>(visible, static_cast<int16_t>(view_rows.size())));
 	}
 
 	UIElement::Type UIMedal::get_type() const

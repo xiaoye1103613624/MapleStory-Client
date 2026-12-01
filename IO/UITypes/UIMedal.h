@@ -21,6 +21,8 @@
 #include "../../Graphics/Geometry.h"
 #include "../../Graphics/Text.h"
 #include "../../Graphics/Texture.h"
+#include "../../Graphics/Sprite.h"      // 2026-12-01：NPC 立绘
+#include "../Components/Slider.h"       // 2026-12-01：真 Slider
 
 #include <cstdint>
 #include <string>
@@ -119,6 +121,10 @@ namespace ms
 		void close_detail();
 		void draw_detail(float fade) const;
 		static std::string medal_item_name(int32_t item_id);
+		// 2026-12-01：对齐 MinMS UIMedalQuest 的增强。
+		void hover_item(int32_t item_id);                 // 勋章图标 tooltip
+		void load_npc_portrait(int32_t qid);              // 详情 NPC 立绘
+		void on_list_scroll(bool up);                     // Slider 回调
 
 		// CUIMedalQuestInfoDetail CreateWnd 305x373（Angel @0x83d255）
 		static constexpr int16_t DETAIL_W = 305;
@@ -168,5 +174,12 @@ namespace ms
 		ColorBox detail_back;
 		Text detail_title;
 		Text detail_line[6];
+
+		// 2026-12-01 增强状态
+		int32_t hovered_item = 0;         // 当前 hover 的勋章道具 id
+		Slider slider;                    // 真 Slider（替代手画 scroll_*）
+		Sprite npc_portrait;              // 详情 NPC 立绘
+		bool has_npc_portrait = false;
+		bool section_open[2] = { true, true }; // 分类页分组折叠（0=挑战中 1=可获得）
 	};
 }

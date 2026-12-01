@@ -6,6 +6,7 @@
 
 #include "../UI.h"
 #include "../Components/MapleButton.h"
+#include "../../Graphics/DrawArgument.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/PartySearchPackets.h"
 #include "../../Util/UiAssetResolve.h"
@@ -26,6 +27,9 @@ namespace ms
 		min_level(1),
 		max_level(30),
 		jobs_mask(0x7FFFFFFF),
+		lv_min_field(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::BLACK, Rectangle<int16_t>(62, 62, 102, 80), 3),
+		lv_max_field(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::BLACK, Rectangle<int16_t>(150, 62, 190, 80), 3),
+		members_field(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::BLACK, Rectangle<int16_t>(248, 62, 278, 80), 2),
 		status_label(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK, Locale::text("partysearch.idle"))
 	{
 		position = Point<int16_t>(260, 60);
@@ -55,6 +59,27 @@ namespace ms
 			dimension = backgrnd.get_dimensions();
 			dragarea = Point<int16_t>(dimension.x(), 20);
 		}
+
+		// 2026-12-01：复选框双态贴图（live PartySearch/check0|check1，回退 Basic.img/CheckBox）。
+		if (root["check0"]) check_off = Texture(root["check0"]);
+		if (root["check1"]) check_on = Texture(root["check1"]);
+		if (!check_off || !check_on)
+		{
+			nl::node cb = nl::nx::UI["Basic.img"]["CheckBox"];
+			if (!check_off && cb["0"]) check_off = Texture(cb["0"]);
+			if (!check_on && cb["1"]) check_on = Texture(cb["1"]);
+		}
+		// 职业复选默认全选（26 槽，bit0..25 对齐服务端 jobTable）。
+		job_checked.fill(true);
+		recompute_jobs_mask();
+		// 职业标签（3 列 × 9 行）；名称本端自绘，不依赖 locale。
+		static const char* job_names[26] = {
+			"冒险骑士团","新手","魂骑士","战士","圣骑士","骑士","弓箭手","战神","弩手",
+			"侠盗","飞侠","刺客","法师","冰雷法师","火毒法师","主教","大魔导士","狂龙战士",
+			"拳圣","机械师","恶魔猎手","夜行者","双弩精灵","爆莉萌天使","元素师","隐月"
+		};
+		for (int i = 0; i < 26; ++i)
+			job_labels[i] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, job_names[i]);
 
 		nl::node close = UiAssetResolve::close_btn();
 
@@ -99,8 +124,44 @@ namespace ms
 		if (max_level - min_level > 30)
 			min_level = max_level - 30;
 
+		lv_min_field.set_digits_only(true);
+		lv_max_field.set_digits_only(true);
+		members_field.set_digits_only(true);
+		lv_min_field.change_text(std::to_string(min_level));
+		lv_max_field.change_text(std::to_string(max_level));
+		members_field.change_text("6");
+
 		center_if_position_unset(dimension);
 #endif
+	}
+
+	// 2026-12-01：按 26 个职业复选框重算 jobs_mask（bit i ↔ 服务端 jobTable 第 i 槽）。
+	void UIPartySearch::recompute_jobs_mask()
+	{
+		jobs_mask = 0;
+		bool any = false;
+		for (int i = 0; i < 26; ++i)
+		{
+			if (job_checked[i]) { jobs_mask |= (1 << i); any = true; }
+		}
+		if (!any) { job_checked[0] = true; jobs_mask = 1; } // 服务端 log(0) 异常兜底
+	}
+
+	// 2026-12-01：把三个输入框文本解析回数值（非法/空回退当前值，不发包）。
+	void UIPartySearch::sync_fields()
+	{
+		auto parse = [](const std::string& t, int32_t fallback) -> int32_t {
+			if (t.empty()) return fallback;
+			char* end = nullptr;
+			long v = std::strtol(t.c_str(), &end, 10);
+			return (end && *end == '\0' && v > 0 && v <= 1000) ? static_cast<int32_t>(v) : fallback;
+		};
+		min_level = parse(lv_min_field.get_text(), min_level);
+		max_level = parse(lv_max_field.get_text(), max_level);
+		const int32_t mem = parse(members_field.get_text(), 6);
+		(void)mem; // 服务端忽略 members，保留 UI 展示
+		if (min_level > max_level) { int32_t tmp = min_level; min_level = max_level; max_level = tmp; }
+		if (max_level - min_level > 30) max_level = min_level + 30;
 	}
 
 	void UIPartySearch::set_searching(bool on)
@@ -113,8 +174,10 @@ namespace ms
 
 	void UIPartySearch::start_search()
 	{
-		LOG(LOG_DEBUG, "UIPartySearch: START min=" << min_level << " max=" << max_level);
-		// members 字段服务端忽略；jobs 全职业位掩码
+		sync_fields();
+		recompute_jobs_mask();
+		LOG(LOG_DEBUG, "UIPartySearch: START min=" << min_level << " max=" << max_level << " jobs=" << jobs_mask);
+		// members 字段服务端忽略；jobs 按复选框位掩码
 		PartySearchStartPacket(min_level, max_level, 6, jobs_mask).dispatch();
 		held = false; // 重新开始搜索 → 退出原生 state=2 暂挂态
 		set_searching(true);
@@ -171,6 +234,21 @@ namespace ms
 		if (backgrnd)
 			backgrnd.draw(position);
 
+		// 2026-12-01：等级/人数输入框（Textfield bounds 已是局部坐标）。
+		lv_min_field.draw(position);
+		lv_max_field.draw(position);
+		members_field.draw(position);
+
+		// 2026-12-01：26 职业复选框（3 列 × 9 行，从 y=110 起，行距 26，列宽 100）。
+		for (int i = 0; i < 26; ++i)
+		{
+			const int16_t cx = static_cast<int16_t>(22 + (i % 3) * 100);
+			const int16_t cy = static_cast<int16_t>(110 + (i / 3) * 26);
+			const Texture& tex = job_checked[i] ? check_on : check_off;
+			if (tex) tex.draw(DrawArgument(position + Point<int16_t>(cx, cy)));
+			job_labels[i].draw(DrawArgument(position + Point<int16_t>(cx + 16, cy)));
+		}
+
 		// 与底排同口径：避开左边框/标题烤字区，防状态文案左侧被裁。
 		status_label.draw(position + Point<int16_t>(24, 48));
 		UIElement::draw_buttons(inter);
@@ -185,6 +263,12 @@ namespace ms
 			return;
 		}
 		if (!pressed) return;
+		// 2026-12-01：任一输入框聚焦时，键盘交给它（数字由全局 Textfield 通道写入），
+		// 不把 S/X/P/R/J 当快捷键，避免输入 "6" 时误触发搜索。
+		if (lv_min_field.get_state() == Textfield::State::FOCUSED
+			|| lv_max_field.get_state() == Textfield::State::FOCUSED
+			|| members_field.get_state() == Textfield::State::FOCUSED)
+			return;
 		if (keycode == 'S' || keycode == 's') {
 			start_search();
 		} else if (keycode == 'X' || keycode == 'x' || keycode == 'P' || keycode == 'p') {
@@ -195,6 +279,45 @@ namespace ms
 		} else if (keycode == 'J' || keycode == 'j') {
 			// 同上：不臆造发包。原生若有加入语义需候选选中态，当前端无该状态。
 		}
+	}
+
+	void UIPartySearch::update()
+	{
+		UIElement::update();
+		if (!active) return;
+		lv_min_field.update(position, Point<int16_t>(40, 18));
+		lv_max_field.update(position, Point<int16_t>(40, 18));
+		members_field.update(position, Point<int16_t>(30, 18));
+	}
+
+	Cursor::State UIPartySearch::send_cursor(bool clicked, Point<int16_t> cursorpos)
+	{
+		if (!active) return UIElement::send_cursor(clicked, cursorpos);
+		const Point<int16_t> rel(cursorpos.x() - position.x(), cursorpos.y() - position.y());
+
+		// 输入框命中：点击设焦点（Textfield::set_state 内部会 UI::focus_textfield）。
+		auto field_hit = [&](Textfield& f, int16_t x, int16_t y, int16_t w, int16_t h) -> bool {
+			return rel.x() >= x && rel.x() < x + w && rel.y() >= y && rel.y() < y + h;
+		};
+		if (field_hit(lv_min_field, 62, 62, 40, 18))
+		{ if (clicked) { lv_min_field.set_state(Textfield::State::FOCUSED); lv_max_field.set_state(Textfield::State::NORMAL); members_field.set_state(Textfield::State::NORMAL); } return Cursor::State::CANCLICK; }
+		if (field_hit(lv_max_field, 150, 62, 40, 18))
+		{ if (clicked) { lv_max_field.set_state(Textfield::State::FOCUSED); lv_min_field.set_state(Textfield::State::NORMAL); members_field.set_state(Textfield::State::NORMAL); } return Cursor::State::CANCLICK; }
+		if (field_hit(members_field, 248, 62, 30, 18))
+		{ if (clicked) { members_field.set_state(Textfield::State::FOCUSED); lv_min_field.set_state(Textfield::State::NORMAL); lv_max_field.set_state(Textfield::State::NORMAL); } return Cursor::State::CANCLICK; }
+
+		// 26 职业复选框命中（与 draw 同坐标）。
+		for (int i = 0; i < 26; ++i)
+		{
+			const int16_t cx = static_cast<int16_t>(22 + (i % 3) * 100);
+			const int16_t cy = static_cast<int16_t>(110 + (i / 3) * 26);
+			if (rel.x() >= cx && rel.x() < cx + 16 && rel.y() >= cy && rel.y() < cy + 16)
+			{
+				if (clicked) { job_checked[i] = !job_checked[i]; recompute_jobs_mask(); }
+				return Cursor::State::CANCLICK;
+			}
+		}
+		return UIElement::send_cursor(clicked, cursorpos);
 	}
 
 	UIElement::Type UIPartySearch::get_type() const
