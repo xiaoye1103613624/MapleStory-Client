@@ -460,6 +460,45 @@ namespace ms
 				shop.add_rechargable(itemid, price, pitch, time, rechargeprice, slotmax);
 			}
 		}
+		// 2026-12-01 原生回购(repurchase)移植 —— wire 规范（与服务端 subagent 对齐，197/282 原生口径）：
+		//   OPEN_NPC_SHOP(0x131) 原 items 循环之后，包尾追加独立段：
+		//     [short repurchaseCount] + ×{ int itemId, short qty, int price, int position }
+		//   position = items.size() + index；BUY 时作为 slot 回传，服务端据此路由回购分支。
+		//   count 是独立 short，不改上面的 items count（size），保证老包零回归。
+		// 零回归：老服务端不发此段 → available()==0 → 直接走旧 skip 循环，UIShop 回购列表为空。
+		// 防臆造/防崩：每段读取前逐字段校验 available()，任何不足即停止解析（不越界读、不抛 PacketError）。
+		constexpr size_t REPURCHASE_ENTRY_BYTES = 4 + 2 + 4 + 2; // itemId(i32)+qty(i16)+price(i32)+position(i16)
+		if (recv.available() >= 2)
+		{
+			int16_t repurchaseCount = recv.read_short();
+			if (repurchaseCount < 0)
+				repurchaseCount = 0;
+
+			for (int16_t i = 0; i < repurchaseCount; i++)
+			{
+				if (recv.available() < REPURCHASE_ENTRY_BYTES)
+				{
+					LOG(LOG_WARN, "[SHOP] repurchase tail truncated at entry " << i
+						<< "/" << repurchaseCount << " avail=" << recv.available());
+					break;
+				}
+
+				int32_t itemId = recv.read_int();
+				int16_t qty = recv.read_short();
+				int32_t price = recv.read_int();
+				int16_t position = recv.read_short();
+
+				shop.add_repurchase(itemId, qty, price, position);
+			}
+
+			LOG(LOG_INFO, "[SHOP] repurchase tail parsed count=" << repurchaseCount
+				<< " items=" << size << " remaining=" << recv.available());
+		}
+		else
+		{
+			LOG(LOG_INFO, "[SHOP] no repurchase tail (legacy shop packet), avail=" << recv.available());
+		}
+
 		while (recv.available())
 			recv.skip_byte();
 		// Shop UI 已刷，不 tip

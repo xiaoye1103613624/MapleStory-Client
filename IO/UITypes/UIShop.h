@@ -48,6 +48,9 @@ namespace ms
 		void reset(int32_t npcid);
 		void add_item(int32_t id, int32_t price, int32_t pitch, int32_t time, int16_t buyable);
 		void add_rechargable(int32_t id, int32_t price, int32_t pitch, int32_t time, int16_t chargeprice, int16_t buyable);
+		// 2026-12-01 原生回购：OPEN_NPC_SHOP(0x131) 包尾 repurchase 段逐条写入。
+		// position = shop.items.size() + index，BUY 时作为 slot 回传（服务端据此路由回购）。
+		void add_repurchase(int32_t id, int16_t qty, int32_t price, int16_t position);
 
 		void modify(InventoryType::Id type);
 
@@ -58,6 +61,8 @@ namespace ms
 		void clear_tooltip();
 		void show_item(int16_t slot, bool sale);
 		void changeselltab(InventoryType::Id tab);
+		// 切换左栏「全部 / 回购」tab；只换数据源与选中态，不重建窗口。
+		void change_buytab(bool repurchase);
 		int16_t slot_by_position(int16_t y);
 		uint16_t tabbyinventory(InventoryType::Id type);
 		void exit_shop();
@@ -92,6 +97,10 @@ namespace ms
 			SELL6,
 			SELL7,
 			SELL8,
+			// 2026-12-01 左栏「全部 / 回购」tab（放在 BUY0..SELL8 之后，避开现有
+			// send_cursor 里的 BUY_ITEM..CASH / OVERALL..CASH 连续区间判断）。
+			TAB_ALL,
+			TAB_REPURCHASE,
 			NUM_BUTTONS
 		};
 
@@ -113,6 +122,15 @@ namespace ms
 		int16_t sell_width;
 
 		BoolPair<Texture> checkBox;
+
+		// 2026-12-01 原生回购 UI 素材：192 Shop2.img/Shop2/repurchaseInfo（245×77）。
+		// resolve() 读独立 img（[] 不拆斜杠）；节点缺失时纹理无效 → 回退文字「回购」，绝不崩。
+		Texture repurchase_info;
+		// 回购 tab 标签兜底文字（素材缺失时用），"全部" tab 用文字常驻。
+		Text tab_all_label;
+		Text tab_repurchase_label;
+		// 当前左栏数据源：false=原 NPC 货品（全部），true=回购列表。
+		bool buy_tab_repurchase;
 
 		bool rightclicksell;
 
@@ -178,6 +196,48 @@ namespace ms
 		};
 
 		BuyState buystate;
+
+		// 2026-12-01 原生回购条目：复用 BuyItem 的 icon/name/price 渲染，
+		// 额外记录服务端下发的 position（= items.size()+index）作为 BUY slot。
+		class RepurchaseItem
+		{
+		public:
+			RepurchaseItem(Texture cur, int32_t i, int16_t q, int32_t p, int16_t pos);
+
+			void draw(Point<int16_t> position) const;
+			int32_t get_id() const;
+			int16_t get_qty() const;
+			int16_t get_position() const;
+
+		private:
+			Texture icon;
+			Texture currency;
+			int32_t id;
+			int16_t qty;
+			int32_t price;   // 服务端下发的回购单价（构造参数 p），用于价格标签与买回校验。
+			int16_t position;
+			Text namelabel;
+			Text pricelabel;
+		};
+
+		// 回购列表状态：与 BuyState 同构（offset/lastslot/selection/draw/buy），
+		// 但 buy() 用 get_position() 作为 slot，走服务端回购路由。
+		struct RepurchaseState
+		{
+			std::vector<RepurchaseItem> items;
+			int16_t offset;
+			int16_t lastslot;
+			int16_t selection;
+
+			void reset();
+			void draw(Point<int16_t> position, const Texture& selected) const;
+			void show_item(int16_t slot);
+			void add(RepurchaseItem item);
+			void buy() const;
+			void select(int16_t selected);
+		};
+
+		RepurchaseState repurchasestate;
 
 		struct SellState
 		{

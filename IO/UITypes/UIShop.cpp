@@ -68,6 +68,27 @@ namespace ms
 		buttons[Buttons::SELL_ITEM] = std::make_unique<MapleButton>(src["BtSell"]);
 		buttons[Buttons::EXIT] = std::make_unique<MapleButton>(src["BtExit"]);
 
+		// 2026-12-01 原生回购 tab 素材：独立 img Shop2.img/Shop2/repurchaseInfo。
+		// 注意 [] 不拆斜杠，必须 resolve()；节点缺失 → 无效纹理 → draw() 回退文字「回购」，不崩。
+		// 本端 UIShop 底板仍是 UIWindow.img/Shop（backgrnd 463×499），回购素材只是叠加的 tab 标签。
+		nl::node repurchase_node = nl::nx::UI.resolve("Shop2.img/Shop2/repurchaseInfo");
+		if (UiAssetResolve::usable(repurchase_node))
+		{
+			repurchase_info = Texture(repurchase_node);
+			LOG(LOG_INFO, "[SHOP] repurchaseInfo asset loaded dims="
+				<< repurchase_info.get_dimensions().x() << "x" << repurchase_info.get_dimensions().y());
+		}
+		else
+		{
+			LOG(LOG_INFO, "[SHOP] repurchaseInfo asset missing -> text fallback (tab still functional)");
+		}
+
+		tab_all_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT);
+		tab_all_label.change_text("全部");
+		tab_repurchase_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT);
+		tab_repurchase_label.change_text("回购");
+		buy_tab_repurchase = false;
+
 		Texture cben = src["checkBox"][0];
 		Texture cbdis = src["checkBox"][1];
 
@@ -118,6 +139,15 @@ namespace ms
 			Point<int16_t> pos(buy_x, item_y + item_step * (i - Buttons::BUY0));
 			Point<int16_t> dim(buy_width, item_height);
 			buttons[i] = std::make_unique<AreaButton>(pos, dim);
+		}
+
+		// 2026-12-01 左栏「全部 / 回购」tab 命中区：位于商品行上方（y≈94..118）。
+		// 用 AreaButton 隐形命中 + 自绘文字/素材，保证素材缺失时仍能点、能切。
+		{
+			int16_t tab_y = 94;
+			int16_t tab_h = 24;
+			buttons[Buttons::TAB_ALL] = std::make_unique<AreaButton>(Point<int16_t>(buy_x, tab_y), Point<int16_t>(60, tab_h));
+			buttons[Buttons::TAB_REPURCHASE] = std::make_unique<AreaButton>(Point<int16_t>(buy_x + 64, tab_y), Point<int16_t>(60, tab_h));
 		}
 
 		sell_x = 236;
@@ -181,7 +211,35 @@ namespace ms
 		// x=493 超出 463 宽底板 30px，是「金币没在白框里」的根因）。RIGHT 对齐。
 		mesolabel.draw(position + Point<int16_t>(452, 51));
 
-		buystate.draw(position, buy_selection);
+		// 2026-12-01 左栏「全部 / 回购」tab：tab 素材缺失时用文字兜底，
+		// 当前激活 tab 的标签用 MINESHAFT（深色），未激活用 GRAY（浅色），不重建窗口。
+		{
+			// 全部为相对窗口坐标（draw 时统一 +position），避免 position 被加两次。
+			int16_t tab_y = 94;
+			Point<int16_t> all_center(buy_x + 30, tab_y);
+			Point<int16_t> rep_center(buy_x + 94, tab_y);
+
+			if (repurchase_info)
+			{
+				// repurchaseInfo(245×77) 是 192 原生回购 tab 素材；本端 tab 条只有约 124×24，
+				// 直接按原尺寸画会压住前两行商品。这里等比缩放到 tab 条区域再画，作为两个 tab 的底图。
+				// 注：缩放/坐标为源码布局证据级推演，真机视觉未验（无真机点测），如需像素对齐按真机截图微调常量。
+				const int16_t strip_w = 124;
+				const int16_t strip_h = 24;
+				float sx = static_cast<float>(strip_w) / repurchase_info.width();
+				float sy = static_cast<float>(strip_h) / repurchase_info.height();
+				repurchase_info.draw(DrawArgument(position + Point<int16_t>(buy_x, tab_y), sx, sy));
+			}
+
+			// 颜色在 change_buytab()（非 const）里更新，draw 只读，避免在 const draw() 调非 const 方法。
+			tab_all_label.draw(position + all_center);
+			tab_repurchase_label.draw(position + rep_center);
+		}
+
+		if (buy_tab_repurchase)
+			repurchasestate.draw(position, buy_selection);
+		else
+			buystate.draw(position, buy_selection);
 		sellstate.draw(position, sell_selection);
 
 		buyslider.draw(position);
@@ -208,7 +266,12 @@ namespace ms
 		if (buy.contains(buttonid))
 		{
 			int16_t selected = buttonid - Buttons::BUY0;
-			buystate.select(selected);
+			// 2026-12-01 回购 tab：左栏行点击改走 repurchasestate，其 buy() 用服务端
+			// 下发的 position 作为 slot（>= items.size()），服务端据此路由回购分支。
+			if (buy_tab_repurchase)
+				repurchasestate.select(selected);
+			else
+				buystate.select(selected);
 			sellstate.selection = -1;
 
 			return Button::State::NORMAL;
@@ -262,6 +325,14 @@ namespace ms
 				changeselltab(InventoryType::Id::CASH);
 
 				return Button::State::IDENTITY;
+			case Buttons::TAB_ALL:
+				change_buytab(false);
+
+				return Button::State::PRESSED;
+			case Buttons::TAB_REPURCHASE:
+				change_buytab(true);
+
+				return Button::State::PRESSED;
 			}
 		}
 
@@ -456,7 +527,11 @@ namespace ms
 		{
 			// 原生商店快捷键 B = 购买当前选中商品：buy() 自带 selection/lastslot
 			// 守卫与「数量输入 / 二次确认」两条原生交互路径。
-			buystate.buy();
+			// 2026-12-01 回购 tab 时走 repurchasestate.buy()（slot=position 回购路由）。
+			if (buy_tab_repurchase)
+				repurchasestate.buy();
+			else
+				buystate.buy();
 		}
 		else if (keycode == 'S' || keycode == 's')
 		{
@@ -503,7 +578,12 @@ namespace ms
 	void UIShop::show_item(int16_t slot, bool buy)
 	{
 		if (buy)
-			buystate.show_item(slot);
+		{
+			if (buy_tab_repurchase)
+				repurchasestate.show_item(slot);
+			else
+				buystate.show_item(slot);
+		}
 		else
 			sellstate.show_item(slot);
 	}
@@ -546,6 +626,10 @@ namespace ms
 
 		buystate.reset();
 		sellstate.reset();
+		repurchasestate.reset();
+		// 每次 OPEN_NPC_SHOP（含回购成功后服务端重发的刷新包）都回到「全部」tab，
+		// 与 197/282 原生一致：刷新后默认展示 NPC 货品，回购列表数据已被 add_repurchase 重写。
+		change_buytab(false);
 
 		changeselltab(InventoryType::Id::EQUIP);
 
@@ -570,6 +654,29 @@ namespace ms
 		buystate.add(buyitem);
 
 		buyslider.setrows(5, buystate.lastslot);
+	}
+
+	void UIShop::add_repurchase(int32_t id, int16_t qty, int32_t price, int16_t position)
+	{
+		// 2026-12-01 原生回购：服务端 OPEN_NPC_SHOP 包尾每条 {itemId,qty,price,position}。
+		// 复用 meso 图标与 BuyItem 同款 icon/name/price 渲染（见 RepurchaseItem 构造）。
+		repurchasestate.add(RepurchaseItem(meso, id, qty, price, position));
+		LOG(LOG_INFO, "[SHOP] repurchase add id=" << id << " qty=" << qty
+			<< " price=" << price << " slot=" << position);
+	}
+
+	void UIShop::change_buytab(bool repurchase)
+	{
+		// 只切数据源与选中态，不重建窗口、不动 sellstate / 右栏。幂等，重复切换安全。
+		buy_tab_repurchase = repurchase;
+		buttons[Buttons::TAB_ALL]->set_state(repurchase ? Button::State::NORMAL : Button::State::PRESSED);
+		buttons[Buttons::TAB_REPURCHASE]->set_state(repurchase ? Button::State::PRESSED : Button::State::NORMAL);
+		tab_all_label.change_color(repurchase ? Color::Name::GRAY : Color::Name::MINESHAFT);
+		tab_repurchase_label.change_color(repurchase ? Color::Name::MINESHAFT : Color::Name::GRAY);
+		buystate.selection = -1;
+		repurchasestate.selection = -1;
+		LOG(LOG_INFO, "[SHOP] buy tab -> " << (repurchase ? "repurchase" : "all")
+			<< " rows=" << (repurchase ? repurchasestate.lastslot : buystate.lastslot));
 	}
 
 	int16_t UIShop::slot_by_position(int16_t y)
@@ -790,6 +897,114 @@ namespace ms
 	{
 		int16_t slot = selected + offset;
 
+		if (slot == selection)
+			buy();
+		else
+			selection = slot;
+	}
+
+	// ---------------------------------------------------------------------------
+	// 2026-12-01 原生回购 RepurchaseItem / RepurchaseState
+	// 渲染与 BuyItem 同构（icon + 名称 + 价格 + meso 图标），但记录服务端下发的
+	// position 作为 BUY slot；buy() 复用 NpcShopActionPacket(slot,itemid,qty,true)。
+	// ---------------------------------------------------------------------------
+	UIShop::RepurchaseItem::RepurchaseItem(Texture cur, int32_t i, int16_t q, int32_t p, int16_t pos)
+		: currency(cur), id(i), qty(q), price(p), position(pos)
+	{
+		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+		pricelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+
+		const ItemData& item = ItemData::get(id);
+		if (item.is_valid())
+		{
+			icon = ItemData::get_display_icon(item.get_id());
+			namelabel.change_text(item.get_name());
+		}
+
+		std::string mesostr = std::to_string(price);
+		string_format::split_number(mesostr);
+		pricelabel.change_text(mesostr + "meso");
+	}
+
+	void UIShop::RepurchaseItem::draw(Point<int16_t> pos) const
+	{
+		// 与 BuyItem::draw 完全一致的排布，保证回购行和商品行视觉同构。
+		icon.draw(pos + Point<int16_t>(0, 42));
+		namelabel.draw(pos + Point<int16_t>(40, 6));
+		currency.draw(pos + Point<int16_t>(38, 29));
+		pricelabel.draw(pos + Point<int16_t>(55, 24));
+	}
+
+	int32_t UIShop::RepurchaseItem::get_id() const { return id; }
+	int16_t UIShop::RepurchaseItem::get_qty() const { return qty; }
+	int16_t UIShop::RepurchaseItem::get_position() const { return position; }
+
+	void UIShop::RepurchaseState::reset()
+	{
+		items.clear();
+		offset = 0;
+		lastslot = 0;
+		selection = -1;
+	}
+
+	void UIShop::RepurchaseState::add(RepurchaseItem item)
+	{
+		items.push_back(item);
+		lastslot++;
+	}
+
+	void UIShop::RepurchaseState::draw(Point<int16_t> parentpos, const Texture& selected) const
+	{
+		for (int16_t i = 0; i < 9; i++)
+		{
+			int16_t slot = i + offset;
+			if (slot >= lastslot)
+				break;
+
+			auto itempos = Point<int16_t>(12, 116 + 40 * i);
+			if (slot == selection)
+				selected.draw(parentpos + itempos + Point<int16_t>(35, 8));
+			items[slot].draw(parentpos + itempos);
+		}
+	}
+
+	void UIShop::RepurchaseState::show_item(int16_t slot)
+	{
+		int16_t absslot = slot + offset;
+		if (absslot < 0 || absslot >= lastslot)
+			return;
+		UI::get().show_item(Tooltip::Parent::SHOP, items[absslot].get_id());
+	}
+
+	void UIShop::RepurchaseState::buy() const
+	{
+		if (selection < 0 || selection >= lastslot)
+			return;
+
+		const RepurchaseItem& item = items[selection];
+		int32_t itemid = item.get_id();
+		int16_t buyqty = item.get_qty();
+		// 关键：slot 用服务端 position（= shop.items.size()+index），>= items.size()，
+		// 服务端 NPCShopHandler 据此走 repurchase 分支（197 MapleShop.java:121 同构）。
+		int16_t slot = item.get_position();
+		if (buyqty < 1)
+			buyqty = 1;
+
+		LOG(LOG_INFO, "[SHOP] repurchase BUY slot=" << slot << " id=" << itemid << " qty=" << buyqty);
+
+		// 复用原生二次确认路径；BUY mode 不变，slot 越界即回购路由。
+		constexpr const char* question = "Are you sure you want to buy it back?";
+		auto ondecide = [slot, itemid, buyqty](bool yes)
+		{
+			if (yes)
+				NpcShopActionPacket(slot, itemid, buyqty, true).dispatch();
+		};
+		UI::get().emplace<UIYesNo>(question, ondecide);
+	}
+
+	void UIShop::RepurchaseState::select(int16_t selected)
+	{
+		int16_t slot = selected + offset;
 		if (slot == selection)
 			buy();
 		else
