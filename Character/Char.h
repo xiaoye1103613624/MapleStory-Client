@@ -198,6 +198,9 @@ namespace ms
 
 	private:
 		Text namelabel;
+		// Q1 战力行：名字下方居中，字号 A11M（小于名字的 A13M）。
+		Text combatpowerlabel;
+		int64_t combat_power = 0;
 		ChatBalloon chatballoon;
 		EffectLayer effects;
 		// follow=false 的世界锚定粒子：上一帧位置，用于算出本帧 movement 抵消。

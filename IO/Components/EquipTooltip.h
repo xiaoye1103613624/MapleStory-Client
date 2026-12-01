@@ -268,6 +268,8 @@ namespace ms
 		// 原生 tip 里没有这一行），已整段移除，不再保留绘制字段。
 		EnumMap<EquipStat::Id, BodyLine> statlabels;
 		EnumMap<EquipStat::Id, BodyLine> statlabels_preview;
+		// Q3 简化战力估算行（装备战力 +N），主窗属性区末尾显示。
+		BodyLine combatpower;
 		// 悬停 tip：相对已装备的差值（正绿/负红），画在属性行右侧。
 		EnumMap<EquipStat::Id, Text> statdeltas;
 		// 对比 tip：同口径差值，避免只看右侧时丢颜色。

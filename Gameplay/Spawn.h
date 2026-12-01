@@ -159,5 +159,6 @@ namespace ms
 		int8_t stance;
 		Point<int16_t> position;
 		LookEntry look;
+		int32_t combat_power;
 	};
 }

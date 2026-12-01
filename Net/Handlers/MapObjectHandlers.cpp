@@ -422,7 +422,7 @@ namespace ms
 		}
 
 		Stage::get().get_chars().spawn(
-			{ cid, look, level, job, name, stance, position }
+			{ cid, look, level, job, name, stance, position, combat_power }
 		);
 		// team 供竞技场分队着色；CharSpawn 尚无该字段（波 2 后续切片接入），
 		// 本包至少不再错位。

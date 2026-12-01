@@ -243,6 +243,9 @@ namespace ms
 
 	std::unique_ptr<MapObject> CharSpawn::instantiate() const
 	{
-		return std::make_unique<OtherChar>(cid, look, level, job, name, stance, position);
+		auto character = std::make_unique<OtherChar>(cid, look, level, job, name, stance, position);
+		// Q1 远端玩家战力：spawn 包尾追加的 int32，服务端权威计算。
+		character->set_combat_power(combat_power);
+		return character;
 	}
 }

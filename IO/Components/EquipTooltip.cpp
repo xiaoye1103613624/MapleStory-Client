@@ -2134,6 +2134,13 @@ namespace ms
 			pos.shift_y(stat_y);
 		}
 
+		// Q3 简化战力行：属性区末尾，与 statlabels 同一居中口径。
+		if (!combatpower.empty())
+		{
+			combatpower.draw(pos);
+			pos.shift_y(stat_y);
+		}
+
 		// 197 武器突破上限行：紧跟金锤子之后，与 height 里的 LINE_STEP 补偿一一对应。
 		if (has_breakthrough_line)
 		{

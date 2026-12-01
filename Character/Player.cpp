@@ -27,6 +27,7 @@
 #include "../Data/SkillData.h"
 #include "../Data/WeaponData.h"
 #include "../Data/SetItemData.h"
+#include "../Util/CombatPower.h"
 #include "../Data/SkillData.h"
 #include "../IO/UI.h"
 #include "../Gameplay/Stage.h"
@@ -318,6 +319,10 @@ namespace ms
 			active_buffs.apply_buff(stats, buff.stat, buff.value);
 
 		stats.close_totalstats();
+
+		// Q1 本地玩家战力：用与服务端 CombatPowerCalculator 对齐的官方完整版公式，
+		// 从本地 CharStats 计算，脚下名牌与远端玩家同源展示。
+		set_combat_power(CombatPower::calculate(stats, stats.get_job(), weapontype));
 
 		if (auto statsinfo = UI::get().get_element<UIStatsInfo>())
 			statsinfo->update_all_stats();

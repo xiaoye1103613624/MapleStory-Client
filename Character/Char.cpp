@@ -100,6 +100,12 @@ namespace ms
 
 		// If ever changing code for namelabel confirm placements with map 10000
 		namelabel.draw(absp + Point<int16_t>(0, -4));
+		// Q1 战力行：名字下方居中，字号 A11M < 名字 A13M。
+		// Text::Alignment::CENTER 的绘制原点即水平中心（GraphicsGL LayoutBuilder），
+		// 与名字同一 x 锚点 absp.x()；y 下移 namelabel.height()+2 避免叠字。
+		if (!combatpowerlabel.empty())
+			combatpowerlabel.draw(absp + Point<int16_t>(0,
+				static_cast<int16_t>(namelabel.height() - 4 + 2)));
 		chatballoon.draw(absp - Point<int16_t>(0, 85));
 
 		effects.drawabove(absp, alpha);

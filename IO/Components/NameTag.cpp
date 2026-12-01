@@ -297,6 +297,10 @@ namespace ms
 		name.t.draw(DrawArgument(position + Point<int16_t>(0, -1), outline));
 		name.b.draw(DrawArgument(position + Point<int16_t>(0, 1), outline));
 		name.inner.draw(DrawArgument(position, label));
+
+		if (!combatpowerlabel.empty())
+			combatpowerlabel.draw(position + Point<int16_t>(0,
+				static_cast<int16_t>(name.height() + 2)));
 	}
 
 	void NameTag::set_selected(bool s)

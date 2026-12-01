@@ -109,6 +109,9 @@ namespace ms
 		void draw_label(Point<int16_t> position) const;
 
 		OutlinedText name;
+		// Q1 战力行：Text 即可（角色选择界面无 tinted 底板色需求）。
+		Text combatpowerlabel;
+		int64_t combat_power = 0;
 		BoolPair<Frame> frames;
 		Color label;
 		bool tinted;
