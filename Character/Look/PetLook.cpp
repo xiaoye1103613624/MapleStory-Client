@@ -74,8 +74,11 @@ namespace ms
 	{
 		Point<int16_t> absp = phobj.get_absolute(viewx, viewy, alpha);
 
+		// 2026-12-01：act 表情/动作优先（MinMS draw 同口径），播完回 stance。
+		if (act_active)
+			act_anim.draw(DrawArgument(absp, flip), alpha);
 		// 原生：待机时荒废度低走 hungry 动画（MinMS draw 同口径）。
-		if (stance == Stance::STAND && hungry && has_hungry_anim)
+		else if (stance == Stance::STAND && hungry && has_hungry_anim)
 			hungry_anim.draw(DrawArgument(absp, flip), alpha);
 		else
 			animations[stance].draw(DrawArgument(absp, flip), alpha);
@@ -206,10 +209,34 @@ namespace ms
 			const double stepped = Constants::TIMESTEP * rate;
 			anim_step = static_cast<uint16_t>(std::max(3.0, stepped));
 		}
+		// 2026-12-01：act 表情动画推进，播完自动回 stance（MinMS update_animation）。
+		if (act_active)
+		{
+			act_anim.update(anim_step);
+			act_elapsed = static_cast<uint16_t>(act_elapsed + anim_step);
+			if (act_elapsed >= act_duration)
+				act_active = false;
+			return;
+		}
 		if (stance == Stance::STAND && hungry && has_hungry_anim)
 			hungry_anim.update(anim_step);
 		else
 			animations[stance].update(anim_step);
+	}
+
+	// 2026-12-01：act(0..9) 表情/动作——照 MinMS PetLook.cpp:337-356。
+	// act 字符串来自 PetData::get_command_act，查 item/Pet/<id>.img/<act>。
+	void PetLook::play_act(const std::string& act)
+	{
+		if (act.empty())
+			return;
+		nl::node src = nl::nx::Item["Pet"][std::to_string(itemid) + ".img"][act];
+		if (!src)
+			return;
+		act_anim = Animation(src, 0, false, true);
+		act_duration = act_anim.total_delay();
+		act_elapsed = 0;
+		act_active = act_duration > 0;
 	}
 
 	void PetLook::set_position(int16_t x, int16_t y)

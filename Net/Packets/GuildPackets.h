@@ -117,6 +117,24 @@ namespace ms
 		}
 	};
 
+	// 2026-12-01：改公会5段职衔名（服务端 GuildOperationHandler case 0x0D :198-209，
+	// 连续 readString()×5；会长 rank==1 才可改）。
+	class GuildChangeRankTitlePacket : public OutPacket
+	{
+	public:
+		GuildChangeRankTitlePacket(const std::string& r0, const std::string& r1,
+			const std::string& r2, const std::string& r3, const std::string& r4)
+			: OutPacket(OutPacket::Opcode::GUILD_OPERATION)
+		{
+			write_byte(0x0D);
+			write_string(r0);
+			write_string(r1);
+			write_string(r2);
+			write_string(r3);
+			write_string(r4);
+		}
+	};
+
 	// Opcode: DENY_GUILD_REQUEST(127 / 0x7F) — string inviter/guild name
 	class DenyGuildRequestPacket : public OutPacket
 	{

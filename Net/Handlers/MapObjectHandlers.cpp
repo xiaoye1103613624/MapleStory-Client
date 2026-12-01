@@ -404,14 +404,25 @@ namespace ms
 
 		// 其后是 crush/friendship/marriage ring、新年卡、byte0 byte0，最后 byte(team)。
 		// ring 块变长且无显式计数，逐块解析需要完整 ring 语义（波 2 不做）；
-		// team 是**包尾最后一字节**（PC:2056 return p 前唯一写入），直接从尾部取，
+		// team 原为包尾最后一字节（PC:2056 return p 前唯一写入）；Q1 起服务端在
+		// team 后追加 int combatPower，故 team 变为倒数第 5 字节，从尾部倒取，
 		// 不受中段长度影响。中段先跳过。
 		int8_t team = 0;
+		int32_t combat_power = 0;
 
-		if (recv.length() >= 3)
+		// Q1 协议对齐（服务端 spawnPlayerMapObject，PacketCreator.java:2438-2441）：
+		// 尾部固定 byte0 byte0 byte(team) 后，服务端追加 writeInt(combatPower)。
+		// 因此 team = 倒数第 5 字节，战力 int32 = 倒数 4~1 字节。
+		// 注意：这里是从包尾倒取，不是顺序读；skip(8)/skip(43)/skip(61) 一个字节都不动。
+		if (recv.length() >= 5)
 		{
-			// 尾部三字节固定：byte0（newyear 后再一个 0）byte0 team —— 实际为
-			// [ring 区...][byte 0][byte 0][byte team]；只保证 team 取到包尾。
+			recv.skip(recv.length() - 5);
+			team = recv.read_byte();
+			combat_power = recv.read_int();
+		}
+		else if (recv.length() >= 3)
+		{
+			// 旧服务端（未追加 cp 字段）兜底：仅取末尾 team，战力保持 0 → 不显示。
 			recv.skip(recv.length() - 1);
 			team = recv.read_byte();
 		}
@@ -1254,9 +1265,12 @@ namespace ms
 				// s9 petChat(playerId, index, 0, act, text, balloon)：气泡在宠物旁，
 				// 不是主人头上；act(0..9) 为宠物表情动作，当前仅气泡落地。
 				character->pet_speak(static_cast<uint8_t>(index), text);
+				// 2026-12-01：act(0..9) 表情/动作——angel OnAction 原生消费。
+				// 尝试 Pet/<id>.img/<act> 动画节点，有则播放（play_act 内部守卫缺失节点），
+				// 无则保持 stance，不臆造映射。
+				character->play_pet_act(static_cast<uint8_t>(index), act);
 			}
 		}
-		(void)act;
 	}
 
 	void PetNameChangeHandler::handle(InPacket& recv) const
@@ -1270,9 +1284,8 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		if (auto character = Stage::get().get_character(cid))
-			character->rename_pet(static_cast<uint8_t>(slot), name);
-		// 宠物名已改，不 tip
-		(void)tag;
+			character->rename_pet(static_cast<uint8_t>(slot), name, tag);
+		// 2026-12-01：tag 已作为名字牌开关注入 PetLook（此前 (void)tag 丢弃）。
 	}
 
 	void PetCommandHandler::handle(InPacket& recv) const

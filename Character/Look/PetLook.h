@@ -85,8 +85,13 @@ namespace ms
 		void set_stance(uint8_t stancebyte);
 		void set_name(const std::string& nm);
 		// 宠物说话：s9 PetChatHandler 广播 (cid, index, 0, act, text, balloon)；
-		// 气泡画在宠物自身上方而非主人（原生行为），act 仅作动作预留。
+		// 气泡画在宠物自身上方而非主人（原生行为）。
 		void speak(const std::string& line);
+		// 2026-12-01：act(0..9) 宠物表情/动作——照 MinMS PetLook::play_act，
+		// 查 item/Pet/<id>.img/<act> 动画，播完回 stance。
+		void play_act(const std::string& act);
+		// 2026-12-01：改名包 tag(bool) = 名字牌开关（angel OnNameChanged / s9 hasPetNameTag）。
+		void set_name_tag(bool on) { has_name_tag = on; }
 		// 饱食度变化（荒废度）：原生 hungry 时待机走 stand0 之外的饿动画。
 		void set_hungry(bool hungry);
 		// attribute 位掩码：OWNER_SPEED 位让宠物跟主人速度。
@@ -120,7 +125,12 @@ namespace ms
 		bool hungry = false;
 		bool has_hungry_anim = false;        // src["hungry"] 是否存在
 		uint16_t attribute = 0;              // PetAttribute 位掩码（OWNER_SPEED 等）
-		Animation hungry_anim;               // 饿了时的待机替代动画（src["hungry"]）
+		Animation hungry_anim;               // 饿了时的待机替代动画（src["hungry"])
+		// 2026-12-01：act 表情动画三件套（MinMS PetLook.h:163-166）。
+		Animation act_anim;
+		uint16_t act_duration = 0;
+		uint16_t act_elapsed = 0;
+		bool act_active = false;
 
 		EnumMap<Stance, Animation> animations;
 		PhysicsObject phobj;

@@ -146,7 +146,8 @@ namespace ms
 		// Update pet position/stance from MOVE_PET
 		void move_pet(uint8_t index, Point<int16_t> pos, uint8_t stance);
 		// Rename pet nametag from PET_NAME_CHANGE
-		void rename_pet(uint8_t index, const std::string& name);
+		void rename_pet(uint8_t index, const std::string& name, bool name_tag = false); // 2026-12-01：tag 名牌开关
+		void play_pet_act(uint8_t index, int8_t act); // 2026-12-01：act 表情/动作 // 2026-12-01：tag 名牌开关
 		// Pet chat balloon from PET_CHAT (bubble over the pet, not the owner).
 		void pet_speak(uint8_t index, const std::string& line);
 
@@ -154,6 +155,11 @@ namespace ms
 		bool getflip() const;
 		// Return the name of this character
 		std::string get_name() const;
+
+		// Q1 战力名牌：脚下名字下方第二行。有战力数据才画（cp<=0 视为未知）。
+		// 远端角色从 spawn 包尾 read_int 灌入；本地玩家从 CharStats 用官方公式算。
+		void set_combat_power(int64_t combat_power);
+		int64_t get_combat_power() const;
 
 		// Return if the char is in the Char::State::SIT state
 		bool is_sitting() const;

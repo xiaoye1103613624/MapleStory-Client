@@ -866,6 +866,26 @@ namespace ms
 			{
 				button_pressed(Buttons::BT_TAB_PARTY_SEARCH);
 			}
+			else if (keycode == 'T' || keycode == 't')
+			{
+				// 2026-12-01：公会5段职衔编辑（服务端 GuildOperationHandler case 0x0D）。
+				// 仅公会页签 + 会长(my_rank==1)可达；用 UIEnterString 物理键盘输入，
+				// 5 段用 '|' 分隔，避免新增无资源的按钮贴图。
+				if (tab == Tab::GUILD && self_guild_rank() == 1)
+				{
+					UI::get().emplace<UIEnterString>(u8"输入5段职衔（用 | 分隔，例：会长|副会长|精英|会员|见习）",
+						[](std::string ranks) {
+							std::string r[5]; int n = 0; std::string cur;
+							for (size_t i = 0; i <= ranks.size(); ++i) {
+								if (i == ranks.size() || (ranks[i] == '|' && n < 4)) { r[n++] = cur; cur.clear(); }
+								else cur += ranks[i];
+							}
+							while (n < 5) r[n++].clear();
+							GuildChangeRankTitlePacket(r[0], r[1], r[2], r[3], r[4]).dispatch();
+							LOG(LOG_DEBUG, "UIUserList: GuildChangeRankTitle sent");
+						}, 200, true);
+				}
+			}
 			else if (keycode == 'W' || keycode == 'w')
 			{
 				// Angel SetWhisperTarget+StartChat：有名 → ChatBar 密语频道；无名 → 提示用物理键盘。

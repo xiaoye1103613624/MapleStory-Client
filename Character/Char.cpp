@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "Char.h"
+#include "../Util/Locale.h"
 #include "../Graphics/TintContext.h"
 #include "../Audio/Audio.h"
 
@@ -35,6 +36,29 @@ namespace ms
 	constexpr float HIDDEN_ALPHA = 0.4f;
 
 	Char::Char(int32_t o, const CharLook& lk, const std::string& name) : MapObject(o), look(lk), look_preview(lk), namelabel(Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name)), ring_prev_position() {}
+
+	// Q1 战力名牌：名称下方第二行，居中，字号 A11M < 名字 A13M。
+	// <=0 视为「无战力数据」（旧服务端未追加 cp 字段时保持不显示，避免误显 0）。
+	void Char::set_combat_power(int64_t combat_power_value)
+	{
+		combat_power = combat_power_value;
+
+		if (combat_power > 0)
+		{
+			// text_or：locale 缺键回退中文文案，避免名牌显示原始键名。
+			const std::string label = Locale::text_or("equip.label_combatpower", "战力")
+				+ ": " + std::to_string(combat_power);
+			combatpowerlabel = Text(Text::Font::A11M, Text::Alignment::CENTER,
+				Color::Name::WHITE, label);
+		}
+		else
+			combatpowerlabel = Text();
+	}
+
+	int64_t Char::get_combat_power() const
+	{
+		return combat_power;
+	}
 
 	void Char::draw(double viewx, double viewy, float alpha) const
 	{
@@ -489,13 +513,26 @@ namespace ms
 		pets[index].set_stance(stance);
 	}
 
-	void Char::rename_pet(uint8_t index, const std::string& name)
+	void Char::rename_pet(uint8_t index, const std::string& name, bool name_tag)
 	{
 		if (index > 2)
 			return;
 		if (pets[index].get_itemid() == 0)
 			return;
 		pets[index].set_name(name);
+		// 2026-12-01：改名包 tag(bool)=名字牌开关（angel OnNameChanged / s9 hasPetNameTag）。
+		pets[index].set_name_tag(name_tag);
+	}
+
+	void Char::play_pet_act(uint8_t index, int8_t act)
+	{
+		if (index > 2 || act < 0)
+			return;
+		if (pets[index].get_itemid() == 0)
+			return;
+		// 2026-12-01：act 数值→字符串节点名，play_act 内部查 Pet/<id>.img/<act>，
+		// 节点不存在则静默（不臆造映射，对齐"有资源才播"）。
+		pets[index].play_act(std::to_string(static_cast<int32_t>(act)));
 	}
 
 	void Char::pet_speak(uint8_t index, const std::string& line)
