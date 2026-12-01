@@ -44,8 +44,6 @@ namespace ms
         const int32_t code = recv.read_int();
         const int64_t inv_id = static_cast<int64_t>(recv.read_int()); // 服务端 writeInt(invId)
         UIAuctionState::get().set_message(mode, code, inv_id);
-
-        LOG(LOG_DEBUG, "[DBG-AUC] message mode=" << mode << " code=" << code << " invId=" << inv_id);
     }
 
     void AuctionListHandler::handle(InPacket& recv) const
@@ -87,7 +85,6 @@ namespace ms
             state.home_list = std::move(rows);
             ++state.home_seq;
         }
-        LOG(LOG_DEBUG, "[DBG-AUC] list subMode=" << submode << " count=" << count);
     }
 
     void AuctionSellListHandler::handle(InPacket& recv) const
@@ -116,9 +113,10 @@ namespace ms
         }
 
         auto& state = UIAuctionState::get();
-        state.home_list = std::move(rows); // 0x3752 简表按在售首页处理
-        ++state.home_seq;
-        LOG(LOG_DEBUG, "[DBG-AUC] sell list count=" << count);
+        // 2026-12-01：0x3752 是模式 50 出售窗口快照，独立落到 sell_list，
+        // 不再塞进 home_list（那会覆盖在售首页数据——原实现是移植占位 bug）。
+        state.sell_list = std::move(rows);
+        ++state.sell_seq;
     }
 
     void AuctionCompleteListHandler::handle(InPacket& recv) const
@@ -154,7 +152,6 @@ namespace ms
         auto& state = UIAuctionState::get();
         state.complete_list = std::move(rows);
         ++state.complete_seq;
-        LOG(LOG_DEBUG, "[DBG-AUC] complete count=" << count);
     }
 
     void AuctionBuyResultHandler::handle(InPacket& recv) const
@@ -171,6 +168,5 @@ namespace ms
         state.buy_price = price;
         state.buy_inv_id = inv_id;
         ++state.buy_seq;
-        LOG(LOG_DEBUG, "[DBG-AUC] buyResult code=" << code << " price=" << price << " invId=" << inv_id);
     }
 }

@@ -7,9 +7,12 @@
 //                 int hours + byte inv + short slot + short unk + int cash
 //   mode=12 下架：int mode + int invId（服务端 readInt）
 //   mode=20 购买：int mode + int invId + long price
+//   mode=21 数量购买：int mode + int invId + int count + long unitPrice（服务端 handleBuyCount）
 //   mode=30/31 领取：int mode + int invId
 //   mode=40/41 搜索：int mode + byte subMode + int state + string str1 + string str2
 //                   （服务端 readByte + readInt + readAscii×2；简单处理）
+//   mode=1 离开 / mode=50 出售窗口 / mode=51 完成窗口：仅 int mode，无额外载荷
+//   mode=11 重新上架：int mode + int invId
 //
 //  注意：invId 服务端用 writeInt 写出（AuctionHandler.message 第 321 行），
 //  客户端按 int32 发送，不要写成 long —— 这是 exp 4B/8B 教训的另一面。
@@ -30,6 +33,32 @@ namespace ms
         static AuctionActionPacket enter()
         {
             return AuctionActionPacket(0);
+        }
+
+        // mode=1 离开拍卖（2026-12-01）：单机语义，仅 int mode，服务端回成功包；面板由本地 deactivate 关闭。
+        static AuctionActionPacket leave()
+        {
+            return AuctionActionPacket(1);
+        }
+
+        // mode=51 完成窗口（2026-12-01）：仅 int mode，服务端回 0x3753 完成列表。
+        static AuctionActionPacket complete_window()
+        {
+            return AuctionActionPacket(51);
+        }
+
+        // mode=50 出售窗口（2026-12-01）：仅 int mode，服务端回 0x3752 出售列表。
+        static AuctionActionPacket sell_window()
+        {
+            return AuctionActionPacket(50);
+        }
+
+        // mode=11 重新上架（2026-12-01）：int invId（服务端 handleRelist readInt）。
+        static AuctionActionPacket relist(int32_t inv_id)
+        {
+            AuctionActionPacket p(11);
+            p.write_int(inv_id);
+            return p;
         }
 
         // mode=10 上架：bargain(可讲价) / itemId / quantity / meso(单价)
@@ -65,6 +94,17 @@ namespace ms
             AuctionActionPacket p(20);
             p.write_int(inv_id);
             p.write_long(price);
+            return p;
+        }
+
+        // mode=21 数量购买（2026-12-01）：int invId + int count + long unitPrice
+        // （服务端 handleBuyCount 读序：readInt invId / readInt count / readLong 单价）。
+        static AuctionActionPacket buy_count(int32_t inv_id, int32_t count, int64_t unit_price)
+        {
+            AuctionActionPacket p(21);
+            p.write_int(inv_id);
+            p.write_int(count);
+            p.write_long(unit_price);
             return p;
         }
 

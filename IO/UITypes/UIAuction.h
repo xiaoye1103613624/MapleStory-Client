@@ -16,6 +16,7 @@
 #include "../../Graphics/Text.h"
 #include "../../Graphics/Texture.h"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -67,9 +68,17 @@ namespace ms
             int64_t meso_or_bid = 0;
         };
 
-        // 当前视图：0=首页在售（home），1=行情（quotes），2=完成（complete）
+        // 当前视图：0=首页在售（home），1=行情（quotes），2=完成（complete），3=出售窗口（sell，2026-12-01）
         uint8_t view = 0;
         int16_t scroll = 0;
+
+        // 2026-12-01 双击数量购买：单击行仍发 mode20（原行为不变），
+        // 双击同一行则在时限内取消单击、弹 SoftKey 输数量 → mode21。
+        static constexpr int DOUBLE_CLICK_MS = 300;
+        bool pending_click = false;
+        int64_t pending_inv_id = 0;
+        int64_t pending_price = 0;
+        std::chrono::steady_clock::time_point pending_since{};
         static constexpr int16_t ROW_H = 32;
         static constexpr int16_t LIST_X = 24;
         static constexpr int16_t LIST_Y = 70;
@@ -88,5 +97,9 @@ namespace ms
         int16_t row_at(Point<int16_t> cursorpos) const;
         void do_home_search();
         void do_market_search();
+        void do_list_selected();   // 2026-11-30：BtSlotUI 上架——读背包选中态 + SoftKey 输单价 → 发上架包
+        void do_sell_window();     // 2026-12-01：模式 50 出售窗口——发包 + 切 view 3
+        void do_buy_count(int64_t inv_id, int64_t unit_price); // 2026-12-01：模式 21 数量购买——SoftKey 输数量
+        void do_relist(int64_t inv_id);   // 2026-12-01：模式 11 重新上架——对 status=4 的历史条目发包裹活
     };
 }

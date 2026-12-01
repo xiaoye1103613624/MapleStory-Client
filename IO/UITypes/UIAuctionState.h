@@ -70,9 +70,12 @@ namespace ms
         // subMode 与服务端 MODE_SEARCH_HOME(40)/MODE_SEARCH_QUOTES(41) 对齐。
         std::vector<AuctionEntry> home_list;
         std::vector<AuctionEntry> quotes_list;
+        // 2026-12-01：0x3752 出售窗口独立列表（模式 50），不再混入 home_list。
+        std::vector<AuctionEntry> sell_list;
         int32_t last_list_submode = 0;
         uint32_t home_seq = 0;
         uint32_t quotes_seq = 0;
+        uint32_t sell_seq = 0;
 
         // --- 0x3753 完成（下架/购买/领取）列表 ---
         std::vector<AuctionCompleteEntry> complete_list;
