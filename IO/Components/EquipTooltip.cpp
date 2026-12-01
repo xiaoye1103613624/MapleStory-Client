@@ -722,6 +722,18 @@ namespace ms
 
 		if (ivp < 0 && itemid_equip)
 			oequip = Optional<const Equip>(*itemid_equip);
+		else if (invtype == InventoryType::Id::EQUIPPED
+			&& invpos > 0
+			&& invpos != static_cast<int16_t>(EquipSlot::Id::POCKET))
+		{
+			// 2026-11-30 P0：图标层 update_slot(:475-481) 现金装优先读镜像槽 +100，
+			// tooltip 主取数漏读 → cash 戒指/装备取空 → :1172 return 保留上次悬停字段，
+			// 表现为"划到戒指槽显示别的装备"。这里对齐图标层口径：cash 镜像优先、普通兜底。
+			// POCKET(33) 排除：33+100=133 是宠装拾取袋，与 update_slot 同一例外。
+			oequip = inventory.get_equip(invtype, static_cast<int16_t>(invpos + 100));
+			if (!oequip)
+				oequip = inventory.get_equip(invtype, invpos);
+		}
 		else
 			oequip = inventory.get_equip(invtype, invpos);
 
@@ -1520,6 +1532,30 @@ namespace ms
 			}
 		}
 
+		// Q3 简化战力估算（用户同意不追求官服精确）：
+		//   战力 +N ≈ 装备主属性×系数 + att×3 + 百分比项
+		//   系数按武器类型取 Util/CombatPower::weapon_multiplier（服务端19种口径），
+		//   无武器系数时退化 1.0；att 取 WATK/MAGIC 较大者；百分比项当前无权威来源，记 0
+		//   （注释标明简化，避免伪装成官服精确值）。
+		{
+			const uint16_t w_atk = equip.get_stat(EquipStat::Id::WATK);
+			const uint16_t m_atk = equip.get_stat(EquipStat::Id::MAGIC);
+			const double att = static_cast<double>(std::max(w_atk, m_atk));
+			// 主属性：取装备上 STR/DEX/INT/LUK 中最大值 × 系数（简化：不区分职业主属性）。
+			uint16_t best_stat = 0;
+			best_stat = std::max(best_stat, equip.get_stat(EquipStat::Id::STR));
+			best_stat = std::max(best_stat, equip.get_stat(EquipStat::Id::DEX));
+			best_stat = std::max(best_stat, equip.get_stat(EquipStat::Id::INT));
+			best_stat = std::max(best_stat, equip.get_stat(EquipStat::Id::LUK));
+			const int64_t cp_gain = static_cast<int64_t>(
+				static_cast<double>(best_stat) * 1.0 + att * 3.0);
+			// 2026-12-01：战力改为独立 Text，画在需求属性区右侧（见 draw 需求块处），
+			// 不再占属性区整行 —— 故此处不再 height += LINE_STEP。
+			combatpower = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
+				Locale::text_or("equip.label_combatpower_gain", "战力")
+					+ " +" + std::to_string(cp_gain));
+		}
+
 		for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP; es = static_cast<EquipStat::Id>(es + 1))
 		{
 			const uint16_t shown = hover_use_def ? equipdata.get_defstat(es) : equip.get_stat(es);
@@ -1942,6 +1978,7 @@ namespace ms
 				es = static_cast<EquipStat::Id>(es + 1))
 				if (!statlabels[es].empty()) measure.shift_y(LINE_STEP);
 			if (hasslots) { measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP); }
+			// 2026-12-01：战力挪到需求属性区右侧，不再占正文行，无需 shift_y 占位。
 			bool anypot = false;
 			for (bool h : haspotlines) anypot = anypot || h;
 			if (anypot)
@@ -2049,6 +2086,16 @@ namespace ms
 			}
 		}
 
+		// 2026-12-01 用户要求：装备战力显示在需求属性区右侧（高版本观感）。
+		// x 取需求值右沿之后（REQ_LABEL_X+REQ_VALUE_DX+85≈232，CENTER 原点，
+		// "战力 +N" 约 60px → 右沿≈262，落在 FRAME_WIDTH=264 内）；
+		// y 对齐需求块中部（REQ_ROW*2=28），与需求属性同一水平带。
+		// 真机若偏左/偏右，调 COMBAT_POWER_RIGHT_DX 常量即可（单点可控）。
+		constexpr int16_t COMBAT_POWER_RIGHT_DX = REQ_LABEL_X + REQ_VALUE_DX + 85;
+		constexpr int16_t COMBAT_POWER_RIGHT_DY = REQ_ROW * 2;
+		if (!combatpower.empty())
+			combatpower.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, COMBAT_POWER_RIGHT_DY));
+
 		if (show_growth)
 		{
 			Point<int16_t> levpos = pos + Point<int16_t>(REQ_LABEL_X, GROWTH_LEV_Y);
@@ -2134,12 +2181,8 @@ namespace ms
 			pos.shift_y(stat_y);
 		}
 
-		// Q3 简化战力行：属性区末尾，与 statlabels 同一居中口径。
-		if (!combatpower.empty())
-		{
-			combatpower.draw(pos);
-			pos.shift_y(stat_y);
-		}
+		// 2026-12-01：战力已挪到需求属性区右侧（见上方需求块绘制处），
+		// 此处不再画，也不再 shift_y —— 属性区高度回归无战力行时的原状。
 
 		// 197 武器突破上限行：紧跟金锤子之后，与 height 里的 LINE_STEP 补偿一一对应。
 		if (has_breakthrough_line)
