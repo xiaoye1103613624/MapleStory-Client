@@ -11,8 +11,10 @@
 #include "../IO/UITypes/UIDamageRank.h"
 #include "../IO/UITypes/UIBattleStats.h"
 #include "../IO/UITypes/UIAuction.h"
+#include "../IO/UITypes/UIMesoMarket.h"
 #include "../IO/UITypes/UIFamiliar.h"
 #include "../IO/UITypes/UIVMatrix.h"
+#include "../IO/UITypes/UIHexaMatrix.h"
 #include "../IO/UITypes/UIForce.h"
 #include "../IO/UITypes/UIGuildSkill.h"
 #include "../IO/UITypes/UIScrollQuality.h"
@@ -111,12 +113,17 @@ namespace ms
 				// 192 拍卖行：原生由 StatusBar 拍卖按钮打开；此处仅注册 builtin id，
 				// 按需求不挂侧栏图标（StatusBar 原生入口由后续 lead 接）。
 				add("auction", u8"拍卖行", "Auction", [] { UI::get().emplace<UIAuction>(); });
+			// 金币市场（192 CUIMesoMarketDlg 完整移植；@mesomarket / open_ui 入口，
+			// UIMesoMarket.img + C→S 0x3763 / S→C 0x3763..0x3765）。
+			add("mesomarket", u8"金币市场", "MesoMarket", [] { UI::get().emplace<UIMesoMarket>(); });
 				// 197 TMS280 精灵收藏：此处仅注册 builtin id（@familiar / open_ui），
 				// 按需求不挂侧栏图标（StatusBar 入口由 lead 后续接）。
 				add("familiar", u8"精灵收藏", "Familiar", [] { UI::get().emplace<UIFamiliar>(); });
 				// 197 TMS280 V 矩阵/核心：此处仅注册 builtin id（@vmatrix / open_ui），
 				// 按需求不挂侧栏图标（StatusBar/原生入口由 lead 后续接）。
 				add("vmatrix", u8"V 矩阵", "VMatrix", [] { UI::get().emplace<UIVMatrix>(); });
+				// 2026-11-30 六转 HEXA 矩阵（@hexa，UIHexaMatrix/HexaMatrixUI.img）
+				add("hexa", u8"HEXA 矩阵", "HexaMatrix", [] { UI::get().emplace<UIHexaMatrix>(); });
 				// 197 TMS280 神秘之力/奥术之力：此处仅注册 builtin id（@force / open_ui），
 				// 按需求不挂侧栏图标（StatusBar/原生入口由 lead 后续接）。
 				add("force", u8"神秘/奥术之力", "Force", [] { UI::get().emplace<UIForce>(); });

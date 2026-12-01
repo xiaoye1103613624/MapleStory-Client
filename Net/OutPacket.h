@@ -360,6 +360,10 @@ namespace ms
 			/// C→S 包体 = int mode + 按模式字段，详见 Net/Packets/AuctionPackets.h。
 			/// 与 S→C 0x3751（AUCTION_LIST）分属 In/Out 两张表，不冲突。
 			AUCTION_ACTION = 14161,
+			/// 金币市场 C→S（s9 RecvOpcode.MESO_MARKET_ACTION = 0x3763 = 14179）：
+			/// 包体 = int mode(3上架/21撤单/22领取/23查订单/24查book) + 按 mode 字段，
+			/// 详见 Net/Packets/MesoMarketPackets.h。与 S→C 0x3763..0x3765 分表不冲突。
+			MESO_MARKET_ACTION = 14179,
 			/// 197 TMS280 精灵收藏 C→S（RecvOpcode.FAMILIAR_ACTION = 0x3760 = 14176）：
 			/// 包体 = int mode(0进入/1召唤切换/2升级) + 按模式 int familiarId。
 			/// 详见 Net/Packets/FamiliarPackets.h；与 S→C 0x3761/0x3762 分属两张表。
@@ -390,10 +394,15 @@ namespace ms
 			/// 依据 192 UI_004.wz / UIWindow3.img/Inheritance + 197 语义（源装备消失）。
 			INHERIT_ACTION = 14231,
 			/// 2026-11-30 收纳背包 C→S（RecvOpcode.BAG_WINDOW = 0x3724 = 14116）：
-			/// 包体 = byte action(0 OPEN/1 WITHDRAW/2 DEPOSIT/3 MERGE/4 MOVE) + byte kind(0..4)
+			/// 包体 = byte action(0 OPEN/1 WITHDRAW/2 DEPOSIT/3 MERGE/4 MOVE
+			///        5 AUTO_COLLECT/6 SORT/7 EXPAND) + byte kind(0..4)
 			///        + WITHDRAW: short bagSlot / DEPOSIT: short invSlot / MOVE: short from,to。
+			///  5/6/7 均只带 kind，无额外字段（2026-12-01 扩展，见 BagPackets.h）。
 			/// 与 S→C 0x3725（PacketSwitch::BAG_WINDOW_SNAPSHOT）分属两张表。
-			BAG_WINDOW_ACTION = 14116
+			BAG_WINDOW_ACTION = 14116,
+			/// 2026-11-30 HEXA 矩阵 C→S（TMS282.5 CP0490 = 1168；用户拍板用原生号，两端统一）。
+			/// 包体 = int type + 变长字段（见 Net/Packets/HexaPackets.h）。
+			HEXA_ACTION = 0x0490
 		};
 
 	protected:

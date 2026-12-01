@@ -17,6 +17,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "UI.h"
 
+#include <fstream>  // 2026-11-30 诊断 ui_input_trace.log
+
 #include "UIStateCashShop.h"
 #include "UIStateGame.h"
 #include "UIStateLogin.h"
@@ -528,10 +530,13 @@ namespace ms
 				types.emplace_back(UIElement::Type::FAMILIAR);
 				// 197 V 矩阵：Esc 交由 UIVMatrix::send_key 关闭。
 				types.emplace_back(UIElement::Type::VMATRIX);
+				types.emplace_back(UIElement::Type::HEXAMATRIX);
 				// 197 神秘/奥术之力：Esc 交由 UIForce::send_key 关闭。
 				types.emplace_back(UIElement::Type::FORCE);
 				// 197 公会技能：Esc 交由 UIGuildSkill::send_key 关闭。
 				types.emplace_back(UIElement::Type::GUILDSKILL);
+				// 金币市场：Esc 交由 UIMesoMarket::send_key 关闭。
+				types.emplace_back(UIElement::Type::MESOMARKET);
 				// 197 强化卷品质：Esc 交由 UIScrollQuality::send_key 关闭。
 				types.emplace_back(UIElement::Type::SCROLLQUALITY);
 				// 2026-11-26 装备继承窗：Esc 交由 UIInheritance::send_key 关闭。

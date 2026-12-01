@@ -46,10 +46,12 @@
 #include "Handlers/AuctionHandlers.h"
 #include "Handlers/FamiliarHandlers.h"
 #include "Handlers/VCoreHandlers.h"
+#include "Handlers/HexaHandlers.h"
 #include "Handlers/ForceHandlers.h"
 #include "Handlers/GuildSkillHandlers.h"
 #include "Handlers/ScrollQualityHandlers.h"
 #include "Handlers/InheritHandlers.h"
+#include "Handlers/MesoMarketHandlers.h"
 
 #include "../Configuration.h"
 
@@ -480,6 +482,11 @@ namespace ms
 		AUCTION_SELL_LIST = 0x3752,
 		AUCTION_COMPLETE_LIST = 0x3753,
 		AUCTION_BUY_RESULT = 0x3754,
+		/// 金币市场 S→C（lead 2026-12-01 锁定；BOOK 与 C→S 0x3763 同值分表不冲突）。
+		/// 字段布局见 Net/Handlers/MesoMarketHandlers.h。
+		MESO_MARKET_BOOK = 0x3763,
+		MESO_MARKET_RESULT = 0x3764,
+		MESO_MARKET_ORDERS = 0x3765,
 		/// 197 TMS280 精灵收藏 S→C（s9 SendOpcode / 服务端 impl-familiar agent）：
 		/// FAMILIAR_LIST 0x3761：int count + ×{... 详见 FamiliarHandlers.h}
 		/// FAMILIAR_RESULT 0x3762：int mode + int code + int familiarId
@@ -491,6 +498,13 @@ namespace ms
 		/// VCORE_RESULT 0x3772：int action + int code + int vcoreid
 		VCORE_LIST = 0x3771,
 		VCORE_RESULT = 0x3772,
+		/// 2026-11-30 HEXA 矩阵 S→C（TMS282 原生号，用户拍板两端统一，083 全表已验证空闲）。
+		/// 布局与服务端约定见 IO/UITypes/HexaState.h。
+		HEXA_MESSAGE = 0x0271,
+		HEXA_SKILL_UPDATE = 0x0272,
+		HEXA_STAT_UPDATE = 0x0273,
+		HEXA_MATRIX_INFORMATION = 0x0274,
+		HEXA_ACTIVATE_RESULT = 0x0275,
 		/// 197 TMS280 神秘之力/奥术之力 S→C（s9 SendOpcode / 服务端 impl-force agent）：
 		/// FORCE_INFO 0x3781：int arcaneForce + int authenticForce + int arcaneLevel
 		///                     + int authenticLevel（4×int = 16B）
@@ -592,7 +606,7 @@ namespace ms
 		emplace<MAPLELIFE_ERROR, MapleLifeErrorHandler>();
 		emplace<AVATAR_MEGAPHONE_RESULT, AvatarMegaphoneHandler>();
 		emplace<SET_AVATAR_MEGAPHONE, AvatarMegaphoneHandler>();
-		emplace<CLEAR_AVATAR_MEGAPHONE, AvatarMegaphoneHandler>();
+		emplace<CLEAR_AVATAR_MEGAPHONE, AvatarMegaphoneClearHandler>(); // 2026-12-01：清除包专用，避免复用SET整包错位
 		emplace<CLAIM_RESULT, ClaimResultHandler>();
 		emplace<INCUBATOR_RESULT, IncubatorResultHandler>();
 		emplace<OX_QUIZ, OxQuizHandler>();
@@ -927,6 +941,11 @@ namespace ms
 		emplace<AUCTION_COMPLETE_LIST, AuctionCompleteListHandler>();
 		emplace<AUCTION_BUY_RESULT, AuctionBuyResultHandler>();
 
+		// 金币市场 S→C 三连包（0x3763/0x3764/0x3765）
+		emplace<MESO_MARKET_BOOK, MesoMarketBookHandler>();
+		emplace<MESO_MARKET_RESULT, MesoMarketResultHandler>();
+		emplace<MESO_MARKET_ORDERS, MesoMarketOrdersHandler>();
+
 		// 197 TMS280 精灵收藏 S→C 两连包（0x3761/0x3762）
 		emplace<FAMILIAR_LIST, FamiliarListHandler>();
 		emplace<FAMILIAR_RESULT, FamiliarResultHandler>();
@@ -934,6 +953,11 @@ namespace ms
 		// 197 TMS280 V 矩阵/核心 S→C 两连包（0x3771/0x3772）
 		emplace<VCORE_LIST, VCoreListHandler>();
 		emplace<VCORE_RESULT, VCoreResultHandler>();
+		emplace<HEXA_MESSAGE, HexaMessageHandler>();
+		emplace<HEXA_SKILL_UPDATE, HexaSkillUpdateHandler>();
+		emplace<HEXA_STAT_UPDATE, HexaStatUpdateHandler>();
+		emplace<HEXA_MATRIX_INFORMATION, HexaMatrixInfoHandler>();
+		emplace<HEXA_ACTIVATE_RESULT, HexaActivateResultHandler>();
 
 		// 197 TMS280 神秘之力/奥术之力 S→C（0x3781）
 		emplace<FORCE_INFO, ForceInfoHandler>();
@@ -1344,10 +1368,18 @@ namespace ms
 			case 0x3752: opcode_msg = "AUCTION_SELL_LIST"; break;
 			case 0x3753: opcode_msg = "AUCTION_COMPLETE_LIST"; break;
 			case 0x3754: opcode_msg = "AUCTION_BUY_RESULT"; break;
+			case 0x3763: opcode_msg = "MESO_MARKET_BOOK"; break;
+			case 0x3764: opcode_msg = "MESO_MARKET_RESULT"; break;
+			case 0x3765: opcode_msg = "MESO_MARKET_ORDERS"; break;
 			case 0x3761: opcode_msg = "FAMILIAR_LIST"; break;
 			case 0x3762: opcode_msg = "FAMILIAR_RESULT"; break;
 			case 0x3771: opcode_msg = "VCORE_LIST"; break;
 			case 0x3772: opcode_msg = "VCORE_RESULT"; break;
+			case 0x0271: opcode_msg = "HEXA_MESSAGE"; break;
+			case 0x0272: opcode_msg = "HEXA_SKILL_UPDATE"; break;
+			case 0x0273: opcode_msg = "HEXA_STAT_UPDATE"; break;
+			case 0x0274: opcode_msg = "HEXA_MATRIX_INFORMATION"; break;
+			case 0x0275: opcode_msg = "HEXA_ACTIVATE_RESULT"; break;
 			case 0x3781: opcode_msg = "FORCE_INFO"; break;
 			case 0x3791: opcode_msg = "GUILD_SKILL_LIST"; break;
 			case 0x3792: opcode_msg = "GUILD_SKILL_RESULT"; break;

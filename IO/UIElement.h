@@ -303,6 +303,9 @@ namespace ms
 			/// 197 TMS280 V 矩阵/核心窗（UIVMatrix；VMatrixUI.img/VMatrix，@vmatrix 入口，
 			/// C→S 0x3770 / S→C 0x3771..0x3772）。新增项改变 EnumMap 尺寸 → 必须整工程 Rebuild。
 			VMATRIX,
+			/// 2026-11-30 HEXA 矩阵窗（UIHexaMatrix，TMS282 HexaMatrixUI.img）。
+			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
+			HEXAMATRIX,
 			/// 197 TMS280 神秘之力/奥术之力窗（UIForce；UIArcaneForce.img/ArcEquip +
 			/// UIAuthenticForce.img/AutEquip，@force 入口，C→S 0x3780 / S→C 0x3781）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
@@ -322,6 +325,10 @@ namespace ms
 			/// 2026-11-30 收纳背包（独立额外储物空间，5 分类 tab + 中英搜索）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			BAGWINDOW,
+			/// 金币市场窗（UIMesoMarket，192 CUIMesoMarketDlg 完整移植；
+			/// UIMesoMarket.img + C→S 0x3763 / S→C 0x3763..0x3765，@mesomarket 入口）。
+			/// 新增项改变 EnumMap 尺寸 → 必须整工程 Rebuild。
+			MESOMARKET,
 			NUM_TYPES
 		};
 

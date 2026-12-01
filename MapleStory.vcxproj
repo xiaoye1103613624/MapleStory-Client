@@ -400,6 +400,8 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="Net\Handlers\AuctionHandlers.cpp" />
     <ClCompile Include="Net\Handlers\FamiliarHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIAuction.cpp" />
+    <ClCompile Include="IO\UITypes\UIMesoMarket.cpp" />
+    <ClCompile Include="Net\Handlers\MesoMarketHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIFamiliar.cpp" />
     <ClCompile Include="IO\UITypes\UIVMatrix.cpp" />
     <ClCompile Include="Net\Handlers\VCoreHandlers.cpp" />
@@ -413,6 +415,8 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="Net\Handlers\InheritHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIWindowCashShop.cpp" />
     <ClCompile Include="IO\UITypes\UIBagWindow.cpp" />
+    <ClCompile Include="IO\UITypes\UIHexaMatrix.cpp" />
+    <ClCompile Include="Net\Handlers\HexaHandlers.cpp" />
     <ClCompile Include="Net\Handlers\DueyHandlers.cpp" />
     <ClCompile Include="Net\Handlers\FredrickHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UICharSelect.cpp" />
@@ -845,6 +849,10 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="Net\Packets\AuctionPackets.h" />
     <ClInclude Include="Net\Packets\FamiliarPackets.h" />
     <ClInclude Include="IO\UITypes\UIAuction.h" />
+    <ClInclude Include="IO\UITypes\UIMesoMarket.h" />
+    <ClInclude Include="IO\UITypes\UIMesoMarketState.h" />
+    <ClInclude Include="Net\Packets\MesoMarketPackets.h" />
+    <ClInclude Include="Net\Handlers\MesoMarketHandlers.h" />
     <ClInclude Include="IO\UITypes\UIAuctionState.h" />
     <ClInclude Include="IO\UITypes\UIFamiliar.h" />
     <ClInclude Include="IO\UITypes\UIFamiliarState.h" />
@@ -919,6 +927,10 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="IO\UITypes\UIShop.h" />
     <ClInclude Include="IO\UITypes\UIWindowCashShop.h" />
     <ClInclude Include="IO\UITypes\UIBagWindow.h" />
+    <ClInclude Include="IO\UITypes\UIHexaMatrix.h" />
+    <ClInclude Include="IO\UITypes\HexaState.h" />
+    <ClInclude Include="Net\Packets\HexaPackets.h" />
+    <ClInclude Include="Net\Handlers\HexaHandlers.h" />
     <ClInclude Include="Net\Packets\BagPackets.h" />
     <ClInclude Include="Net\Handlers\BagWindowSync.h" />
     <ClInclude Include="Net\Handlers\CashShopWindowSync.h" />
