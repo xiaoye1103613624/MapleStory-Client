@@ -90,7 +90,13 @@ namespace ms
 		Texture backgrnd;		// Android/backgrnd 叠层
 		Point<int16_t> overlay_off;	// 叠层相对色板 TL
 		std::array<Point<int16_t>, SLOT_COUNT> cells{};
-		std::array<Texture, SLOT_COUNT> slot_frames;	// Slots/%d；1×1 锚点跳过绘制
+		std::array<Texture, SLOT_COUNT> slot_frames;	// Slots/%d；1×1 锚点 resolve 后为真实 40x39 画布
+		// 官方形态（IDA CAndroidTab::InitEquipItem @0x1202cb9 遍历 1200..1206）：
+		// 1200..1205 是 1x1 _inlink 锚点，指向 Equip/Equip/Slots/N 的真画布；
+		// anchor_origin 保留锚点自身 origin（cells/图标/命中框的唯一坐标系基准），
+		// resolved_frame 标记该槽是否成功 resolve 到真画布（决定 draw 期是否补偿 origin 差）。
+		std::array<Point<int16_t>, ANDROID_COUNT> anchor_origin{};
+		std::array<bool, ANDROID_COUNT> resolved_frame{};
 		std::array<std::unique_ptr<Icon>, SLOT_COUNT> icons;
 		EquipSlot::Id selected_slot = EquipSlot::Id::NONE;
 	};
