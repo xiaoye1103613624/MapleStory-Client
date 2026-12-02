@@ -215,6 +215,15 @@ namespace ms
 		// 2026-11-30：现金道具角标 UI/CashShop.img/CashItem/0（商城商品均为现金道具）。
 		Texture cash_badge;
 
+		// 2026-12-01 窗口商城 UI 资源纠偏（cashshop-window 文档规定）：
+		// 底板 Base/WndBg（760×495）已烘焙 tab 带、白格井、价格灰条、CART/PREVIEW 区与
+		// NX/MP 底栏，一次 blit 即供全部 chrome —— 不再叠加原生商城的 CSList/ItemIcon
+		// (72×72 黄边井) / CSList/Base / CSTab/Tab (508×78 原生tab带)。这三个原生节点
+		// 正是用户真机截图里「窗口商城误用原生商城UI」的来源，故彻底移除。
+		// 二级分类 tab 改用文档规定的 UIWindow.img/Item/New/Tab0(未选中 34×18) /
+		// Tab1(选中 34×19) 圆角板；关闭钮改用 Basic.img/BtClose（live 无 close_btn）。
+		Texture subtab_bg[2];   // [0]=Tab0/0 未选中, [1]=Tab1/0 选中（文档规定分类板）
+
 		// ---------- 预览沙盒（复用 UICashShop 逻辑） ----------
 		CharLook avatar_look;
 		CharLook avatar_baseline;

@@ -110,12 +110,14 @@ namespace ms
 		make_btn(BT_BUY, Base["BtBuy"], 583, 469, "BtBuy");
 		make_btn(BT_CART, Base["BtCart"], 665, 469, "BtCart");
 
-		// 关闭按钮：复用 Basic.img/close_btn（本端通用四态关闭钮）。
-		nl::node close = nl::nx::UI["Basic.img"]["close_btn"];
+		// 2026-12-01 UI 纠偏：cashshop-window 文档规定关闭钮用 Basic.img/BtClose。
+		// 旧代码读 Basic.img/close_btn —— orange-wz probe live 确认该节点不存在，
+		// 导致关闭钮静默缺失（cpp:114 旧 LOG_WARN）。BtClose/normal/0 = 12×12 实测存在。
+		nl::node close = nl::nx::UI["Basic.img"]["BtClose"];
 		if (close)
 			buttons[BT_CLOSE] = std::make_unique<MapleButton>(close, WND_W - 24, 4);
 		else
-			LOG(LOG_WARN, LOG_TAG << " Basic.img/close_btn unavailable");
+			LOG(LOG_WARN, LOG_TAG << " Basic.img/BtClose unavailable");
 
 		// 焦点灯两态：优先 CashShop.img/Base/FocusLight（如存在），否则纯色块兜底。
 		nl::node focus = Base["FocusLight"];
@@ -127,6 +129,19 @@ namespace ms
 		// 2026-11-30：现金道具角标。商城商品均为现金道具，图标右下叠 CashItem/0。
 		if (CashShop["CashItem"]["0"])
 			cash_badge = Texture(CashShop["CashItem"]["0"]);
+
+		// 2026-12-01 窗口商城 UI 资源纠偏（README.md:91-94 / cashshopwnd.cpp:2157-2197）：
+		// 已删除原生商城节点 CSList/ItemIcon(72×72 黄边井)、CSList/Base(200×80 价格条)、
+		// CSTab/Tab/1..9(508×78 原生tab带) 的加载 —— 它们不属于窗口商城，是真机截图里
+		// 「窗口商城错用原生商城UI」的直接来源。底板 WndBg 已烘焙白格井/价格条/tab带，
+		// 一次 blit 即供全部 chrome，无需再叠加任何原生格子或tab素材。
+		// 二级分类板改用文档规定节点：UIWindow.img/Item/New/Tab0|Tab1（orange-wz probe
+		// live 实测 34×18 / 34×19 均存在）。
+		nl::node item_new = nl::nx::UI["UIWindow.img"]["Item"]["New"];
+		if (item_new["Tab0"]["0"]) subtab_bg[0] = Texture(item_new["Tab0"]["0"]);
+		if (item_new["Tab1"]["0"]) subtab_bg[1] = Texture(item_new["Tab1"]["0"]);
+		if (!subtab_bg[0] || !subtab_bg[1])
+			LOG(LOG_WARN, LOG_TAG << " UIWindow.img/Item/New/Tab0|Tab1 unavailable; fallback to plate band");
 #endif
 
 		// 网格滚动条（参考包 VScr4 的客户端等价物）：本端 Slider 抽象掉贴图，
@@ -437,41 +452,55 @@ namespace ms
 
 	void UIWindowCashShop::draw_index_tabs(float inter) const
 	{
-		// 顶层分类 chips：INDEX 的 tab 去重后横排在 y=26。
-		int16_t x = CELL_X0;
+		// 2026-12-01 UI 纠偏：底板 WndBg 已烘焙两条 tab 带和红分隔线
+		//（README.md:102-108 / cashshopwnd.cpp:2662-2667、DrawTabs:2696-2709）。
+		// 旧代码在此叠加原生 CSTab/Tab/1..9（508×78 原生tab带），是真机截图里
+		// 「窗口商城误用原生商城UI」的直接来源 —— 已彻底删除该节点加载（见构造函数）。
+		// 一级 tab：只有选中项画文档规定板 UIWindow.img/Item/New/Tab1（匹配参考包
+		// :654-655「stock 只在选中项画板」），未选中项靠底板带的对比呈现；板与
+		// apply_index 的命中区 (CELL_X0 + i*134, 25, 132×17) 同宽同位。
 		int8_t last_tab = -1;
-		for (size_t i = 0; i < indices.size(); ++i)
+		int ti = 0;
+		for (size_t i = 0; i < indices.size() && ti < 32; ++i)
 		{
 			if (indices[i].tab == last_tab)
 				continue;
 			last_tab = indices[i].tab;
 			const bool selected = (indices[i].tab == active_tab);
-			Color::Name color = selected ? Color::Name::WHITE : Color::Name::MINESHAFT;
-			Text tab(Text::Font::A11B, Text::Alignment::LEFT, color,
+			const Point<int16_t> tp(CELL_X0 + ti * 134, 25);
+			if (selected && subtab_bg[1])
+				subtab_bg[1].draw(DrawArgument(position + tp, Point<int16_t>(132, 17)));
+			Text tab(Text::Font::A11B, Text::Alignment::CENTER,
+			         selected ? Color::Name::WHITE : Color::Name::MINESHAFT,
 			         indices[i].name.empty() ? std::string("T") + std::to_string(static_cast<int>(indices[i].tab))
 			                                 : indices[i].name);
-			tab.draw(position + Point<int16_t>(x, 26));
-			x += static_cast<int16_t>(tab.width() + 12);
-			if (x > PREVIEW_X - 80)
-				break;
+			tab.draw(position + Point<int16_t>(tp.x() + 66, tp.y() + 3));
+			++ti;
 		}
 
-		// 二级分类 chips：当前 tab 下所有 cat，横排在 y=60。
+		// 二级分类：文档规定用 Item/New/Tab0(未选中) / Tab1(选中) 圆角板，
+		// 板与 rebuild_cat_buttons 的命中区 (cx,60,w×18) 同宽同位；name + count 分行。
 		int16_t cx = CELL_X0;
 		for (const auto& e : indices)
 		{
 			if (e.tab != active_tab)
 				continue;
 			const bool selected = (e.cat == active_cat);
-			Color::Name color = selected ? Color::Name::WHITE : Color::Name::MINESHAFT;
-			// 2026-11-30 参考端：分类显示 name（如「皮肤」）+ 数量，而非内部 [cat] 编号。
 			const std::string cat_name = e.name.empty()
 				? ("[" + std::to_string(static_cast<int>(e.cat)) + "]")
 				: e.name;
-			Text chip(Text::Font::A11M, Text::Alignment::LEFT, color,
-			          cat_name + " " + std::to_string(e.count) + " items");
-			chip.draw(position + Point<int16_t>(cx, 62));
-			cx += static_cast<int16_t>(chip.width() + 8);
+			const int16_t w = static_cast<int16_t>(cat_name.size() * 7 + 12
+			                                        + std::to_string(e.count).size() * 6 + 24);
+			const Texture& plate = subtab_bg[selected ? 1 : 0];
+			if (plate)
+				plate.draw(DrawArgument(position + Point<int16_t>(cx, 60), Point<int16_t>(w, 18)));
+			Text chip(Text::Font::A11M, Text::Alignment::CENTER,
+			          selected ? Color::Name::WHITE : Color::Name::MINESHAFT, cat_name);
+			chip.draw(position + Point<int16_t>(cx + w / 2, 63));
+			Text chip_count(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::DARKGREY,
+			                std::to_string(e.count) + " items");
+			chip_count.draw(position + Point<int16_t>(cx + w / 2, 74));
+			cx = static_cast<int16_t>(cx + w + 8);
 			if (cx > PREVIEW_X - 80)
 				break;
 		}
@@ -497,27 +526,36 @@ namespace ms
 			const int16_t r = slot / GRID_COLS;
 			const Point<int16_t> cell(position.x() + CELL_X0 + col * CELL_W,
 			                          position.y() + CELL_Y0 + r * CELL_H);
+			// 2026-12-01 UI 纠偏：底板 WndBg 已烘焙 6×4 白格井 + 价格灰条
+			//（README.md:104-108、参考包 DrawGrid:2815「cell face, separators and icon
+			// well are all painted into the plate」）。旧代码叠加的 CSList/ItemIcon
+			// (72×72 黄边井) + CSList/Base 是原生商城素材，与窗口商城底板重复，
+			// 也是真机截图「黄边大图标」的来源 —— 已删除（见构造函数与 .h）。
+			// 图标直接居中画进底板白格井，不再叠任何原生格子贴图。
 			const Texture& icon = ItemData::get(row.itemId).get_icon(false);
 			if (icon.is_valid())
 			{
 				const Point<int16_t> dim = icon.get_dimensions();
 				const float scale = std::min(1.0f, 32.0f / static_cast<float>(std::max(dim.x(), dim.y())));
 				const Point<int16_t> origin = icon.get_origin();
-				const Point<int16_t> icon_pos(cell.x() + static_cast<int16_t>(CELL_W / 2 + origin.x() * scale),
-				                              cell.y() + static_cast<int16_t>(5 + dim.y() * scale + origin.y() * scale));
+				// 2026-12-01 对齐参考包：白格井 36×36 位于格子 (kCellBoxDX=25, kCellBoxDY=5)，
+				// 其中心 y=5+18=23（cashshopwnd.cpp:888-890）。旧值 36 偏低 13px。
+				const int16_t well_cy = 5 + 36 / 2;
+				const Point<int16_t> icon_pos(cell.x() + static_cast<int16_t>(CELL_W / 2 - dim.x() * scale / 2 + origin.x() * scale),
+				                              cell.y() + static_cast<int16_t>(well_cy - dim.y() * scale / 2 + origin.y() * scale));
 				icon.draw(DrawArgument(icon_pos, scale, scale));
 				// 2026-11-30：现金道具角标（商城商品均为现金道具）叠在图标格右下。
 				if (cash_badge.is_valid())
 					cash_badge.draw(icon_pos + Point<int16_t>(20, 20));
 			}
 
-			// 2026-11-30 参考端：道具名用【】包裹。
+			// 2026-11-30 参考端：道具名用【】包裹；售价落在灰条区(y=60)。
 			Text name(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
 			          u8"【" + row.name + u8"】");
 			name.draw(cell + Point<int16_t>(CELL_W / 2, 44));
 			Text price(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
 			           format_cash(row.price) + " " + Locale::text("windowcashshop.currency"));
-			price.draw(cell + Point<int16_t>(CELL_W / 2, 60));
+			price.draw(cell + Point<int16_t>(CELL_W / 2, 62));
 
 			// 在购物车中的条目画一个角标（focus 绿点亮起）。
 			if (std::find_if(cart.begin(), cart.end(), [&](const CartEntry& c) { return c.itemId == row.itemId; }) != cart.end())
@@ -536,18 +574,22 @@ namespace ms
 		    << Locale::text("windowcashshop.currency") << " " << format_cash(cash[0])
 		    << "  |  " << Locale::text("windowcashshop.maple_point") << " " << format_cash(cash[1])
 		    << "  |  " << Locale::text("windowcashshop.prepaid") << " " << format_cash(cash[2]);
+		// 2026-11-30 排版修复：余额从标题栏左上(12,8)移到 footer band（WINDOW-AUDIT.md:3）。
+		// 三币种独立右对齐排在底栏，避免与左上角标题/一级tab抢位。
 		Text balance_text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::MINESHAFT, oss.str());
-		balance_text.draw(position + Point<int16_t>(CELL_X0, 8));
+		balance_text.draw(position + Point<int16_t>(CELL_X0, 466));
 	}
 
 	void UIWindowCashShop::draw_preview(float inter) const
 	{
-		// 2026-11-30 修复预览区超出窗口：背景源 212×165，但预览井只有 PREVIEW_W=182，
-		// 旧代码整张 212 宽绘制 → 右侧超出窗口 30px。按参考包裁到 182 宽。
+		// 2026-11-30 修复"预览没背景"真凶（WINDOW-AUDIT.md:7）：
+		// Texture::draw 的 horizontal Range 语义是"从左右两侧各裁掉多少"（GraphicsGL.cpp:925-928），
+		// 旧代码 Range(0,182) 实际把 212 宽背景右侧裁掉 182、只剩 30px → 看起来没背景。
+		// 改为 Range(0,0) 全画（背景与预览井宽度接近，溢出可由窗口裁剪），不再误裁。
 		if (preview_bg[preview_bg_index].is_valid())
 			preview_bg[preview_bg_index].draw(
 				DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y)),
-				Range<int16_t>(0, 0), Range<int16_t>(0, PREVIEW_W));
+				Range<int16_t>(0, 0), Range<int16_t>(0, 0));
 
 		// 现金特效：角色脚底坐标（复用 preview_feet_art）。
 		avatar_look.draw(DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y) + preview_feet_art()), inter);
