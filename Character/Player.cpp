@@ -30,6 +30,7 @@
 #include "../Util/CombatPower.h"
 #include "../Data/SkillData.h"
 #include "../IO/UI.h"
+#include "../IO/UITypes/VCoreState.h"
 #include "../Gameplay/Stage.h"
 
 #include "../IO/UITypes/UIStatsInfo.h"
@@ -335,16 +336,29 @@ namespace ms
 		// P0 修正：排除宠物 BP 范围 21..48（含 POCKET=33 slot 重叠）——
 		// 这些是宠物装备/拾取袋（cash 镜像 133 = 2号宠拾取袋），不得塞进角色外观。
 		const bool pet_bp = (slot >= 21 && slot <= 48) || slot == 133;
+		// 融合外观（契约 fusionanvil-contract.md:195-202）：渲染用视觉 id =
+		// anvil_item_id ? anvil_item_id : item_id。真实 item_id / 强化 / 属性全部不动，
+		// 只把「用哪个 itemId 建 Clothing/动作帧」调包。无 anvil 时行为与改前完全一致。
+		auto visual_item_id = [this](int16_t eq_slot, int32_t real_id) -> int32_t {
+			if (auto oequip = inventory.get_equip(InventoryType::Id::EQUIPPED, eq_slot))
+			{
+				int32_t anvil = oequip->get_anvil_item_id();
+				if (anvil != 0)
+					return anvil;
+			}
+			return real_id;
+		};
+
 		if (!pet_bp && slot > 0 && slot < 100)
 		{
 			if (int32_t cash_itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot + 100))
 			{
-				look.add_equip(cash_itemid);
+				look.add_equip(visual_item_id(static_cast<int16_t>(slot + 100), cash_itemid));
 				return;
 			}
 		}
 		if (int32_t itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot))
-			look.add_equip(itemid);
+			look.add_equip(visual_item_id(slot, itemid));
 		else
 			look.remove_equip(EquipSlot::by_id(slot));
 	}
@@ -599,6 +613,10 @@ namespace ms
 		int32_t masterlevel = skillbook.get_masterlevel(move.get_id());
 		if (masterlevel == 0)
 			masterlevel = SkillData::get(move.get_id()).get_masterlevel();
+		// [核心强化+5] 与 can_use / get_skilllevel 同口径放宽上限：核心加成计入 masterlevel，
+		// 避免核心强化后的技能等级被此处钳回；普通技能 bonus=0 行为不变。
+		if (level > 0)
+			masterlevel += VCoreState::get().get_skill_level_bonus(move.get_id());
 		if (masterlevel > 0 && level > masterlevel)
 			return SpecialMove::ForbidReason::FBR_OTHER;
 
@@ -934,31 +952,66 @@ namespace ms
 			if (!fht)
 				fht = &Stage::get().get_physics().get_fht();
 
+			// 2026-12-01：垂直落点对齐 MinMS find_teleport_target_vertical /
+			// Angel TryRegisterTeleport——UP=目标高度 apex 下方最近地板(underneath)，
+			// DOWN=目标高度上方地板(fhid_above)回退 underneath。旧实现用 get_y_above(x,from_y)
+			// 在当前 y 上方找，平地无上层平台时恒失败 → "往上下不能用"。
 			const int16_t from_y = phobj.get_y();
-			const int16_t target_y = static_cast<int16_t>(
-				from_y + static_cast<int32_t>(vdir) * dist);
-			// UP(vdir<0) 取上方落点，DOWN(vdir>0) 取下方落点；两者都要求可达。
-			int16_t ground = (vdir < 0)
-				? fht->get_y_above(Point<int16_t>(phobj.get_x(), from_y))
-				: fht->get_y_below(Point<int16_t>(phobj.get_x(), target_y));
-			bool has_landing = (vdir < 0)
-				? (ground != fht->get_borders().first() && ground <= from_y)
-				: (ground != fht->get_borders().second() && ground >= from_y);
+			const int16_t fx = phobj.get_x();
+			uint16_t fh = 0;
+			int16_t landing_y = 0;
+			bool has_landing = false;
+			if (vdir < 0)
+			{
+				// UP：apex = y - range，取 apex 下方最近地板（yMin=INT16_MAX 不限下界）。
+				const int16_t apex = static_cast<int16_t>(from_y - dist);
+				fh = fht->foothold_underneath(fx, apex, INT16_MAX);
+				if (fh != 0)
+				{
+					landing_y = fht->ground_at(fh, fx);
+					// 落点须在当前位置上方至少 5px（MinMS stand < current.y()-5）。
+					has_landing = (landing_y != fht->get_borders().second()
+						&& landing_y <= from_y - 5);
+				}
+			}
+			else
+			{
+				// DOWN：apex = y + range，先取 apex 上方地板（yMax=INT16_MIN 不限上界）。
+				const int16_t apex = static_cast<int16_t>(from_y + dist);
+				fh = fht->fhid_above_y(fx, apex, INT16_MIN);
+				if (fh != 0)
+				{
+					landing_y = fht->ground_at(fh, fx);
+					has_landing = (landing_y != fht->get_borders().second()
+						&& landing_y >= from_y + 5 && landing_y - from_y <= dist);
+				}
+				if (!has_landing)
+				{
+					// 回退：apex 下方地板，yMin=apex+range。
+					const int16_t y_min = static_cast<int16_t>(std::min<int32_t>(
+						static_cast<int32_t>(apex) + dist, INT16_MAX));
+					fh = fht->foothold_underneath(fx, apex, y_min);
+					if (fh != 0)
+					{
+						landing_y = fht->ground_at(fh, fx);
+						has_landing = (landing_y != fht->get_borders().second()
+							&& landing_y >= from_y + 5);
+					}
+				}
+			}
 			if (!has_landing)
 			{
 				LOG(LOG_DEBUG, "[Player] vertical teleport no foothold, keep y=" << from_y);
 				return true; // 原生 return 0：落点非法→完全不移动
 			}
-			phobj.set_y(static_cast<double>(ground - 1));
+			phobj.set_y(static_cast<double>(landing_y - 1));
 			phobj.vspeed = 0.0;
 			phobj.vforce = 0.0;
 			phobj.onground = true; // 吸附到平台，不需要下坠
 			snapped = true;
-			// 遗留修复：垂直分支此前未置 moved，导致下方 moved 块（光圈 + 节流）
-			// 整个跳过 → 向上瞬移无光圈、teleport_throttle 不设 → 连按无节流。
 			moved = true;
 			LOG(LOG_DEBUG, "[Player] vertical teleport snap from=" << from_y
-				<< " to=" << (ground - 1) << " vdir=" << vdir);
+				<< " to=" << (landing_y - 1) << " vdir=" << vdir);
 		}
 
 		if (moved)
@@ -1157,7 +1210,14 @@ namespace ms
 
 	int32_t Player::get_skilllevel(int32_t skillid) const
 	{
-		return skillbook.get_level(skillid);
+		const int32_t base = skillbook.get_level(skillid);
+		// [核心强化+5] V 核心对关联技能的等级加成：黑暗之矛核心+5→技能25→30。
+		// get_skill_level_bonus 仅在该技能命中某核心 skill1/2/3 时返回核心 level，否则 0，
+		// 且服务端 VCORE_LIST 为空 stub 时恒 0 → 普通技能与无核心数据场景零回归。
+		// 未掌握（base<=0）的技能不给加成，避免"未学技能凭核心凭空升级"。
+		if (base <= 0)
+			return base;
+		return base + VCoreState::get().get_skill_level_bonus(skillid);
 	}
 
 	void Player::change_job(uint16_t jobid)

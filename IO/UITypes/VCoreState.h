@@ -60,6 +60,24 @@ namespace ms
             ++list_seq;
         }
 
+        // [核心强化+5] 查询某技能由 V 核心提供的等级加成。
+        // 参考端语义：黑暗之矛核心+5 → 技能上限 25→30，即核心 level 线性抬高技能等级。
+        // 只匹配 skill1/2/3 命中的核心；一个技能被多个核心覆盖时取最大加成（不叠加重复来源），
+        // 避免装备多核心时等级虚高。普通技能（非核心关联）恒返回 0 → 零回归。
+        // 数据源为 0x3771 VCORE_LIST；服务端 VCore 若为空 stub 则 list 空、加成恒 0（如实标注）。
+        int32_t get_skill_level_bonus(int32_t skillid) const
+        {
+            int32_t bonus = 0;
+            for (const auto& e : list)
+            {
+                if (e.skill1 != skillid && e.skill2 != skillid && e.skill3 != skillid)
+                    continue;
+                if (e.level > bonus)
+                    bonus = static_cast<int32_t>(e.level);
+            }
+            return bonus;
+        }
+
         // 操作反馈（装备/卸下/强化/分解）；UI 可据此提示成功/失败。
         void set_result(int32_t action, int32_t code, int32_t vcoreid)
         {
