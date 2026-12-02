@@ -846,9 +846,21 @@ namespace ms
 			}
 			case Buttons::BT_BAG:
 			{
-				// 2026-11-30 æ‰“å¼€æ”¶çº³èƒŒåŒ…ï¼ˆç‹¬ç«‹é¢å¤–å‚¨ç‰©ç©ºé—´ï¼‰ã€‚
-				if (!UI::get().get_element<UIBagWindow>())
-					UI::get().emplace<UIBagWindow>();
+				// 2026-12-01 BT_BAG ¸ÄÕæ toggle ÓïÒå£ºÒÑ¿ªÔò¹Ø¡¢Î´¿ªÔò¿ª¡£
+				// ¾ÉÊµÏÖ get_element ·Ç¿Õ¾Í emplace£¬Òò TOGGLED=false µÄ pre_add
+				// ×ß remove+ÖØ½¨·ÖÖ§£¨UIStateGame.cpp:1223-1231£©£¬ÖØ¸´µã»á
+				// "¹Ø¡úÔÙ¿ª"µ« semantically ÊÇÖØ½¨£»ÇÒÎŞ"ÔÙµã¹Ø±Õ"Èë¿Ú¡£
+				// ÏÖÔÚÏÔÊ½ active ÅĞ¶¨£ºactive¡úUI::remove(TYPE) ¹Ø´°£¬
+				// Î´¿ª¡úemplace ¿ª´°£»Óë F9 Èë¿Ú¹²ÓÃÍ¬Ò» toggle ÓïÒå¡£
+				if (auto bag = UI::get().get_element<UIBagWindow>())
+				{
+					if (bag->is_active())
+					{
+						UI::get().remove(UIElement::Type::BAGWINDOW);
+						return Button::State::NORMAL;
+					}
+				}
+				UI::get().emplace<UIBagWindow>();
 				return Button::State::NORMAL;
 			}
 		}

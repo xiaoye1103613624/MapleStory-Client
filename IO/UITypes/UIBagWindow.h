@@ -19,8 +19,9 @@
 //
 //  2026-12-01 功能扩展（用户拍板，README:44-50）：
 //    · 新增 AUTO / SORT / MERGE / EXPAND 四个操作按钮，派发 C→S action 5/6/3/7。
-//    · AUTO：按当前激活 tab 把角色背包同类道具自动收进本窗，执行一次后置灰；
-//      重开 UI（emplace 重建本对象）时构造函数把 auto_used 重置为 false，自然恢复。
+//    · AUTO：按当前激活 tab 把角色背包同类道具自动收进本窗。做可切换开关 UI
+//      （OFF→ON 发包 action5，快照落地后回弹 OFF 可再按）；服务端 s9 为一次性
+//      收集语义（StorageBag 无 auto 状态字段），wire 不变。
 //    · SORT/MERGE：原 cpp:98-99 建了按钮但 button_pressed 无分支＝死按钮，本轮补全。
 //    · EXPAND：弹 UIYesNo 二次确认「1000 点券扩 5 格」，确认才发包；达上限置灰。
 //    · 按钮素材：orange-wz 实测 Bag.img/Bag 只有 BtClose/BtOreBag/backgrnd/tab*，
@@ -49,7 +50,20 @@ namespace ms
 	{
 	public:
 		static constexpr Type TYPE = UIElement::Type::BAGWINDOW;
-		static constexpr bool FOCUSED = true;
+		// 2026-12-01 结构性根治（前 5 轮补分支/调坐标全失败，换本质方案）：
+		// FOCUSED=true 使 UIStateGame::send_cursor(:892-902) 在焦点窗 active 时
+		// 把全部光标直接 return focusedelement->send_cursor，角色背包/地图永远收不到
+		// 点击/drag/tooltip；旧 cpp:549-577 的代理转发是给错误焦点模型打的补丁
+		// （只在光标落窗外时手动转给 UIItemInventory，依旧吞掉地图/装备窗/右键）。
+		// 改 false → 本窗回归普通层级派发（get_front 命中即送），拖拽/tooltip/点击
+		// 全走原生 route，零特例。代价：普通字符键不再直达本窗 send_key，
+		// 故搜索框改走 UI::focus_textfield 常规通道（UI.cpp:662-685），
+		// 参照 storagebag.cpp:1092-1098「只在搜索框 active 时吃按键」。
+		static constexpr bool FOCUSED = false;
+		// TOGGLED 保持 false：UI::emplace<T>(UI.h:100-113) 依赖 pre_add 返回
+		// 有效迭代器才构造新窗；TOGGLED=true 时 pre_add(:1177-1222) 恒返回 end()
+		// → 首次也构造不出本窗。BT_BAG/F9 的 toggle 由 UIItemInventory::button_pressed
+		// 自行判断 active→remove（见该文件 BT_BAG 分支），语义等价且不破首开。
 		static constexpr bool TOGGLED = false;
 
 		static constexpr int16_t WIN_W = 207;
@@ -70,10 +84,19 @@ namespace ms
 		void draw(float inter) const override;
 		void update() override;
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
+		// 2026-12-01 互拖修复（问题1）：双击本窗格子 = 取出（原单击立即 withdraw 与拖拽冲突，
+		// 改为单击抓起、双击取出，对齐原生 UIItemInventory::doubleclick :876 的分工）。
+		// UIStateGame::doubleclick :325-330 命中 front 后转发至此。
+		void doubleclick(Point<int16_t> cursorpos) override;
 		// 2026-12-01 互拖：角色背包道具拖到本窗格子时由 UIStateGame::drop_icon
 		// 调本方法（get_front→send_icon）；从 icon 取来源槽位发 DEPOSIT(action2)。
+		// 同时处理"扩展背包自身图标拖到本窗另一格"= MOVE(action4) 同窗重排。
 		bool send_icon(const Icon& icon, Point<int16_t> cursorpos) override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
+		// 2026-12-01 结构性补齐：右击本窗格子 = 取出到角色背包（WITHDRAW action1），
+		// 与 Repair 版本 slotlock 的「右键存入/取出」语义对齐（本端方向=从扩展背包取出）。
+		// UIStateGame::rightclick(:355-360) get_front 命中后转发至此。
+		void rightclick(Point<int16_t> cursorpos) override;
 		// 问题3（2026-12-01）：滚轮驱动 Slider（与 UIItemInventory::send_scroll 同款入口）。
 		void send_scroll(double yoffset) override;
 		// 问题3：光标离开窗口时释放 slider 拖拽态（与 UIItemInventory::remove_cursor 同款）。
@@ -101,7 +124,11 @@ namespace ms
 			BagItemIcon(int8_t k, int16_t s, int32_t id, int16_t q)
 				: kind(k), slot(s), itemId(id), quantity(q)
 			{}
-			void drop_on_stage() const override {}
+			// 2026-12-01 问题1「抓取丢掉」：把图标拖到地图/背包外松手时，UIStateGame::drop_icon
+			// 的 get_front() 命中不到任何 UI → 走 icon.drop_on_stage()。原先空实现导致道具
+			// 从光标消失但服务端没动（幽灵操作）。现发 WITHDRAW(action1) 整栈取出 =
+			// 从扩展背包移除（等价于原生背包"拖到地丢弃"的取出语义）。
+			void drop_on_stage() const override;
 			void drop_on_equips(EquipSlot::Id) const override {}
 			bool drop_on_items(InventoryType::Id, EquipSlot::Id, int16_t, bool) const override { return true; }
 			void drop_on_bindings(Point<int16_t>, bool) const override {}
@@ -114,6 +141,9 @@ namespace ms
 			// 安全：本分支只认 get_inventory_tab()==NONE 且 itemId>0 的扩展背包图标；
 			// 技能/宏图标 itemId=0 或带真实 tab，不会误入。
 			int32_t get_macro_index() const override { return static_cast<int32_t>(kind); }
+			// 供同窗重排 MOVE(action4) 读取来源真实 slot（drop_on_stage 发包用）。
+			int16_t get_bag_slot() const { return slot; }
+			int8_t get_bag_kind() const { return kind; }
 		private:
 			int8_t kind;
 			int16_t slot;
@@ -143,9 +173,29 @@ namespace ms
 		// 这里按按钮当前 state 选白/灰字 + 半透明底框；置灰时灰字且 is_active()=false。
 		void draw_text_button(Point<int16_t> at, Point<int16_t> dim,
 		                      const std::string& label, bool disabled) const;
-		// 把 auto_used/at_capacity 反映到四个按钮的 Button::State（DISABLED 时
+		// 把 auto_on/at_capacity 反映到四个按钮的 Button::State（DISABLED 时
 		// UIElement.cpp:418 is_active()=false，点击不会被派发）；构造/快照落地/AUTO 执行后调用。
 		void sync_action_buttons();
+
+		// 2026-12-01 tooltip 补齐：hover 本窗格子时按 itemId 走 UI::show_item/
+		// show_equip（与 UIItemInventory::show_item:1852-1863 同款），离开时 clear。
+		// parent 用 ITEMINVENTORY：Tooltip::Parent 无 BAGWINDOW 枚举
+		// （Components/Tooltip.h:41-53），复用 ITEMINVENTORY 槽位不与该窗共存冲突
+		// （两窗 tooltip 由 UIStateGame 单例互斥，同帧 clear→show 无闪烁）。
+		void show_slot_tooltip(size_t slot);
+		void clear_tooltip();
+
+		// 2026-12-01 位置记忆：UIDragElement<PosBAGWINDOW> 基类已在拖动松手时
+		// Setting<T>::save(position)（UIDragElement.h:33-43/64-72）并在构造 load(:84)，
+		// 但旧构造 cpp:205-213 无条件 anchor_right_of_box/center 覆盖已保存位置。
+		// 修法在构造内联判定「用户是否已拖过」（load != 默认）→ 保留位置不覆盖。
+
+		// 2026-12-01 拖拽图标来源标记：drag_icon 持 icons[s].get() 裸指针跨窗存活
+		// （UIStateGame::draggedicon=Optional<Icon> 仅存指针，Template/Optional.h:25-59）。
+		// 关窗析构 icons 数组后该裸指针悬空 = UAF。本标志记录「本窗正在提供拖拽图标」，
+		// pending_close 路径据此先清全局 draggedicon 再 remove(TYPE)。
+		bool drag_source_active = false;
+		Icon* drag_source_icon = nullptr;   // 指向本窗被拖起的 icons[s]，仅用于关窗时来源精确比对
 
 		// 问题3（2026-12-01 真机截图修正）：白格区右侧需要真正的上下滚动组件，
 		// 不是 BT_PAGE_UP/DOWN 翻页按钮。参照 UIItemInventory.cpp:446-455 的 Slider 用法：
@@ -154,17 +204,25 @@ namespace ms
 		// 按当前分类经搜索过滤后的条目数动态 setrows（rowmax = ceil(count/COLS)）。
 		Slider slider;
 		Texture backgrnd;
-		Texture tab_plate_normal[KINDS];
-		Texture tab_plate_pressed[KINDS];
+		// 2026-12-01 问题4：tab 视觉/交互整体换成角色背包 UIItemInventory 分支——
+		// 底板用 TwoSpriteButton(Tab0 灰 / Tab1 粉)，文字用 Item["Tab"]["disabled"/"enabled"]
+		// 烘焙贴图，选中态用 Button::State::PRESSED/NORMAL 切换（原生
+		// UIItemInventory.cpp:264-295 / :589-598 / :861-864 同款）。不再用 Locale::text+自绘。
+		Texture tab_text_normal[KINDS];
+		Texture tab_text_pressed[KINDS];
 		std::array<std::unique_ptr<Icon>, VISIBLE> icons;
 		std::vector<BagSlotItem> items[KINDS];   // 每个分类的全量道具（按 slot）
 		int16_t slot_limits[KINDS] = {};
 
 		// 2026-12-01 扩展语义（README:46-49）：
-		//  auto_used   AUTO 本次开窗是否已执行过；构造 false，执行后置 true，重开 UI 恢复。
+		//  auto_on  AUTO 开关态。服务端权威 s9 BagWindowHandler action=5 是
+		//  「一次性自动收集」而非状态开关（StorageBag 无 auto 标志，wire 只带
+		//  byte action+kind），故本端实现为开关式 UI：OFF→ON 发 action5 并收集，
+		//  收集快照落地后回弹 OFF（明示"本次已执行"），再按一次重新收集。
+		//  这样"按一次=一次收集"语义与服务端一致，UI 上呈现可切换状态而非一次性置灰。
 		//  slot_limit  当前激活 kind 的槽位上限（= slot_limits[kind]，快照驱动；默认每类 5）。
 		//  at_capacity 当前 kind 是否已达上限（快照 atCapacity；EXPAND 置灰依据）。
-		bool auto_used = false;
+		bool auto_on = false;
 		int16_t slot_limit = 0;
 		bool at_capacity = false;
 		// 快照按 kind 落地，AUTO/EXPAND 只作用于当前激活 kind；切 tab 时用数组回灌上面两个镜像。
