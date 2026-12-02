@@ -23,6 +23,7 @@
 #include "../IO/UITypes/UIBeautySalon.h"
 #include "../IO/UITypes/UIAnvilDialog.h"
 #include "../IO/UITypes/UIEnhance.h"
+#include "../IO/UITypes/UIEnchantUnified.h"
 #include "../IO/UITypes/UIEvent.h"
 #include "../IO/UITypes/UIAlliance.h"
 #include "../IO/UITypes/UIChatEmoticon.h"
@@ -96,6 +97,7 @@ namespace ms
 				add("witchforest", u8"魔女森林", "WitchForest", [] { UI::get().emplace<UIWitchForest>(); });
 				add("breakthroughstone", u8"突破石", "BreakthroughStone", [] { UI::get().emplace<UIBreakthroughStone>(); });
 				add("enhance", u8"强化", "Enhance", [] { UI::get().emplace<UIEnhance>(); });
+				add("enchunified", u8"统一强化面板", "EnchantUnified", [] { UI::get().emplace<UIEnchantUnified>(); });
 				add("alliance", u8"联盟", "Alliance", [] { UI::get().emplace<UIAlliance>(); });
 				add("chatemoticon", u8"聊天表情", "ChatEmoticon", [] { UI::get().emplace<UIChatEmoticon>(); });
 				add("medal", u8"勋章", "Medal", [] { UI::get().emplace<UIMedal>(); });

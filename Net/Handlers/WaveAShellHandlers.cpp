@@ -23,6 +23,7 @@
 #include "../../IO/UITypes/UIWitchForest.h"
 #include "../../IO/UITypes/UIBreakthroughStone.h"
 #include "../../IO/UITypes/UIEnhance.h"
+#include "../../IO/UITypes/UIEnchantUnified.h"
 #include "../../Graphics/TintContext.h"
 #include "../../IO/UITypes/UIViciousHammer.h"
 #include "../../IO/UITypes/UIVegaSpell.h"
@@ -5519,6 +5520,14 @@ namespace ms
 				if (action >= 1 && action <= 9)
 					ui->set_preview(p1, p2, p3, bp1, bp2);
 			}
+		}
+
+		// 统一高版本强化面板（UIEnchantUnified）：同一 0x371E 回包并行分发结果，
+		// 族 id 与 EnhanceActionPacket 的 action 同字段；零协议改动。
+		if (auto uni = UI::get().get_element<UIEnchantUnified>())
+		{
+			if (uni->get_family() == action || action == 0)
+				uni->apply_result(result);
 		}
 
 		LOG(LOG_DEBUG, "[DBG-ENH] result action=" << static_cast<int>(action)

@@ -278,6 +278,10 @@ namespace ms
 			/// 覆盖魔方/白金魔方/白金锤/潜能/附加/炼金/合成/星岩等 UI_004 面板）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			ENHANCE,
+			/// 统一高版本强化面板（UIEnchantUnified；加载 live Data/UI/Enchant.img 27 类，
+			/// 复用 EnhanceActionPacket 零协议改动；与 ENHANCE 分型避免抢同一单例槽）。
+			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
+			ENCHANTUNIFIED,
 			/// 伤害皮肤选择窗（UIDamageSkinPicker；侧栏入口，私有 0x3746..0x3749）。
 			/// 新增项改变 EnumMap<Type,UPtr,NUM_TYPES> 尺寸 → 必须整工程 Rebuild。
 			DAMAGESKINPICKER,

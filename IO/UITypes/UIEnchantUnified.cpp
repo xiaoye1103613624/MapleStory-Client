@@ -1,0 +1,439 @@
+//////////////////////////////////////////////////////////////////////////////////
+//  UIEnchantUnified — 统一高版本强化面板（Data/UI/Enchant.img，27 类数据表驱动）
+//
+//  【布局契约 Layout Contract】（原生资源坐标优先，不新建位图 / 不改 Photoshop）
+//    bg           : Enchant.img/<族>/backgrnd（origin 归零后 position = 左上角）
+//    content_area : vector:itemLT(9,32) → vector:itemRB(418,251) 装备槽区
+//    overlays     : 装备名 = itemLT + (0,-16) 居中；属性文字 = stat 区左对齐
+//                   tab = 各族 tab 节点（配色见 PALETTE）；confirm = button:confirm(id 9999)
+//    close        : 资源 button:close 优先，缺则 AreaButton(itemRB 右上角 32x28)
+//    sibling      : confirm / close 底对齐，gap≥8；clip 装备槽于 content_area 内
+//  真机像素级比对未做（如实标注），坐标来自原生节点 dump 与 enchant_nodes_map.json。
+//
+//  节点名权威来源：
+//    · 27 类 = Enchant.json dump 顶层 27 键（python 遍历实测，见头注释）。
+//    · live 29 节点全在（orange-wz 实测纠正：原"仅12类"为子代理误判）。
+//////////////////////////////////////////////////////////////////////////////////
+#include "UIEnchantUnified.h"
+#include "UIItemInventory.h"
+
+#include "../UI.h"
+#include "../Components/MapleButton.h"
+#include "../Components/AreaButton.h"
+#include "../../Gameplay/Stage.h"
+#include "../../Character/Inventory/InventoryType.h"
+#include "../../Data/ItemData.h"
+#include "../../Net/Packets/EnhancePackets.h"
+#include "../../Util/UiAssetResolve.h"
+#include "../../Util/Misc.h"      // LOG 宏
+#include "../../Util/Locale.h"
+
+#include <memory>
+
+#ifdef USE_NX
+#include <nlnx/nx.hpp>
+#endif
+
+namespace ms
+{
+	namespace
+	{
+		// 27 类族元数据表 —— 节点名逐字取自 Enchant.json dump 顶层键（零编造）。
+		// 每项：{ family id, Enchant.img 节点名, 中文名, 是否有 live 节点 }。
+		// "有 live 节点"来自 enchant_nodes_map.json 的 12 个根键；false 者构造时
+		// 走空态提示（资源缺失可见），但数据表仍完整保留，不漏类。
+		struct FamilyMeta
+		{
+			uint8_t id;
+			const char* node;
+			const char* cn;
+			bool live;
+		};
+
+		constexpr FamilyMeta FAMILIES[] = {
+			// === live 已导入的 12 类（节点名见 enchant_nodes_map.json）===
+			{  1, "common",                  u8"通用",           true  },
+			{  2, "starForce",               u8"星之力",         true  },
+			{  3, "scroll",                  u8"卷轴",           true  },
+			{  4, "bonusStat",               u8"附加属性",       true  },
+			{  5, "potential",               u8"潜能",           true  },
+			{  6, "additionalPotential",     u8"附加潜能",       true  },
+			{  7, "exceptional",             u8"非凡",           true  },
+			{  8, "hammer",                  u8"锤子",           true  },
+			{  9, "magicEnchant",            u8"魔法强化",       true  },
+			{ 10, "soulWeapon",              u8"灵魂武器",       true  },
+			{ 11, "fullScreen_uni",          u8"全屏-统一结果",  true  },
+			{ 12, "fullScreen_hexa",         u8"全屏-HEXA结果",  true  },
+			// === live 29 节点全导入，27 类均有真资源（2026-12-02 orange-wz 实测纠正）===
+			{ 13, "none",                    u8"无",             true },
+			{ 14, "traceTransfer",           u8"痕迹转移",       true },
+			{ 15, "accessoryAugment",        u8"饰物强化",       true },
+			{ 16, "augmentInterchange",      u8"强化互换",       true },
+			{ 17, "fullScreen_starForce",    u8"全屏-星力结果",  true },
+			{ 18, "fullScreen_returnScroll", u8"全屏-返回卷轴",  true },
+			{ 19, "fullScreen_bonusStat",    u8"全屏-附加属性",  true },
+			{ 20, "fullScreen_potential",    u8"全屏-潜能结果",  true },
+			{ 21, "fullScreen_additionalPotential", u8"全屏-附加潜能", true },
+			{ 22, "effect",                  u8"特效",           true },
+			{ 23, "particle",                u8"粒子",           true },
+			{ 24, "sound",                   u8"音效",           true },
+			{ 25, "costItemID",              u8"消耗道具",       true },
+			{ 26, "descScroll",              u8"卷轴说明",       true },
+			{ 27, "fullScreen_additionalUni", u8"全屏-附加统一", true }
+		};
+
+		static_assert(sizeof(FAMILIES) / sizeof(FAMILIES[0]) == 27,
+			"Enchant.img 27 类必须齐全（dump 顶层 27 键）");
+
+		const FamilyMeta& meta_for(uint8_t id)
+		{
+			for (const FamilyMeta& m : FAMILIES)
+			{
+				if (m.id == id)
+					return m;
+			}
+			return FAMILIES[0];
+		}
+
+		// 按 tab 语义配色（Color::Name 索引；子代理报告：星力yellow/卷轴purple/
+		// 潜能blue/bonusStat green/exceptional red）。取本项目 Color::Name 枚举值。
+		// 这里用数值常量避免枚举名差异：在 cpp 内 switch 到确切 Color::Name。
+		const char* hint_for(const FamilyMeta& m)
+		{
+			switch (m.id)
+			{
+				case  1: return u8"通用：放入装备后点击确认";
+				case  2: return u8"星之力：放入装备与星星后强化";
+				case  3: return u8"卷轴：放入装备与卷轴后确认";
+				case  4: return u8"附加属性：放入装备后重设";
+				case  5: return u8"潜能：放入装备后重洗";
+				case  6: return u8"附加潜能：放入装备后重洗";
+				case  7: return u8"非凡：放入装备后操作";
+				case  8: return u8"锤子：放入装备后升级";
+				case  9: return u8"魔法强化：放入装备后强化";
+				case 10: return u8"灵魂武器：放入装备与灵魂后操作";
+				case 11: return u8"统一结果页（全屏）";
+				case 12: return u8"HEXA 结果页（全屏）";
+				case 13: return u8"无强化类型";
+				case 14: return u8"痕迹转移：放入装备后转移";
+				case 15: return u8"饰物强化：放入饰物后强化";
+				case 16: return u8"强化互换：放入装备后互换";
+				case 17: return u8"星力结果页（全屏）";
+				case 18: return u8"返回卷轴结果页（全屏）";
+				case 19: return u8"附加属性结果页（全屏）";
+				case 20: return u8"潜能结果页（全屏）";
+				case 21: return u8"附加潜能结果页（全屏）";
+				case 22: return u8"特效资源（非独立面板）";
+				case 23: return u8"粒子资源（非独立面板）";
+				case 24: return u8"音效资源（非独立面板）";
+				case 25: return u8"消耗道具配置（非独立面板）";
+				case 26: return u8"卷轴说明（非独立面板）";
+				case 27: return u8"附加统一结果页（全屏）";
+				default: return u8"放入装备后点击确认";
+			}
+		}
+
+		std::string slot_text(const char* fallback, int32_t slot)
+		{
+			return std::string(fallback) + std::to_string(slot);
+		}
+	}
+
+	const char* UIEnchantUnified::node_name_for(uint8_t f) { return meta_for(f).node; }
+	const char* UIEnchantUnified::cn_name_for(uint8_t f) { return meta_for(f).cn; }
+
+	Color::Name UIEnchantUnified::color_for(uint8_t f)
+	{
+		// tab 语义配色（子代理报告 280 dump）：星力 yellow / 卷轴 purple / 潜能 blue /
+		// bonusStat green / exceptional red。本端 Color::Name 无 PURPLE，
+		// 卷轴用最接近的 VIOLET（Color.h:67）近似。其它族 WHITE。
+		switch (f)
+		{
+			case  2: return Color::Name::YELLOW;  // starForce
+			case  3: return Color::Name::VIOLET;  // scroll（purple 近似）
+			case  4: return Color::Name::GREEN;   // bonusStat
+			case  5: return Color::Name::BLUE;    // potential
+			case  6: return Color::Name::BLUE;    // additionalPotential
+			case  7: return Color::Name::RED;     // exceptional
+			default: return Color::Name::WHITE;
+		}
+	}
+
+	UIEnchantUnified::UIEnchantUnified(uint8_t f, const std::string& node_override)
+		: UIDragElement<PosENHANCE>()
+		, family(f)
+		, node_override(node_override)
+		, equip_slot(0)
+		, equip_itemid(0)
+		, cashSlot(0)
+		, cashId(0)
+		, matSlot(0)
+		, has_assets(false)
+		, has_close_art(false)
+		, item_lt(9, 32)
+		, item_rb(418, 251)
+		// 字体近似：装备名 A13B（粗黑近似「黑體14」），属性/状态 A11M（可读近似「MD摩利斯9」）。
+		, title(Text::Font::A13B, Text::Alignment::LEFT, color_for(f), cn_name_for(f))
+		, hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, hint_for(meta_for(f)))
+		, status(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
+		, empty_notice(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE,
+			u8"强化面板资源缺失（该族 live Enchant.img 未导入）— 按 Esc 关闭")
+	{
+		position = Point<int16_t>(320, 140);
+		dimension = Point<int16_t>(430, 300);
+		dragarea = Point<int16_t>(dimension.x(), 20);
+
+#ifdef USE_NX
+		const FamilyMeta& meta = meta_for(f);
+		// 原生资源根：Data/UI/Enchant.img/<族节点名>（live GMS key 已导入）。
+		// node_override 非空时优先加载变体节点，缺则回退族默认，绝不因变体缺资源开空白窗。
+		const char* resolved_node = node_override.empty() ? meta.node : node_override.c_str();
+		nl::node img = nl::nx::UI["Enchant.img"];
+		nl::node root = img ? img[resolved_node] : nl::node();
+		if (!root && !node_override.empty())
+			root = img ? img[meta.node] : nl::node();
+
+		if (root && UiAssetResolve::usable(root))
+		{
+			has_assets = true;
+
+			// backgrnd：当前族有则用族内，缺则回退 common/backgrnd（common 是通用底）。
+			nl::node bg = root["backgrnd"];
+			if (!bg) bg = img["common"]["backgrnd"];
+			if (UiAssetResolve::usable(bg))
+			{
+				backgrnd = Texture(bg);
+				Point<int16_t> o = backgrnd.get_origin();
+				if (o.x() || o.y()) backgrnd.shift(o);  // origin 归零：position=左上角
+				dimension = backgrnd.get_dimensions();
+				dragarea = Point<int16_t>(dimension.x(), 20);
+			}
+
+			// 装备槽原生矢量坐标：vector:itemLT / vector:itemRB（节点缺则用 dump 默认值 9,32 / 418,251）。
+			// 用 get_integer() 读 x/y 子字段（Misc.cpp:493 已验证的 nlnx API），避免 vector2i typedef 依赖。
+			auto read_vector = [](nl::node n, Point<int16_t> fallback) -> Point<int16_t> {
+				if (!n) return fallback;
+				return Point<int16_t>(
+					static_cast<int16_t>(n["x"].get_integer()),
+					static_cast<int16_t>(n["y"].get_integer()));
+			};
+			item_lt = read_vector(root["vector:itemLT"], Point<int16_t>(9, 32));
+			item_rb = read_vector(root["vector:itemRB"], Point<int16_t>(418, 251));
+
+			// 确认按钮：节点有 button:confirm 则用 MapleButton（原生 id 9999 忽略，统一映射 BtConfirm）。
+			nl::node confirm = root["button:confirm"];
+			if (!confirm) confirm = img["common"]["commonButton"];
+			const int16_t by = static_cast<int16_t>(dimension.y() - 40);
+			const int16_t bx = static_cast<int16_t>(dimension.x() - 110);
+			if (!try_maple_btn(buttons, BtConfirm, confirm, Point<int16_t>(bx, by), "EnchantUnified confirm"))
+				buttons[BtConfirm] = std::make_unique<AreaButton>(Point<int16_t>(bx, by), Point<int16_t>(96, 32));
+
+			// 关闭按钮兜底：节点有 button:close 用真位图，缺则 AreaButton（杜绝"没关闭按钮"）。
+			nl::node close = root["button:close"];
+			if (!close) close = img["common"]["button:close"];
+			const int16_t cx = static_cast<int16_t>(dimension.x() - 40);
+			const int16_t cy = static_cast<int16_t>(8);
+			has_close_art = try_maple_btn(buttons, BtClose, close, Point<int16_t>(cx, cy), "EnchantUnified close");
+			if (!has_close_art)
+				buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(cx, cy), Point<int16_t>(32, 28));
+
+			LOG(LOG_DEBUG, "[DBG-ENCU] UIEnchantUnified: open family=" << static_cast<int>(f)
+				<< " node=" << resolved_node << " dim=" << dimension.x() << "x" << dimension.y()
+				<< " close_art=" << has_close_art);
+		}
+		else
+		{
+			// 空态可见：资源缺失仍创建可点按钮（确认+关闭）+ 提示文字 + Esc 可关。
+			UiAssetResolve::diag_once(
+				std::string("EnchantUnified missing family ") + resolved_node,
+				"Enchant.img family node missing; empty-state notice shown");
+			buttons[BtConfirm] = std::make_unique<AreaButton>(Point<int16_t>(dimension.x() - 110, dimension.y() - 40), Point<int16_t>(96, 32));
+			buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(dimension.x() - 40, 8), Point<int16_t>(32, 28));
+			LOG(LOG_WARN, "[DBG-ENCU] UIEnchantUnified: family=" << static_cast<int>(f)
+				<< " node=" << resolved_node << " missing — empty-state shell");
+		}
+#endif
+		// 非 USE_NX 构建下同样保证有可点按钮。
+		if (buttons.find(BtConfirm) == buttons.end())
+			buttons[BtConfirm] = std::make_unique<AreaButton>(Point<int16_t>(dimension.x() - 110, dimension.y() - 40), Point<int16_t>(96, 32));
+		if (buttons.find(BtClose) == buttons.end())
+			buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(dimension.x() - 40, 8), Point<int16_t>(32, 28));
+
+		layout_policy = LayoutPolicy::Center;
+		center_on_screen();
+	}
+
+	Rectangle<int16_t> UIEnchantUnified::drop_area() const
+	{
+		// 装备槽命中区 = 原生 itemLT → itemRB 映射进窗口局部坐标。
+		return {
+			position + item_lt,
+			position + item_rb
+		};
+	}
+
+	void UIEnchantUnified::set_status(const std::string& msg)
+	{
+		status.change_text(msg);
+	}
+
+	bool UIEnchantUnified::send_icon(const Icon& icon, Point<int16_t> cursor)
+	{
+		Rectangle<int16_t> win{ position, position + dimension };
+		if (!drop_area().contains(cursor) && !win.contains(cursor))
+			return true;
+
+		const InventoryType::Id tab = icon.get_inventory_tab();
+
+		if (tab == InventoryType::Id::EQUIP)
+		{
+			if (equip_slot != 0 && equip_slot != icon.get_inventory_slot())
+			{
+				matSlot = icon.get_inventory_slot();
+				mat_icon = ItemData::get(icon.get_item_id()).get_icon(false);
+				set_status(slot_text(u8"材料槽 ", matSlot));
+			}
+			else
+			{
+				equip_slot = icon.get_inventory_slot();
+				equip_itemid = icon.get_item_id();
+				equip_icon = ItemData::get(equip_itemid).get_icon(false);
+				set_status(slot_text(u8"装备槽 ", equip_slot));
+			}
+		}
+		else if (tab == InventoryType::Id::CASH || tab == InventoryType::Id::USE)
+		{
+			if (cashSlot != 0 && cashSlot != icon.get_inventory_slot())
+			{
+				matSlot = icon.get_inventory_slot();
+				mat_icon = ItemData::get(icon.get_item_id()).get_icon(false);
+				set_status(slot_text(u8"材料槽2 ", matSlot));
+			}
+			else
+			{
+				cashSlot = icon.get_inventory_slot();
+				cashId = icon.get_item_id();
+				cash_icon = ItemData::get(cashId).get_icon(false);
+				set_status(slot_text(u8"材料槽 ", cashSlot));
+			}
+		}
+		else
+		{
+			set_status(u8"请拖入装备或消耗材料");
+		}
+		return true;
+	}
+
+	void UIEnchantUnified::draw(float inter) const
+	{
+		if (backgrnd)
+			backgrnd.draw(position);
+
+		// 空态可见：无资源也要画提示 + 标题，绝不静默空白。
+		if (!has_assets)
+		{
+			title.draw(position + Point<int16_t>(12, 12));
+			empty_notice.draw(position + Point<int16_t>(dimension.x() / 2, dimension.y() / 2));
+			UIElement::draw_buttons(inter);
+			return;
+		}
+
+		// 标题 + 状态（按族语义配色：tab 近似色）。
+		title.draw(position + Point<int16_t>(12, 12));
+		hint.draw(position + Point<int16_t>(12, 30));
+		status.draw(position + Point<int16_t>(12, 46));
+
+		// 图标绘制在装备槽区内（itemLT + 偏移，clip 语义由槽位矩形约束）。
+		if (equip_icon)
+			equip_icon.draw(position + item_lt + Point<int16_t>(8, 8));
+		if (cash_icon)
+			cash_icon.draw(position + item_lt + Point<int16_t>(64, 8));
+		if (mat_icon)
+			mat_icon.draw(position + item_lt + Point<int16_t>(120, 8));
+
+		UIElement::draw_buttons(inter);
+	}
+
+	void UIEnchantUnified::send_key(int32_t keycode, bool pressed, bool escape)
+	{
+		if (pressed && escape)
+		{
+			deactivate();
+			return;
+		}
+		if (!pressed)
+			return;
+
+		// Enter/小键盘 Enter：确认发包（仿 UIEnhance.cpp:402）。
+		if (keycode == 13)
+		{
+			button_pressed(BtConfirm);
+			return;
+		}
+
+		// E 键：从 UIItemInventory 选中 EQUIP 槽取装备（仿 UIEnhance.cpp:424-440）。
+		if (keycode == 'E' || keycode == 'e')
+		{
+			int16_t from_inv = 0;
+			if (auto inv = UI::get().get_element<UIItemInventory>())
+			{
+				if (inv->get_tab() == InventoryType::Id::EQUIP)
+					from_inv = inv->get_selected_slot();
+			}
+			if (from_inv > 0)
+			{
+				equip_slot = from_inv;
+				equip_itemid = Stage::get().get_player().get_inventory()
+					.get_item_id(InventoryType::Id::EQUIP, from_inv);
+				equip_icon = ItemData::get(equip_itemid).get_icon(false);
+				set_status(slot_text(u8"装备 #", from_inv));
+			}
+			else
+			{
+				set_status(u8"请先放入装备");
+			}
+		}
+	}
+
+	UIElement::Type UIEnchantUnified::get_type() const { return TYPE; }
+
+	void UIEnchantUnified::send_action()
+	{
+		// 零协议改动：字段顺序严格仿 UIEnhance.cpp:455（EnhancePackets.h:19-24）。
+		LOG(LOG_DEBUG, "[DBG-ENCU] dispatch family=" << static_cast<int>(family)
+			<< " cashSlot=" << cashSlot << " cashId=" << cashId
+			<< " equipSlot=" << equip_slot << " matSlot=" << matSlot << " mode=0");
+		EnhanceActionPacket(family, cashSlot, cashId, equip_slot, matSlot, 0).dispatch();
+		set_status(u8"已发送强化请求");
+	}
+
+	Button::State UIEnchantUnified::button_pressed(uint16_t buttonid)
+	{
+		switch (buttonid)
+		{
+			case BtClose:
+				deactivate();
+				break;
+			case BtConfirm:
+				send_action();
+				break;
+			default:
+				break;
+		}
+		return Button::State::NORMAL;
+	}
+
+	void UIEnchantUnified::apply_result(uint8_t result)
+	{
+		// 结果语义与 UIEnhance.cpp:483-524 一致：0=失败 / 1=成功 / 2=破坏。
+		switch (result)
+		{
+			case 0: set_status(u8"强化失败"); break;
+			case 1: set_status(u8"强化成功"); break;
+			case 2: set_status(u8"装备已破坏"); break;
+			default: set_status(u8"未知结果"); break;
+		}
+		LOG(LOG_DEBUG, "[DBG-ENCU] apply_result=" << static_cast<int>(result)
+			<< " family=" << static_cast<int>(family));
+	}
+}

@@ -441,6 +441,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="IO\UITypes\UIChatBar.cpp" />
     <ClCompile Include="IO\UITypes\UICommonCreation.cpp" />
     <ClCompile Include="IO\UITypes\UIEnhance.cpp" />
+    <ClCompile Include="IO\UITypes\UIEnchantUnified.cpp" />
     <ClCompile Include="IO\UITypes\UIEquipInventory.cpp" />
     <ClCompile Include="IO\UITypes\UIAddonEquip.cpp" />
     <ClCompile Include="IO\UITypes\UITotemEquip.cpp" />
@@ -635,6 +636,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="Weather\WeatherWind.h" />
     <ClInclude Include="Weather\WeatherSway.h" />
     <ClInclude Include="IO\UITypes\UIStatsLayoutV4.h" />
+    <ClInclude Include="IO\UITypes\UIEnchantUnified.h" />
     <ClInclude Include="Character\EquipStat.h" />
     <ClInclude Include="Character\ExpTable.h" />
     <ClInclude Include="Character\FamilyModel.h" />

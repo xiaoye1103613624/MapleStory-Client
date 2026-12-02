@@ -23,6 +23,7 @@
 #include "UIVegaSpell.h"
 #include "UIAnvilDialog.h"   // 融合外观：5900000 双击入口（契约 fusionanvil-contract.md:307）
 #include "UIEnhance.h"
+#include "UIEnchantUnified.h"
 #include "UIMiscShells.h"
 #include "UICharInfo.h"
 #include "UIChatBar.h"
@@ -963,8 +964,8 @@ namespace ms
 					// 原生是拖放语义，双击开壳作为入口补充，不改包结构。
 					// 覆盖普及型/强化型/特殊型全部 id（含 2590014/2590018 变体）。
 					if (item_id >= 2590004 && item_id <= 2590018) {
-						UI::get().remove(UIElement::Type::ENHANCE);
-						UI::get().emplace<UIEnhance>(20);
+						UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+						UI::get().emplace<UIEnchantUnified>(20);
 						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-stone) id=" << item_id << " slot=" << slot);
 						break;
 					}
@@ -978,8 +979,8 @@ namespace ms
 						// 必须抢在通用 204 砸卷分支之前精确拦截，否则会被误开 UIEnchantSkill。
 						if (item_id / 1000 == 2048 && item_id / 10000 == 204) {
 							uint8_t act = (item_id == 2048403) ? 17 : 16;  // 2048403=卷轴协同,其余=协同机
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(act);
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(act);
 							LOG(LOG_DEBUG, "[DBG-ENH] open synergy action=" << static_cast<int>(act)
 								<< " id=" << item_id << " slot=" << slot);
 							break;
@@ -1059,13 +1060,13 @@ namespace ms
 						// 注：服务端 ITEM_POT(18) 仅实现喝药回血，扩容容量字段 s9 预留（EnhanceHandler:505），
 						// 双击只开窗不发协议，材料/容量由壳内交互决定，不臆造逻辑。
 						if (item_id == 5820000 || item_id == 5820001) {
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(18);
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(18);
 							break;
 						}
 						if (item_id == 5821000) {
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(18, "PotEmbiggener");
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(18, "PotEmbiggener");
 							LOG(LOG_DEBUG, "[DBG-ENH] open pot-expand action=18 id=5821000 node=PotEmbiggener");
 							break;
 						}
@@ -1080,8 +1081,8 @@ namespace ms
 						const bool soul_cash = (item_id == 5062001 || item_id == 5062002 || item_id == 5062003
 							|| item_id == 5062101 || item_id == 5062102 || item_id == 5062103);
 						if (soul_cash) {
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(20);
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(20);
 							LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 id=" << item_id << " slot=" << slot);
 							break;
 						}
@@ -1110,15 +1111,15 @@ namespace ms
 						if (enh_action != 0) {
 							// 单例 TYPE 只能一个实例：换族/换变体面板先 remove 再 emplace。
 							// 同 action 不同变体（如 8th vs 9th 魔方）也要重开，否则节点不刷新。
-							if (auto old = UI::get().get_element<UIEnhance>()) {
+							if (auto old = UI::get().get_element<UIEnchantUnified>()) {
 								if (old->get_action() == enh_action && old->is_active()
 									&& old->get_node_override() == enh_node) {
 									old->makeactive();
 									break;
 								}
 							}
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(enh_action, enh_node);
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(enh_action, enh_node);
 							LOG(LOG_DEBUG, "[DBG-ENH] open action=" << static_cast<int>(enh_action)
 								<< " id=" << item_id << " slot=" << slot);
 							break;
@@ -1232,8 +1233,8 @@ namespace ms
 					// 双击开 SoulCollector 通用壳，与服务端族20碎片兑换路径衔接。
 					if (item_id == 4001536 || item_id == 4036444
 						|| (item_id >= 4001603 && item_id <= 4001612)) {
-						UI::get().remove(UIElement::Type::ENHANCE);
-						UI::get().emplace<UIEnhance>(20);
+						UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+						UI::get().emplace<UIEnchantUnified>(20);
 						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-shard) id=" << item_id << " slot=" << slot);
 						break;
 					}
@@ -1294,8 +1295,8 @@ namespace ms
 						// 双击星星 → 开通用强化壳 action=21，服务端走 197 星之力算法闭环。
 						// 192 原生走 MapStarForceUI/NPC，本端用通用壳（诚实标注差异）。
 						if (item_id == 4001839) {
-							UI::get().remove(UIElement::Type::ENHANCE);
-							UI::get().emplace<UIEnhance>(21);
+							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+							UI::get().emplace<UIEnchantUnified>(21);
 							LOG(LOG_DEBUG, "[DBG-ENH] open star force id=" << item_id << " slot=" << slot);
 							break;
 						}
