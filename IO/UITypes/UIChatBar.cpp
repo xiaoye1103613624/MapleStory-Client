@@ -40,7 +40,11 @@
 #include "../../Net/Packets/MiscOutPackets.h"
 #include "../../Net/Packets/PlayerPackets.h"
 #include "../../Net/Packets/PlayerInteractionPackets.h" // CharInfoRequestPacket（名字菜单「查看角色信息」）
-#include "../../Net/Packets/BuddyPackets.h"             // BuddyAddPacket（名字菜单「加好友」）
+#include "../../Net/Packets/BuddyPackets.h"             // BuddyAddPacket（保留）
+#include "../../Net/Packets/PartyPackets.h"             // PartyInvitePacket（名字菜单组队邀请）
+#include "../../Net/Packets/TradePackets.h"             // TradeInvitePacket（名字菜单交易）
+#include "../../Net/Packets/GuildPackets.h"             // GuildInvitePacket（名字菜单公会邀请）
+#include "../Window.h"                                  // Window::get().setclipboard（名字菜单复制名字）
 #include "../../Util/HudLayout.h"
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/Locale.h"
@@ -402,12 +406,19 @@ namespace ms
 
 		// 每颗按钮按「真实纹理节点」选源：input 下的 1x1 占位改用 common 下
 		// 对应的 18x18 outside 变体。间距随真实宽度算（18+3=21px），5 颗不再叠一起。
-		// 节点名也在此纠正：itemLink→BtLink_outside（input 下无 button:itemLink），
-		// chatEmoticon→BtChatEmoticon_outside（input 下无 button:chatEmoticon）。
+		// 节点名也在此纠正：itemLink→BtLink_outside（input 下无 button:itemLink）。
+		// 2026-12-01 表情入口归位：表情必须和输入区「+」等按钮同源同尺寸、排在一处。
+		// 优先取 chat/common/BtChatEmoticon_outside（18x18，与其余 4 颗 outside 图标一致），
+		// 失效才回退 chatCommandMenu/button:chatEmoticon。
+		// 旧实现优先级反了：chatCommandMenu 下那颗是 47x12 的指令菜单横条（id=1103，
+		// backgrnd 的 _inlink 指向 chat/linkMenu），usable(width=47>1) 恒成立 → 18x18
+		// 的 outside 变体永远走不到。结果表情按钮渲染成一条 47px 横幅，按 21px 间距
+		// 排进输入区必然压住相邻按钮，视觉上根本没跟「+」并排 —— 用户报的
+		// 「表情入口不在输入区、和+号不在一起」根因之一。
 		nl::node n_chat = usable_button(input["button:chat"]) ? input["button:chat"] : common["BtChat_outside"];
 		nl::node n_link = usable_button(input["button:Link"]) ? input["button:Link"] : common["BtLink_outside"];
-		nl::node n_emot = usable_button(chatroot["chatCommandMenu"]["button:chatEmoticon"])
-			? chatroot["chatCommandMenu"]["button:chatEmoticon"] : common["BtChatEmoticon_outside"];
+		nl::node n_emot = usable_button(common["BtChatEmoticon_outside"])
+			? common["BtChatEmoticon_outside"] : chatroot["chatCommandMenu"]["button:chatEmoticon"];
 		nl::node n_help = usable_button(input["button:help"]) ? input["button:help"] : common["BtHelp_outside"];
 		nl::node n_out = usable_button(input["button:outChat"]) ? input["button:outChat"] : common["BtInChat_outside"];
 
@@ -421,11 +432,17 @@ namespace ms
 		buttons[Buttons::BtHelp] = std::make_unique<MapleButton>(n_help, input_btns_pos + Point<int16_t>(input_btns_x * 3, 0));
 		buttons[Buttons::BtOutChat] = std::make_unique<MapleButton>(n_out, input_btns_pos + Point<int16_t>(input_btns_x * 4, 0));
 
-		buttons[Buttons::BtChat]->set_active(false);
-		buttons[Buttons::BtItemLink]->set_active(false);
-		buttons[Buttons::BtChatEmoticon]->set_active(false);
-		buttons[Buttons::BtHelp]->set_active(false);
-		buttons[Buttons::BtOutChat]->set_active(false);
+		// 2026-12-01 输入区按钮入口修复：整组输入区按钮（聊天/物品链接/表情/帮助/外聊）
+		// 的点击逻辑都不依赖「输入框处于输入态」——
+		//   BtChat=空操作、BtItemLink=用选中物品、BtChatEmoticon=弹表情窗、
+		//   BtHelp=发 ENTER_MTS、BtOutChat=开聊天窗（见 button_pressed :928+）。
+		// 旧实现构造期一律 set_active(false)，聊天未激活时又随 view_input=false 全禁用
+		// （原 :428-432 / :2759-2763 / :2777-2781 三处）。Button::active=false 时
+		// MapleButton::draw 的 `if(active)`（MapleButton.cpp:85）跳过绘制 → 按钮消失，
+		// UIElement::send_cursor 的 is_active() 检查（UIElement.cpp:418）也不派发点击
+		// → 用户报的「没激活时表情/+号点不了」根因。
+		// 五颗按钮保持默认 active（MapleButton.cpp:75 构造即 active=true），不再随输入态翻转。
+		LOG(LOG_INFO, "UIChatBar: input-row buttons (incl. emoticon/+) kept active when chat idle");
 
 		// 聊天目标：StatusBar3 的目标框/分页在 chat/common/chatTarget（base=底框，
 		// all/friend/...=分页钮）。modern 分支过去完全没建目标 UI，导致切 modern
@@ -1824,6 +1841,15 @@ namespace ms
 		return UIElement::send_cursor(clicked, cursor_position);
 	}
 
+	void UIChatBar::rightclick(Point<int16_t> cursorpos)
+	{
+		// 2026-12-01：右击玩家名 → 复用左键的名字命中逻辑弹名字菜单（查看发送人等）。
+		// 直接委托 send_cursor(true,...) 以复用完全相同的坐标/热区假设，避免两套坐标口径打架。
+		if (name_menu_open)
+			return; // 菜单已开时，右击交给 send_cursor 的"点菜单外关闭"逻辑
+		(void)send_cursor(true, cursorpos);
+	}
+
 	void UIChatBar::send_key(int32_t keycode, bool pressed, bool escape)
 	{
 		// ESC 优先关目标列表：列表开着时按 ESC 应该只是收回列表，而不是把整个
@@ -2469,9 +2495,13 @@ namespace ms
 		name_menu_target = name;
 		name_menu_pos = screen_pos;
 		name_menu_hover = -1;
-		name_menu_items[NM_WHISPER] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Locale::text("uichatbar.2062"));
-		name_menu_items[NM_CHARINFO] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Locale::text("uichatbar.2063"));
-		name_menu_items[NM_BUDDY] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Locale::text("uichatbar.2064"));
+		// 2026-12-01 对齐 angel v83 原生 ContextMenu（文案沿用已有 locale，缺的用直白中文）。
+		name_menu_items[NM_INFO] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Locale::text("uichatbar.2063")); // 查看角色信息
+		name_menu_items[NM_COPYNAME] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, u8"复制名字"); // 原生 Save
+		name_menu_items[NM_TRADE] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, u8"交易");
+		name_menu_items[NM_WHISPER] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Locale::text("uichatbar.2062")); // 密语
+		name_menu_items[NM_PARTY] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, u8"组队邀请");
+		name_menu_items[NM_GUILD] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, u8"公会邀请");
 		name_menu_open = true;
 	}
 
@@ -2486,28 +2516,30 @@ namespace ms
 		std::string name = name_menu_target;
 		close_name_menu();
 
+		// 2026-12-01：交易/查角色需要 cid，服务端 CharInfoRequest 仅支持同地图玩家
+		// （CharInfoRequestHandler:37 getMapObject），故这几项依赖 find_character_id（本地 oid）。
+		const int32_t cid = Stage::get().find_character_id(name);
 		switch (i)
 		{
-			case NM_WHISPER:
+			case NM_INFO: // 原生 Info
+				if (cid > 0) { UI::get().emplace<UICharInfo>(cid); CharInfoRequestPacket(cid).dispatch(); }
+				else LOG(LOG_DEBUG, Locale::text("uichatbar.2095") << name);
+				break;
+			case NM_COPYNAME: // 原生 Save = 复制名字（非加好友）
+				Window::get().setclipboard(name);
+				break;
+			case NM_TRADE: // 原生 Trade
+				if (cid > 0) TradeInvitePacket(cid).dispatch();
+				else LOG(LOG_DEBUG, Locale::text("uichatbar.2095") << name);
+				break;
+			case NM_WHISPER: // 原生 Whisper——只设目标，真正发包在 Enter
 				set_whisper_target(name);
 				break;
-			case NM_CHARINFO:
-			{
-				// 仅当该角色在本地地图已加载时才能拿到 oid；否则原生也无能为力。
-				int32_t cid = Stage::get().find_character_id(name);
-				if (cid > 0)
-				{
-					UI::get().emplace<UICharInfo>(cid);
-					CharInfoRequestPacket(cid).dispatch();
-				}
-				else
-				{
-					LOG(LOG_DEBUG, Locale::text("uichatbar.2095") << name);
-				}
+			case NM_PARTY: // 原生 Party
+				PartyInvitePacket(name).dispatch();
 				break;
-			}
-			case NM_BUDDY:
-				BuddyAddPacket(name, "All").dispatch();
+			case NM_GUILD: // 原生 Guild
+				GuildInvitePacket(name).dispatch();
 				break;
 		}
 	}
@@ -2737,11 +2769,8 @@ namespace ms
 			}
 		}
 
-		buttons[Buttons::BtChat]->set_active(view_input);
-		buttons[Buttons::BtItemLink]->set_active(view_input);
-		buttons[Buttons::BtChatEmoticon]->set_active(view_input);
-		buttons[Buttons::BtHelp]->set_active(view_input);
-		buttons[Buttons::BtOutChat]->set_active(view_input);
+		// 2026-12-01：输入区按钮不再随 view_input 禁用，聊天未激活时也能点
+		// （表情/+/帮助/外聊的点击逻辑均不依赖输入态，详见构造函数处注释）。
 	}
 
 	void UIChatBar::toggle_view(bool max, bool pressed)
@@ -2755,11 +2784,8 @@ namespace ms
 
 			if (!classic_mode)
 			{
-				buttons[Buttons::BtChat]->set_active(view_input);
-				buttons[Buttons::BtItemLink]->set_active(view_input);
-				buttons[Buttons::BtChatEmoticon]->set_active(view_input);
-				buttons[Buttons::BtHelp]->set_active(view_input);
-				buttons[Buttons::BtOutChat]->set_active(view_input);
+				// 2026-12-01：收起/未激活时输入区按钮（含表情/+）依然可点，
+				// 不随 view_input 禁用（详见构造函数处注释）。
 			}
 		}
 
