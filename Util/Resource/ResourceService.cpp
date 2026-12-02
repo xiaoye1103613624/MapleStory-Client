@@ -291,6 +291,20 @@ namespace ms
 		ImgSource::ensure_map_entities(mapid);
 	}
 
+	void ResourceService::ensure_root(RootId id)
+	{
+		if (!backend_)
+			return;
+		// 仅堆式 ImgSource 存在懒根：显式 ensure 该根，保证后续 nl::nx::<Root>
+		// 索引读到已绑定的节点。wz/nx/.nxcache mmap 在 open() 已绑全部根，无需干预。
+		if (backend_->requires_preload())
+		{
+			ImgSource::ensure(id);
+			LOG(LOG_INFO, "[RES] ensure_root " << to_string(id)
+				<< " bound_roots=" << RootTable::bound_count() << "/" << RootTable::SIZE);
+		}
+	}
+
 	nl::node ResourceService::root(RootId id) const
 	{
 		return backend_ ? backend_->root(id) : nl::node{};

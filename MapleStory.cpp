@@ -176,6 +176,14 @@ namespace ms
 		ms::perf::mark("BOOT", "after_music");
 		BootSplash::get().pump("Preparing...");
 
+		// P0 修复：Effect 在 Img 后端是懒根（ImgSource.cpp:63-67），boot 只装
+		// UI+String、ensure_remaining 又跳过懒根，导致下面 Char::init()（读
+		// Effect/BasicEff.img + Tomb.img）与 DamageNumber::init()（读 BasicEff.img）
+		// 启动期一次性读取空节点 → chareffects / charsets 静态表全空 →
+		// Charset::draw 静默跳过 → 全局伤害数字不显示。此处在两处 init 之前
+		// 显式装载并绑定 Effect 根：img 懒后端实际 ensure，wz/nx 全绑后端 no-op，
+		// 且 ImgSource::ensure 内部按 s_loaded 判重，正常已装不会重复装载。
+		res::ResourceService::get().ensure_root(res::RootId::Effect);
 		Char::init();
 		dbginit("char:ok");
 		ms::perf::mark("BOOT", "after_charinit");

@@ -23,6 +23,8 @@
 #include "../Data/WeaponData.h"
 #include "../Configuration.h"
 #include "../Util/Misc.h"
+#include "../MapleStory.h"            // LOG 宏（显式依赖，勿靠传递 include）
+#include "../Util/DiagTrace.h"        // Release 真机可观测垫片（上线级保留）
 
 #include <fstream>
 
@@ -620,16 +622,32 @@ namespace ms
 
 	void Char::init()
 	{
-		// [DBG-CHAR] 联调诊断桩：闭环后不再落文件（no-op），保留以便将来联调。
+		// [DBG-CHAR] 联调诊断桩保留；关键缺失改用双通道上报（P0 防御）。
 		auto dbg = [](const std::string&) {};
 
 		CharLook::init();
 		dbg("char:look-ok");
 
-		// 2026-11-25：原生墓碑动画资源（Effect/Tomb.img/fall）
-		tomb_fall = Animation(nl::nx::Effect["Tomb.img"]["fall"]);
+		// P0 防御：Char 静态表与 DamageNumber 同源于懒根 Effect。调用方已在
+		// 本函数前 ensure_root(Effect)；此处兜底判空，避免 lazy 根回归时静默
+		// 空表。Release 下 LOG 宏 no-op，故同时写 diag_trace.log 真机可观测。
+		nl::node tomb = nl::nx::Effect["Tomb.img"]["fall"];
+		if (!tomb)
+		{
+			LOG(LOG_ERROR, "[Char] Effect/Tomb.img/fall INVALID (Effect root not loaded?)");
+			diag::trace("[Char] FATAL Effect/Tomb.img/fall invalid at init "
+				"(Effect lazy root not bound)");
+		}
+		tomb_fall = Animation(tomb);
 
 		nl::node src = nl::nx::Effect["BasicEff.img"];
+		if (!src)
+		{
+			LOG(LOG_ERROR, "[Char] Effect/BasicEff.img INVALID (Effect root not loaded?) "
+				<< "-- chareffects will be empty");
+			diag::trace("[Char] FATAL Effect/BasicEff.img invalid at init "
+				"(Effect lazy root not bound; chareffects empty)");
+		}
 		dbg(std::string("char:src=") + (static_cast<bool>(src) ? "y" : "n"));
 
 		for (auto iter : CharEffect::PATHS)

@@ -59,6 +59,12 @@ namespace ms
 		// 预热是否完成（未启动过预热且非 img 格式时恒 true）。
 		bool game_roots_ready() const noexcept;
 
+		// 显式确保某个标准根已装载并绑定（后端无关）：img/堆式懒根才会实际
+		// ensure，wz/nx/.nxcache mmap 在 open() 已全绑，天然 no-op。
+		// 供启动期一次性读取懒根静态表（Char::init / DamageNumber::init）前调用，
+		// 避免读空节点导致静默空表。重复调用安全（ImgSource::ensure 内部判重）。
+		void ensure_root(RootId id);
+
 		// img：进图前补齐 Mob 等剩余根（不含全量 Map002）；wz/nx 为 no-op。
 		void ensure_map_roots();
 

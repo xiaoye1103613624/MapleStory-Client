@@ -17,6 +17,9 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "DamageNumber.h"
 
+#include "../../MapleStory.h"        // LOG 宏（显式依赖，勿靠传递 include）
+#include "../../Util/DiagTrace.h"    // Release 真机可观测垫片（上线级保留）
+
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
 #endif
@@ -255,6 +258,31 @@ namespace ms
 	void DamageNumber::init()
 	{
 		nl::node BasicEff = nl::nx::Effect["BasicEff.img"];
+
+		// P0 防御：BasicEff 是懒根 Effect 下的节点，启动期若 Effect 未装载会读到空
+		// node，Set(false, 空) 后 Charset::draw(:66-72) 静默跳过 → 伤害数字全不显示，
+		// 且无任何日志（Release 下 LOG 宏 no-op）。此处显式判空并双通道上报，
+		// 杜绝再次"静默空表"。调用方已在 Char::init 前 ensure_root(Effect)。
+		if (!BasicEff)
+		{
+			LOG(LOG_ERROR, "[DamageNumber] BasicEff.img INVALID (Effect root not loaded?) "
+				<< "-- damage numbers will be invisible");
+			diag::trace("[DamageNumber] FATAL BasicEff.img invalid at init "
+				"(Effect lazy root not bound; check ensure_root(Effect))");
+		}
+		else
+		{
+			// 逐字形校验：节点存在但字形缺失同样会造成局部不显示，一并取证。
+			const char* glyphs[] = { "NoRed1", "NoRed0", "NoCri1", "NoCri0", "NoViolet1", "NoViolet0" };
+			for (const char* g : glyphs)
+			{
+				if (!BasicEff[g])
+				{
+					LOG(LOG_ERROR, "[DamageNumber] BasicEff.img missing glyph: " << g);
+					diag::trace(std::string("[DamageNumber] BasicEff missing glyph: ") + g);
+				}
+			}
+		}
 
 		charsets[DamageNumber::Type::NORMAL].set(false, BasicEff["NoRed1"], Charset::Alignment::LEFT);
 		charsets[DamageNumber::Type::NORMAL].set(true, BasicEff["NoRed0"], Charset::Alignment::LEFT);
