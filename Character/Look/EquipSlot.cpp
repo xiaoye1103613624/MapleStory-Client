@@ -212,7 +212,15 @@ namespace ms
 			if (islot == "Em")	return Id::EMBLEM;
 			if (islot == "Dr")	return Id::ANDROID1;	// 原生首槽 1200（旧 Addon 60 仅兼容下行）
 			if (islot == "Ht")	return Id::HEART;
+			// 2026-12-02 PLAN-ARCANE：神秘徽章 6 槽 islot 补全。
+			// 本端 01712000-06.img 的 info 无 islot（setindent README:34 实测），常规靠号段兜底；
+			// 若资源侧存在 Mb2..Mb6（多槽命名）则显式映射到 MYSTIC2..6，避免落到 NONE。
 			if (islot == "Mb")	return Id::MYSTIC1;
+			if (islot == "Mb2")	return Id::MYSTIC2;
+			if (islot == "Mb3")	return Id::MYSTIC3;
+			if (islot == "Mb4")	return Id::MYSTIC4;
+			if (islot == "Mb5")	return Id::MYSTIC5;
+			if (islot == "Mb6")	return Id::MYSTIC6;
 
 			return Id::NONE;
 		}

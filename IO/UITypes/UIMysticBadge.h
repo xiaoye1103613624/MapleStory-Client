@@ -10,19 +10,27 @@
 //
 //	wire：MYSTIC1..6 = -70..-75（见 EquipSlot.h）。
 //	定位：跟随 UIEquipInventory；顶对齐横排最左（神秘|机器人|角色|辅助）。
-//	锁图标：assets 有 lock.png，但 panel_base 默认无锁、无「200级可解锁」文案；
-//	无官方 Mb 解锁协议证据前不画锁、不弹限制提示。
+//
+//	2026-12-02 PLAN-ARCANE 全套接入（官方 ArcEquip 机制借鉴，本端扩展）：
+//	  · 200 级门槛入口 + 服务端二次校验（不信任客户端）；
+//	  · 锁槽用官方 disablebox(48×84) + 锁图标，解锁槽用 box(48×84)；
+//	  · 解锁进度用 guage（逐格填充），升级/解锁按钮用官方 button:enchant 四态；
+//	  · 资源复用已入库的 UIArcaneForce.img/ArcEquip 节点，不走通用壳（缺件才 diag_once 降级）。
+//	  · 官方 192 无神秘徽章系统，门槛规则按参考图 200 级 + ArcEquip 机制设计（非照搬原生）。
 ////////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
 #include "../UIElement.h"
+#include "../Components/MapleButton.h"
 
 #include "../../Character/Inventory/Inventory.h"
 #include "../../Character/Look/EquipSlot.h"
+#include "../../Graphics/Text.h"
 #include "../../Graphics/Texture.h"
 
 #include <array>
 #include <memory>
+#include <string>
 
 namespace ms
 {
@@ -92,9 +100,37 @@ namespace ms
 		void clear_tooltip();
 		void close_with_host();
 
+		// 2026-12-02 PLAN-ARCANE
+		void load_arcaneforce_nodes(nl::node arc);  // 从 ArcEquip 读 box/disablebox/guage/button:enchant
+		void refresh_mystic_state();                // 从 UIForceState 同步解锁掩码/门槛/进度
+		bool slot_unlocked(size_t index) const;     // 本地等级门 + 服务端解锁掩码
+		void show_gate_hint();                      // 等级不足/锁槽提示（聊天栏系统消息）
+
+		// 按钮 id（沿用 UIForce 段位之后，避免与装备栏按钮冲突）
+		enum Buttons : uint16_t
+		{
+			BtEnchant = 1500   // 官方 button:enchant：解锁/升级下一个槽
+		};
+
 		const Inventory& inventory;
 		Texture backgrnd;
 		std::array<std::unique_ptr<Icon>, SLOT_COUNT> icons;
 		EquipSlot::Id selected_slot = EquipSlot::Id::NONE;
+
+		// ArcEquip 原生节点（UIArcaneForce.img/ArcEquip；本端 live 已有真像素）
+		Texture box;                 // 正常槽框 48×84
+		Texture disablebox;          // 锁槽框 48×84
+		std::array<Texture, 3> guage; // 解锁进度（逐格填充）
+		bool has_box = false;
+		bool has_disablebox = false;
+		bool has_guage = false;
+
+		// 门槛文案（参考图「200级可解锁」；Text 渲染避免额外资源导入）
+		Text gate_text;
+
+		// 解锁状态（来自 UIForceState，服务端权威）
+		int32_t unlock_mask = 0;
+		int32_t level_gate = 200;
+		int32_t progress = 0;
 	};
 }

@@ -4,13 +4,17 @@
 #include "UIMysticBadge.h"
 
 #include "../UI.h"
+#include "../Components/MapleButton.h"
 #include "UIEquipInventory.h"
 #include "UIItemInventory.h"
+#include "UIForceState.h"
+#include "UIChatBar.h"
 
 #include "../../Audio/Audio.h"
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Net/Packets/InventoryPackets.h"
+#include "../../Net/Packets/ForcePackets.h"
 #include "../../Util/UiAssetResolve.h"
 
 #ifdef USE_NX
@@ -48,21 +52,159 @@ namespace ms
 		if (bg)
 			sprites.emplace_back(bg);
 
+		// 2026-12-02 PLAN-ARCANE：官方 ArcEquip 节点（本端 live 已有真像素）
+		// 直接读 UIArcaneForce.img/ArcEquip，不走通用壳；缺节点 diag_once 降级。
+#ifdef USE_NX
+		nl::node arc = nl::nx::UI["UIArcaneForce.img"]["ArcEquip"];
+		load_arcaneforce_nodes(arc);
+#else
+		UiAssetResolve::diag_once("mysticbadge.no_arc_cpp",
+			"non-NX build: ArcEquip box/disablebox/guage/enchant unavailable");
+#endif
+
+		// 门槛文案（参考图「200级可解锁」，Text 渲染，避免额外资源导入）
+		gate_text = Text(Text::Font::A11M, Text::Alignment::CENTER,
+			Color::Name::WHITE, u8"200级可解锁");
+
+		// 从 UIForceState 同步解锁状态（服务端权威），并发查询一次（mode 3）
+		refresh_mystic_state();
+		ForceActionPacket::queryMystic().dispatch();
+
+		// 官方 button:enchant 四态升级/解锁按钮；缺节点则 diag_once 不创建（不走通用壳）
+#ifdef USE_NX
+		if (arc)
+		{
+			if (!try_maple_btn(buttons, BtEnchant, arc["button:enchant"],
+				Point<int16_t>(18, 149 + CELL_H * 2 + 8), "mystic badge button:enchant"))
+			{
+				UiAssetResolve::diag_once("mysticbadge.BtEnchant.missing",
+					"ArcEquip/button:enchant missing; enchant button not created");
+			}
+		}
+#endif
+
 		load_icons();
+	}
+
+	// 从 ArcEquip 读 box/disablebox/guage（复用已入库真像素，缺件 diag_once 降级）
+	void UIMysticBadge::load_arcaneforce_nodes(nl::node arc)
+	{
+		if (!arc)
+		{
+			UiAssetResolve::diag_once("mysticbadge.no_arc_img",
+				"UIArcaneForce.img/ArcEquip missing; box/disablebox/guage unavailable");
+			return;
+		}
+		if (arc["box"])
+		{
+			box = Texture(arc["box"]);
+			has_box = true;
+		}
+		else
+		{
+			UiAssetResolve::diag_once("mysticbadge.no_box", "ArcEquip/box missing");
+		}
+		if (arc["disablebox"])
+		{
+			disablebox = Texture(arc["disablebox"]);
+			has_disablebox = true;
+		}
+		else
+		{
+			UiAssetResolve::diag_once("mysticbadge.no_disablebox", "ArcEquip/disablebox missing");
+		}
+		// guage 3 帧逐格填充
+		bool any_guage = false;
+		for (size_t i = 0; i < guage.size(); ++i)
+		{
+			nl::node frame = arc["guage"][i];
+			if (frame)
+			{
+				guage[i] = Texture(frame);
+				any_guage = true;
+			}
+		}
+		has_guage = any_guage;
+		if (!any_guage)
+			UiAssetResolve::diag_once("mysticbadge.no_guage", "ArcEquip/guage missing");
+	}
+
+	// 从 UIForceState 同步解锁状态（服务端权威）
+	void UIMysticBadge::refresh_mystic_state()
+	{
+		const auto& info = UIForceState::get().data;
+		unlock_mask = info.mysticUnlockMask;
+		level_gate = info.mysticLevelGate;
+	}
+
+	// 本地等级门 + 服务端解锁掩码：服务端未下发旧包时 mask=0（全锁），保守不误开
+	bool UIMysticBadge::slot_unlocked(size_t index) const
+	{
+		if (index >= SLOT_COUNT)
+			return false;
+		return (unlock_mask & (1 << index)) != 0;
+	}
+
+	// 等级不足/锁槽提示（聊天栏系统消息）
+	void UIMysticBadge::show_gate_hint()
+	{
+		if (auto chat = UI::get().get_element<UIChatBar>())
+		{
+			std::string hint = u8"神秘徽章宝珠栏需达到 "
+				+ std::to_string(level_gate > 0 ? level_gate : 200) + u8" 级并解锁对应槽位后方可穿戴";
+			chat->show_message(hint, UIChatBar::MessageType::YELLOW);
+		}
 	}
 
 	void UIMysticBadge::draw(float alpha) const
 	{
+		// 每帧同步服务端解锁态（UIForceState 为轻量 POD，const 路径写局部，
+		// 与 UIForce.cpp:165 const_cast 同口径）。
+		const_cast<UIMysticBadge*>(this)->refresh_mystic_state();
+
 		draw_sprites(alpha);
+
+		// 本地等级门（仅影响显示；服务端 unlock 时二次校验 200 级，双重保险）
+		const bool level_ok = level_gate <= 0
+			|| static_cast<int32_t>(Stage::get().get_player().get_level()) >= level_gate;
 
 		for (size_t i = 0; i < SLOT_COUNT; ++i)
 		{
+			const Point<int16_t>& cell = CELLS[i];
+			const bool unlocked = level_ok && slot_unlocked(i);
+
+			// 官方 ArcEquip 槽框：锁槽 disablebox，解锁槽 box（48×84）。
+			if (unlocked && has_box)
+				box.draw(DrawArgument(position + cell, alpha));
+			else if (!unlocked && has_disablebox)
+				disablebox.draw(DrawArgument(position + cell, alpha));
+
 			if (!icons[i])
 				continue;
 
-			icons[i]->set_cell(CELLS[i]);
+			icons[i]->set_cell(cell);
 			icons[i]->draw_at(position);
 		}
+
+		// 深蓝区「200级可解锁」文案（等级不足时显示；参考图位置约底部条上方）
+		if (!level_ok)
+		{
+			gate_text.draw(position + Point<int16_t>(dimension.x() / 2, dimension.y() - 42));
+		}
+
+		// 解锁进度 guage：按 progress(0..6) 逐格填充，画在槽区下方
+		if (has_guage)
+		{
+			for (size_t i = 0; i < guage.size(); ++i)
+			{
+				if (!guage[i])
+					continue;
+				// 三帧宽度不同（2/1/2px），按帧横向排列做逐格进度指示。
+				guage[i].draw(DrawArgument(position + Point<int16_t>(18 + static_cast<int16_t>(i * 6), 149 + CELL_H * 2 + 2), alpha));
+			}
+		}
+
+		UIElement::draw_buttons(alpha);
 	}
 
 	void UIMysticBadge::load_icons()
@@ -158,6 +300,7 @@ namespace ms
 
 		if (auto icon = icons[index].get())
 		{
+			// 已穿戴物品：卸下始终允许（零回归红线：门控只拦穿戴，不拦卸下）。
 			if (pressed)
 			{
 				icon->start_drag_at(position, cursorpos);
@@ -169,6 +312,10 @@ namespace ms
 			show_equip(slot);
 			return Cursor::State::CANGRAB;
 		}
+
+		// 空槽且锁定：点击弹门控提示，不进入拖拽。
+		if (pressed && !slot_unlocked(index))
+			show_gate_hint();
 
 		clear_tooltip();
 		return Cursor::State::IDLE;
@@ -243,7 +390,18 @@ namespace ms
 	bool UIMysticBadge::send_icon(const Icon& icon, Point<int16_t> cursorpos)
 	{
 		if (EquipSlot::Id slot = slot_by_position(cursorpos))
+		{
+			// 2026-12-02 PLAN-ARCANE：锁槽拒绝穿戴（等级门 + 服务端解锁掩码）。
+			size_t index = 0;
+			while (index < SLOT_COUNT && SLOTS[index] != slot)
+				++index;
+			if (index < SLOT_COUNT && !slot_unlocked(index))
+			{
+				show_gate_hint();
+				return false; // 拒绝 drop，物品回背包
+			}
 			icon.drop_on_equips(slot);
+		}
 
 		return true;
 	}
@@ -269,7 +427,72 @@ namespace ms
 	Button::State UIMysticBadge::button_pressed(uint16_t buttonid)
 	{
 		if (buttonid == 0)
+		{
 			close_with_host();
+			return Button::State::NORMAL;
+		}
+
+		// 2026-12-02 PLAN-ARCANE：官方 button:enchant 解锁/升级下一个槽。
+		// 2026-12-02 PLAN-FULL-FORCE §4.4：若选中槽穿的是 ARC/AUT 符文，改走装备级升级；
+		// 否则保留徽章槽解锁原语义（零回归：普通装备/空槽解锁完全不变）。
+		if (buttonid == BtEnchant)
+		{
+			if (selected_slot != EquipSlot::Id::NONE)
+			{
+				const int32_t itemId = inventory.get_item_id(InventoryType::Id::EQUIPPED, selected_slot);
+				const bool arcane = (itemId / 1000 == 1712);
+				const bool authentic = (itemId / 1000 == 1713 || itemId / 1000 == 1714); // 197 不认 1714，按 282 补
+				if (arcane || authentic)
+				{
+					// 徽章槽 wire 是 70–75（MYSTIC1–6），与 ARC -1600..-1605 / AUT -1700..-1703
+					// 不是同一体系，禁止本地换算。dst 从服务端权威摘要按 itemId 反查。
+					int32_t dst = 0;
+					for (const auto& e : UIForceState::get().equip_data)
+					{
+						if (e.itemId == itemId)
+						{
+							dst = e.slotBodypart;
+							break;
+						}
+					}
+					if (dst != 0)
+					{
+						if (arcane)
+							ForceActionPacket::upgradeArcaneEquip(dst, itemId).dispatch();
+						else
+							ForceActionPacket::upgradeAuthenticEquip(dst, itemId).dispatch();
+					}
+					else
+					{
+						// 摘要未到或未匹配：请求回包刷新，提示稍后重试；不误发解锁包。
+						ForceActionPacket::query().dispatch();
+						show_gate_hint();
+					}
+					return Button::State::NORMAL;
+				}
+			}
+
+			// 原徽章解锁逻辑：找第一个未解锁槽（1..6），发 mode=slot+3，服务端二次校验 200 级。
+			int target_slot = 0;
+			for (size_t i = 0; i < SLOT_COUNT; ++i)
+			{
+				if (!slot_unlocked(i))
+				{
+					target_slot = static_cast<int>(i) + 1;
+					break;
+				}
+			}
+			if (target_slot > 0)
+			{
+				ForceActionPacket::unlockMysticSlot(target_slot).dispatch();
+				ForceActionPacket::queryMystic().dispatch(); // 请求回包刷新解锁态
+			}
+			else
+			{
+				show_gate_hint(); // 全解锁时提示（文案复用，可后续细化）
+			}
+			return Button::State::NORMAL;
+		}
 
 		return Button::State::NORMAL;
 	}
