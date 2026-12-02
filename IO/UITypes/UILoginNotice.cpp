@@ -270,6 +270,17 @@ namespace ms
 		constexpr int16_t btn_y = 122;
 		const int16_t btn_pair_x = static_cast<int16_t>((bg_w - btn_w * 2 - btn_gap) / 2);
 
+		// 2026-12-01：恢复 WZ Notice/text/CONFIRM_EXIT(53) 位图（原生 Angel sub_5FC272 YesNo(53)）。
+		// 位图缺失时回退 locale Text，避免空态。
+		nl::node qtext = notice["text"][UILoginNotice::Message::CONFIRM_EXIT];
+		if (UiAssetResolve::usable(qtext))
+		{
+			quit_text_tex.emplace(qtext);
+			Point<int16_t> qd = quit_text_tex->get_dimensions();
+			quit_text_pos = Point<int16_t>(
+				static_cast<int16_t>((bg_w - qd.x()) / 2), 13);
+		}
+
 		confirm_text = Text(
 			Text::Font::A12M,
 			Text::Alignment::CENTER,
@@ -298,7 +309,11 @@ namespace ms
 	void UIQuitConfirm::draw(float alpha) const
 	{
 		UIElement::draw(alpha);
-		confirm_text.draw(position + text_pos);
+		// 2026-12-01：WZ 位图为主（对齐原生），缺失时回退 locale Text。
+		if (quit_text_tex)
+			quit_text_tex->draw(position + quit_text_pos);
+		else
+			confirm_text.draw(position + text_pos);
 	}
 
 	void UIQuitConfirm::update_screen(int16_t, int16_t)

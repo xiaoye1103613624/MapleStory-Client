@@ -172,6 +172,7 @@ namespace ms
 
 		private:
 			Texture icon;
+			Texture currency; // 2026-12-01：金币图标（构造收 cur 但此前丢弃，导致右栏价格无金币图标）
 			int32_t id;
 			int16_t slot;
 			int16_t sellable;

@@ -967,8 +967,8 @@ namespace ms
 		// 当前项文字限制在盒体内部（左内边距 6px，右预留箭头）；fit_combo_text
 		// 先把超长项裁剪加省略号，避免「MapleStory文件夹」溢出盒体或折行飘到中部。
 		Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
-			fit_combo_text(option, Text::Font::A12M, COMBO_W - 5), COMBO_W - 5, false)
-			.draw(Point<int16_t>(position.x() + COMBO_X + 6, position.y() + y + 1));
+			fit_combo_text(option, Text::Font::A12M, COMBO_W - 24), COMBO_W - 24, false)
+			.draw(Point<int16_t>(position.x() + COMBO_X + 6, position.y() + y + 2));
 	}
 
 	void UISysOpt::draw_combo_list(int16_t y, uint8_t count, const char* key_prefix, uint8_t selected) const
@@ -994,7 +994,7 @@ namespace ms
 		for (uint8_t i = 0; i < count; i++)
 		{
 			Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-				fit_combo_text(combo_item(key_prefix, i), Text::Font::A11M, COMBO_TOTAL_W - 8))
+				fit_combo_text(combo_item(key_prefix, i), Text::Font::A11M, COMBO_TOTAL_W - 24))
 				.draw(lt + Point<int16_t>(6, COMBO_H * i + 1));
 		}
 	}
@@ -1025,7 +1025,7 @@ namespace ms
 
 		// A11M（较小字号）+ 省略号裁剪，保证 CN/EN、083/192/095 不溢出盒体。
 		Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			fit_combo_text(current, Text::Font::A11M, w - 4), w - 4, false)
+			fit_combo_text(current, Text::Font::A11M, w - 23), w - 23, false)
 			.draw(Point<int16_t>(position.x() + x + 5, position.y() + y + 2));
 	}
 
@@ -1053,7 +1053,7 @@ namespace ms
 			const std::string label = Locale::text(std::string(key_prefix) + std::to_string(i));
 			const Color::Name color = (i == disabled) ? Color::Name::GRAY : Color::Name::BLACK;
 			Text(Text::Font::A11M, Text::Alignment::LEFT, color,
-				fit_combo_text(label, Text::Font::A11M, total_w - 8))
+				fit_combo_text(label, Text::Font::A11M, total_w - 23))
 				.draw(lt + Point<int16_t>(5, COMBO_H * i + 2));
 		}
 	}
@@ -1120,8 +1120,8 @@ namespace ms
 
 		Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
 			Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(sysopt_res_tier)),
-			RES_COMBO_W - 24, false)
-			.draw(position + Point<int16_t>(RES_COMBO_X + 6, RES_COMBO_Y + 2));
+			RES_COMBO_W - 23, false)
+			.draw(position + Point<int16_t>(RES_COMBO_X + 6, RES_COMBO_Y + 3));
 	}
 
 	// 9 条档位向上展开（y=181..343），完整落在 299x396 底板内，不会盖住底部按钮。
@@ -1147,8 +1147,8 @@ namespace ms
 		for (uint8_t i = 0; i < RES_COUNT; i++)
 		{
 			Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
-				Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(i)))
-				.draw(lt + Point<int16_t>(6, static_cast<int16_t>(RES_COMBO_H * i + 1)));
+				fit_combo_text(Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(i)), Text::Font::A12M, RES_COMBO_W - 24))
+				.draw(lt + Point<int16_t>(6, static_cast<int16_t>(RES_COMBO_H * i + 3)));
 		}
 	}
 

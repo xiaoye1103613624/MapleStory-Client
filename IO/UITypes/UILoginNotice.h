@@ -19,6 +19,7 @@
 
 #include "../UIElement.h"
 #include "../../Graphics/Text.h"
+#include <optional>
 
 namespace ms
 {
@@ -133,9 +134,12 @@ namespace ms
 			BT_CANCEL
 		};
 
-		/// 退出确认文案（locale：login.quit_confirm）；不再依赖 WZ 英文字图。
+		/// 退出确认文案：2026-12-01 恢复 WZ Notice/text/CONFIRM_EXIT(53) 位图（对齐原生
+		/// Angel sub_5FC272 YesNo(53)）；locale Text 作为位图缺失时的兜底。
 		Text confirm_text;
 		Point<int16_t> text_pos;
+		std::optional<Texture> quit_text_tex; // 2026-12-01：WZ 文案位图
+		Point<int16_t> quit_text_pos;
 	};
 
 	class UILoginNotice : public UIElement

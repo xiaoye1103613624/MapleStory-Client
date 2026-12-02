@@ -630,7 +630,13 @@ namespace ms
 			{
 				std::vector<int16_t> ids;
 				for (const auto& kv : questlog.get_started())
-					ids.push_back(kv.first);
+				{
+					// 2026-12-01：照 MinMS UIQuestLog.cpp:1129-1144 only_listed——
+					// 过滤无 QuestInfo 的幽灵 qid（infoNumber 孪生/旧号），否则满屏「未命名任务」。
+					const QuestData& qd = QuestData::get(kv.first);
+					if (qd && qd.has_real_name())
+						ids.push_back(kv.first);
+				}
 
 				append_grouped(ids);
 				break;
@@ -639,7 +645,11 @@ namespace ms
 			{
 				std::vector<int16_t> ids;
 				for (const auto& kv : questlog.get_completed())
-					ids.push_back(kv.first);
+				{
+					const QuestData& qd = QuestData::get(kv.first);
+					if (qd && qd.has_real_name())
+						ids.push_back(kv.first);
+				}
 
 				append_grouped(ids);
 				break;

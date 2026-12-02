@@ -327,10 +327,12 @@ namespace ms
 		static constexpr uint8_t SCREENSHOT_PATH_COUNT = 2;
 		// 语言下拉：落在 396 底板底部按钮条左侧（OK 左），与主题下拉并排两列。
 		// 盒体复用 Basic.img/ComboBox 三段贴图；标签画在盒体左侧。
+		// 2026-12-01：语言/主题两列分离（原 LANG_X=88/W66 与 THEME_X=50/W66 重叠[88,134]，
+		// 且两标签都 x=6 同点叠字）。主题列 x50..116，语言列 x170..230，标签各在盒体左侧。
 		static constexpr int16_t LANG_Y = 366;
-		static constexpr int16_t LANG_X = 88;
-		static constexpr int16_t LANG_W = 66;          // 盒体宽度（CN/EN 足够）
-		static constexpr int16_t LANG_LABEL_X = 6;     // 「语言」标签起点
+		static constexpr int16_t LANG_X = 170;
+		static constexpr int16_t LANG_W = 60;          // 盒体宽度（CN/EN 足够）
+		static constexpr int16_t LANG_LABEL_X = 124;   // 「语言」标签起点（主题列右侧）
 		static constexpr uint8_t LANG_COUNT = 2;
 		static constexpr const char* LANGUAGE_KEY = "sysopt.combo.language.";
 		// HUD ThemePack：主题下拉，位于底板最左列；083 / 192 可选，095 预留置灰。

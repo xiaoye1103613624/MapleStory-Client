@@ -138,11 +138,11 @@ namespace ms
 		desc = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE, descstr, 196);
 		leveldesc = Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE, levelstr, 265);
 
-		int16_t desc_height = desc.height() + 11;
+		int16_t desc_height = desc.height() + 16; // 2026-12-01 对齐 MinMS level_offset=max(desc,92)+16
 
 		icon_offset = name.height();
-		level_offset = std::max<int16_t>(desc_height, 85);
-		height = icon_offset + level_offset + leveldesc.height();
+		level_offset = std::max<int16_t>(desc_height, 92); // 2026-12-01 对齐 MinMS
+		height = icon_offset + level_offset + leveldesc.height() + 16; // 2026-12-01 底部留白（原生+16/+20）
 
 		int16_t icon_width = (icon.get_dimensions().x() * 2) + 4;
 
@@ -195,8 +195,8 @@ namespace ms
 
 		pos.shift_y(level_offset);
 
-		line.draw(pos + Point<int16_t>(-2, 10));
+		line.draw(pos + Point<int16_t>(-2, 4)); // 2026-12-01：白线上移（原y10）
 		// 去掉原 +11：那会让最后一行文字溢出 height、贴住背板底边。
-		leveldesc.draw(pos + Point<int16_t>(25, 0));
+		leveldesc.draw(pos + Point<int16_t>(25, 12)); // 2026-12-01：等级文字移到白线下（原y0在白线上方，倒置）
 	}
 }

@@ -44,7 +44,12 @@ namespace ms
 			case 1:
 				category = get_eqcategory(itemid);
 				src = nl::nx::Character[category][strid + ".img"]["info"];
-				strsrc = nl::nx::String["Eqp.img"]["Eqp"][category][std::to_string(itemid)];
+				// 2026-12-02: mount items: Character dir=TamingMob, String/Eqp dir=Taming
+				{
+					const int32_t pref = get_item_prefix(itemid);
+					const char* strcat = (pref == 190 || pref == 191 || pref == 199) ? "Taming" : category.c_str();
+					strsrc = nl::nx::String["Eqp.img"]["Eqp"][strcat][std::to_string(itemid)];
+				}
 				break;
 			case 2:
 				category = "Consume";
@@ -188,6 +193,10 @@ namespace ms
 			return probe_eqcategory(id, { "Android", "Weapon" });
 		case 67:	// 167xxxx 心脏 Ht —— 实测 Heart / Weapon / Android
 			return probe_eqcategory(id, { "Heart", "Weapon", "Android" });
+		case 90:	// 190xxxx mount / 191xxxx saddle / 199xxxx mount-fashion: live Character/TamingMob
+		case 91:
+		case 99:
+			return probe_eqcategory(id, { "TamingMob" });
 		default:
 			break;
 		}

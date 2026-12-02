@@ -64,9 +64,12 @@ namespace ms
 			if (src[extra])
 				sprites.emplace_back(src[extra]);
 
-		buttons[Buttons::BUY_ITEM] = std::make_unique<MapleButton>(src["BtBuy"]);
-		buttons[Buttons::SELL_ITEM] = std::make_unique<MapleButton>(src["BtSell"]);
-		buttons[Buttons::EXIT] = std::make_unique<MapleButton>(src["BtExit"]);
+		// 2026-12-01 修复：三主按钮必须显式 position——live 贴图 origin=(0,0)，
+		// 单参构造会把 BtBuy/BtSell/BtExit 全钉在窗口(0,0)左上角（用户截图「NPC右侧按钮跑左上角」）。
+		// 坐标对齐 Angel v83 CShopDlg::OnCreate 1x：BtBuy(142,35)/BtSell(372,35)/BtExit(142,15)。
+		buttons[Buttons::BUY_ITEM] = std::make_unique<MapleButton>(src["BtBuy"], Point<int16_t>(142, 35));
+		buttons[Buttons::SELL_ITEM] = std::make_unique<MapleButton>(src["BtSell"], Point<int16_t>(372, 35));
+		buttons[Buttons::EXIT] = std::make_unique<MapleButton>(src["BtExit"], Point<int16_t>(142, 15));
 
 		// 2026-12-01 原生回购 tab 素材：独立 img Shop2.img/Shop2/repurchaseInfo。
 		// 注意 [] 不拆斜杠，必须 resolve()；节点缺失 → 无效纹理 → draw() 回退文字「回购」，不崩。
@@ -107,7 +110,8 @@ namespace ms
 		nl::node buyen = src["TabBuy"]["enabled"];
 		nl::node buydis = src["TabBuy"]["disabled"];
 
-		buttons[Buttons::OVERALL] = std::make_unique<TwoSpriteButton>(buydis[0], buyen[0]);
+		// 2026-12-01：分类 tab 补 position（无 position 会堆左上角）。
+		buttons[Buttons::OVERALL] = std::make_unique<TwoSpriteButton>(buydis[0], buyen[0], Point<int16_t>(8, 94));
 
 		nl::node sellen = src["TabSell"]["enabled"];
 		nl::node selldis = src["TabSell"]["disabled"];
@@ -115,7 +119,8 @@ namespace ms
 		for (uint16_t i = Buttons::EQUIP; i <= Buttons::CASH; i++)
 		{
 			std::string tabnum = std::to_string(i - Buttons::EQUIP);
-			buttons[i] = std::make_unique<TwoSpriteButton>(selldis[tabnum], sellen[tabnum]);
+			buttons[i] = std::make_unique<TwoSpriteButton>(selldis[tabnum], sellen[tabnum],
+					Point<int16_t>(static_cast<int16_t>(236 + (i - Buttons::EQUIP) * 27), 94));
 		}
 
 		// 2026-11-26 商店横向坐标重排（依据 orange-wz 实测 live UIWindow.img/Shop）：
@@ -169,7 +174,7 @@ namespace ms
 		mesolabel = Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT);
 
 		buyslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 226, 5, 1,
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(127, 321), 210, 5, 1, // 2026-12-01 对齐 Angel 1x(210,127,194)
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -182,7 +187,7 @@ namespace ms
 		);
 
 		sellslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(123, 484), 456, 5, 1,
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(127, 321), 441, 5, 1, // 2026-12-01 对齐 Angel 1x(441,127,194)
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -209,7 +214,8 @@ namespace ms
 
 		// 2026-11-26：金币数值右缘对齐实测白框 x≈452、y≈67..79（旧 (493,51) 的
 		// x=493 超出 463 宽底板 30px，是「金币没在白框里」的根因）。RIGHT 对齐。
-		mesolabel.draw(position + Point<int16_t>(452, 51));
+		// 2026-12-01：金币数字对齐 Angel CShopDlg::DrawMoney@0x755e72（x右缘447/y64），落进 backgrnd 烘焙白框。
+		mesolabel.draw(position + Point<int16_t>(447, 64));
 
 		// 2026-12-01 左栏「全部 / 回购」tab：tab 素材缺失时用文字兜底，
 		// 当前激活 tab 的标签用 MINESHAFT（深色），未激活用 GRAY（浅色），不重建窗口。
@@ -219,18 +225,14 @@ namespace ms
 			Point<int16_t> all_center(buy_x + 30, tab_y);
 			Point<int16_t> rep_center(buy_x + 94, tab_y);
 
-			if (repurchase_info)
+			// 2026-12-01：移除 repurchaseInfo 误用——它是「保存最近10次出售记录」说明文字框，
+			// 不是 tab 底图（orange-wz 目视证实）。改为两个 tab 各画一个中性底条，
+			// 激活态由 tab_all_label/tab_repurchase_label 的深/浅色区分（change_buytab 管理）。
 			{
-				// repurchaseInfo(245×77) 是 192 原生回购 tab 素材；本端 tab 条只有约 124×24，
-				// 直接按原尺寸画会压住前两行商品。这里等比缩放到 tab 条区域再画，作为两个 tab 的底图。
-				// 注：缩放/坐标为源码布局证据级推演，真机视觉未验（无真机点测），如需像素对齐按真机截图微调常量。
-				const int16_t strip_w = 124;
-				const int16_t strip_h = 24;
-				float sx = static_cast<float>(strip_w) / repurchase_info.width();
-				float sy = static_cast<float>(strip_h) / repurchase_info.height();
-				repurchase_info.draw(DrawArgument(position + Point<int16_t>(buy_x, tab_y), sx, sy));
+				ColorBox tabbg(58, 22, Color::Name::GALLERY, 0.9f);
+				tabbg.draw(position + Point<int16_t>(buy_x, tab_y - 4));
+				tabbg.draw(position + Point<int16_t>(buy_x + 64, tab_y - 4));
 			}
-
 			// 颜色在 change_buytab()（非 const）里更新，draw 只读，避免在 const draw() 调非 const 方法。
 			tab_all_label.draw(position + all_center);
 			tab_repurchase_label.draw(position + rep_center);
@@ -730,7 +732,10 @@ namespace ms
 		if (item.is_valid())
 		{
 			icon = ItemData::get_display_icon(item.get_id());
-			namelabel.change_text(item.get_name());
+			std::string bname = item.get_name();
+			if (bname.length() >= 28)
+				bname = bname.substr(0, 28) + ".."; // 2026-12-01：对齐 SellItem 截断，防长名叠到价格
+			namelabel.change_text(bname);
 		}
 
 		std::string mesostr = std::to_string(price);
@@ -765,6 +770,7 @@ namespace ms
 		sellable = count;
 		slot = s;
 		showcount = sc;
+		currency = cur; // 2026-12-01：保存金币图标（此前参数丢弃，右栏价格无金币图标）
 
 		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
 		pricelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
@@ -793,6 +799,7 @@ namespace ms
 		}
 
 		namelabel.draw(pos + Point<int16_t>(84, 6));
+		currency.draw(pos + Point<int16_t>(72, 25)); // 2026-12-01：右栏价格金币图标
 		pricelabel.draw(pos + Point<int16_t>(84, 24));
 	}
 
@@ -868,7 +875,7 @@ namespace ms
 
 		if (buyable > 1)
 		{
-			constexpr const char* question = "How many are you willing to buy?";
+			const std::string question = Locale::text("shop.buy_quantity"); // 2026-12-01 i18n
 
 			auto onenter = [slot, itemid](int32_t qty)
 			{
@@ -881,7 +888,7 @@ namespace ms
 		}
 		else if (buyable > 0)
 		{
-			constexpr const char* question = "Are you sure you want to buy it?";
+			const std::string question = Locale::text("shop.buy_confirm"); // 2026-12-01 i18n
 
 			auto ondecide = [slot, itemid](bool yes)
 			{
@@ -993,7 +1000,7 @@ namespace ms
 		LOG(LOG_INFO, "[SHOP] repurchase BUY slot=" << slot << " id=" << itemid << " qty=" << buyqty);
 
 		// 复用原生二次确认路径；BUY mode 不变，slot 越界即回购路由。
-		constexpr const char* question = "Are you sure you want to buy it back?";
+		const std::string question = Locale::text("shop.rebuy_confirm"); // 2026-12-01 i18n
 		auto ondecide = [slot, itemid, buyqty](bool yes)
 		{
 			if (yes)
@@ -1093,7 +1100,7 @@ namespace ms
 
 		if (sellable > 1)
 		{
-			constexpr const char* question = "How many are you willing to sell?";
+			const std::string question = Locale::text("shop.sell_quantity"); // 2026-12-01 i18n
 
 			auto onenter = [itemid, slot](int32_t qty)
 			{
@@ -1112,7 +1119,7 @@ namespace ms
 				return;
 			}
 
-			constexpr const char* question = "Are you sure you want to sell it?";
+			const std::string question = Locale::text("shop.sell_confirm"); // 2026-12-01 i18n
 
 			auto ondecide = [itemid, slot](bool yes)
 			{
