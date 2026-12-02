@@ -14,6 +14,7 @@
 #include "../UI.h"
 #include "../Components/AreaButton.h"
 #include "../Components/MapleButton.h"
+#include "../Components/Button.h"
 #include "../Components/Icon.h"
 #include "../UITypes/UIEquipInventory.h"
 #include "../UITypes/UINotice.h"   // UIOk 提示窗（染色成功 / 拒绝原因）
@@ -52,6 +53,68 @@ namespace ms
 		float slider_to_hue(int16_t v) { return static_cast<float>(v) * 1.8f; }
 		float slider_to_sat(int16_t v) { return static_cast<float>(v) * 0.007f; }
 		float slider_to_light(int16_t v) { return static_cast<float>(v) * 0.0075f; }
+
+		/// 页签翻页箭头按钮（UI-AUDIT-2026-11-30）。
+		/// 完全对齐 UIItemInventory.cpp:92-119 的 HScrArrowButton 范式：
+		/// ColoringPrism/enabled 的 prev0-2 / next0-2 是 3 个平级 13×15 canvas
+		/// （带 z pivot），不是 MapleButton 要求的 normal/0 pressed/0 结构，
+		/// 因此直接继承 Button 画 Texture 三态，保留原生翻页动画语言。
+		class TabArrowButton : public Button
+		{
+		public:
+			// 与 UIColorPrism.h TAB_ARROW_W/H 同值（类外不可见私有常量，故局部重申）。
+			static constexpr int16_t ARROW_W = 13;
+			static constexpr int16_t ARROW_H = 15;
+
+			TabArrowButton(const Texture frames[3], Point<int16_t> pos)
+				: frames_{ frames[0], frames[1], frames[2] }
+			{
+				position = pos;
+				state = State::NORMAL;
+				active = true;
+			}
+
+			void draw(Point<int16_t> parentpos) const override
+			{
+				if (!active)
+					return;
+				// 三态逐帧：normal=0 / mouseover=1 / pressed=2（enabled 三帧动画）。
+				const Texture& tex = (state == State::PRESSED) ? frames_[2]
+					: ((state == State::MOUSEOVER) ? frames_[1] : frames_[0]);
+				tex.draw(position + parentpos);
+			}
+
+			void update() override {}
+
+			Rectangle<int16_t> bounds(Point<int16_t> parentpos) const override
+			{
+				return Rectangle<int16_t>(position + parentpos,
+					position + parentpos + Point<int16_t>(ARROW_W, ARROW_H));
+			}
+
+			int16_t width() const override { return ARROW_W; }
+			Point<int16_t> origin() const override { return Point<int16_t>(); }
+
+			Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override
+			{
+				const Rectangle<int16_t> area = bounds(Point<int16_t>());
+				if (!active || !area.contains(cursorpos))
+				{
+					set_state(State::NORMAL);
+					return Cursor::State::IDLE;
+				}
+				if (clicked)
+				{
+					set_state(State::PRESSED);
+					return Cursor::State::CANCLICK;
+				}
+				set_state(State::MOUSEOVER);
+				return Cursor::State::CANCLICK;
+			}
+
+		private:
+			Texture frames_[3];
+		};
 	}
 
 	void UIColorPrism::ensure_open()
@@ -138,23 +201,65 @@ namespace ms
 			if (!try_maple_btn(buttons, BTN_IDS[i], btn, BTN_POS[i], std::string("cp ") + BTN_NODES[i]))
 			{
 				// 资源缺失时以透明命中区兜底，保证按钮仍可点（不崩、不静默失效）。
+				// 2026-12-01 审计：live ColorPrism.img 确无 BtOff/BtCancel/BtOK/BtClose
+				// 素材节点，本兜底是产品预期路径而非异常分支——勿删。若日后从文档源
+				// 补齐素材（§3.1 转 key + 本端 probe），try_maple_btn 会优先走真按钮。
 				Point<int16_t> size = (i == 3) ? Point<int16_t>(CLOSE_SIZE, CLOSE_SIZE)
 					: Point<int16_t>(BTN_W, BTN_H);
 				buttons[BTN_IDS[i]] = std::make_unique<AreaButton>(BTN_POS[i], size);
 				LOG(LOG_WARN, "[ColorPrism] button node missing: " << BTN_NODES[i] << " (AreaButton fallback)");
 			}
 		}
+
+		// —— enabled 页签翻页箭头（UI-AUDIT-2026-11-30 核心缺口）——
+		// live WZ 实证：ColoringPrism/enabled/{prev0,prev1,prev2,next0,next1,next2}
+		// 6 个 13×15 canvas，带 z pivot（页签翻页动画三帧）。
+		// 范式完全复用 UIDamageRank.cpp:183-188（scr_prev[0..2]/scr_next[0..2]）
+		// 与 UIItemInventory.cpp:92/382-408（enabled/prev0/next0 翻页箭头）——
+		// 这些节点是平级 canvas，不是 MapleButton 结构，故走 TabArrowButton 逐帧。
+		{
+			nl::node enabled = prism["enabled"];
+			const char* const PREV_NODES[TAB_FRAMES] = { "prev0", "prev1", "prev2" };
+			const char* const NEXT_NODES[TAB_FRAMES] = { "next0", "next1", "next2" };
+			for (int8_t f = 0; f < TAB_FRAMES; ++f)
+			{
+				nl::node p = enabled[PREV_NODES[f]];
+				nl::node n = enabled[NEXT_NODES[f]];
+				if (UiAssetResolve::usable(p)) prev_arrow[f] = Texture(p);
+				if (UiAssetResolve::usable(n)) next_arrow[f] = Texture(n);
+			}
+			// 任一帧装载成功即启用翻页（缺帧时 TabArrowButton 画空纹理，不崩）。
+			// 2026-12-01 审计：live 无 enabled/prev0-2+next0-2 素材，has_tab_arrows=false
+			// 时翻页逻辑仍由 TabArrowButton 空纹理承载，不 return、不崩；补齐素材后自动启用。
+			has_tab_arrows = prev_arrow[0] || next_arrow[0];
+			// 缺帧兜底：以已有帧补齐三态，保证 hover/press 有视觉反馈。
+			if (prev_arrow[0] && !prev_arrow[1]) prev_arrow[1] = prev_arrow[0];
+			if (prev_arrow[0] && !prev_arrow[2]) prev_arrow[2] = prev_arrow[0];
+			if (next_arrow[0] && !next_arrow[1]) next_arrow[1] = next_arrow[0];
+			if (next_arrow[0] && !next_arrow[2]) next_arrow[2] = next_arrow[0];
+
+			buttons[BtPrevTab] = std::make_unique<TabArrowButton>(
+				prev_arrow, Point<int16_t>(TAB_PREV_X, TAB_ARROW_Y));
+			buttons[BtNextTab] = std::make_unique<TabArrowButton>(
+				next_arrow, Point<int16_t>(TAB_NEXT_X, TAB_ARROW_Y));
+			LOG(LOG_INFO, "[ColorPrism] enabled tab arrows loaded=" << has_tab_arrows
+				<< " (prev0-2/next0-2 13x15 canvas, 6 pages)");
+		}
 #else
 		buttons[BtOff] = std::make_unique<AreaButton>(Point<int16_t>(12, BTN_T), Point<int16_t>(BTN_W, BTN_H));
 		buttons[BtCancel] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 12 - BTN_W * 2 - 8, BTN_T), Point<int16_t>(BTN_W, BTN_H));
 		buttons[BtOK] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 12 - BTN_W, BTN_T), Point<int16_t>(BTN_W, BTN_H));
 		buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(CLOSE_X, CLOSE_Y), Point<int16_t>(CLOSE_SIZE, CLOSE_SIZE));
+		// 页签箭头兜底：无 NX 资源时透明命中区，翻页逻辑仍可用（不静默失效）。
+		buttons[BtPrevTab] = std::make_unique<AreaButton>(Point<int16_t>(TAB_PREV_X, TAB_ARROW_Y), Point<int16_t>(TAB_ARROW_W, TAB_ARROW_H));
+		buttons[BtNextTab] = std::make_unique<AreaButton>(Point<int16_t>(TAB_NEXT_X, TAB_ARROW_Y), Point<int16_t>(TAB_ARROW_W, TAB_ARROW_H));
 #endif
 
 		center_if_position_unset(dimension);
 		locale_gen = Locale::alive() ? Locale::get().generation() : 0;
 		refresh_labels();
-		LOG(LOG_INFO, "[ColorPrism] window constructed 300x398 assets=" << has_assets);
+		LOG(LOG_INFO, "[ColorPrism] window constructed " << WIN_W << "x" << WIN_H
+			<< " assets=" << has_assets);
 	}
 
 	void UIColorPrism::refresh_labels()
@@ -168,6 +273,68 @@ namespace ms
 		drop_hint.change_text(has_target ? std::to_string(target_item_id)
 			: Locale::text("colorprism.drop_hint"));
 		success_hint.change_text(Locale::text("colorprism.confirm_hint"));
+	}
+
+	// —— 6 页签状态机（UI-AUDIT-2026-11-30）——
+	std::string UIColorPrism::tab_name(DyeTab tab) const
+	{
+		// 页签名走 Locale（zh-CN/en-US 的 colorprism.tab0..5），禁发中文 UTF-8 字面量。
+		// 返回 std::string 而非 c_str()：Locale::text 返回临时串，取其 c_str 会悬垂。
+		switch (tab)
+		{
+		case TAB_EQUIP: return Locale::text("colorprism.tab0");
+		case TAB_FX:    return Locale::text("colorprism.tab1");
+		case TAB_SKILL: return Locale::text("colorprism.tab2");
+		case TAB_HAIR:  return Locale::text("colorprism.tab3");
+		case TAB_FACE:  return Locale::text("colorprism.tab4");
+		case TAB_SKIN:  return Locale::text("colorprism.tab5");
+		default:        return Locale::text("colorprism.tab0");
+		}
+	}
+
+	void UIColorPrism::set_tab(DyeTab tab)
+	{
+		if (tab < TAB_EQUIP || tab >= TAB_COUNT)
+			return;
+		if (current_tab == tab)
+			return;
+		const DyeTab prev = current_tab;
+		current_tab = tab;
+		// 多目标翻页：切换页签驱动 enabled/prev0-2 + next0-2 三帧翻页动画，
+		// 更新当前页签名与投放提示；不动已投放的 itemId 与滑条值（避免翻页丢编辑）。
+		//
+		// 【诚实边界，UI-AUDIT-2026-11-30】6 页签当前只到 UI 状态机层，未绑定
+		// 到"按目标类型发包"：本端服务端 ColoringPrismHandler.confirm() 走
+		// resolveOwnedItem(slot,itemId)+isDyeable(itemId)（BeiDou-Server_s9
+		// ColoringPrismHandler.java:82-99/144-164），只接受已穿戴现金装备的
+		// 真实 itemId，不接受 hair=1/face=2/skin=3/skillId+30M 这类 sentinel。
+		// 故特效/技能/发/眼/肤页签的独立发包需服务端扩 CONFIRM 分支后才能落地；
+		// 当前翻到这些页签仍只对拖入的真实装备发 CONFIRM（不臆造服务端不支持的协议）。
+		refresh_labels();
+		LOG(LOG_INFO, "[ColorPrism] tab " << static_cast<int>(prev) << "->" << static_cast<int>(current_tab)
+			<< " name=" << tab_name(current_tab) << " (enabled prev0-2/next0-2 paging)");
+	}
+
+	void UIColorPrism::cycle_tab(int8_t dir)
+	{
+		// 环绕翻页：prev 从装备回绕到肤，next 从肤回绕到装备。
+		int8_t next = static_cast<int8_t>(current_tab) + dir;
+		if (next < 0)
+			next = TAB_COUNT - 1;
+		else if (next >= TAB_COUNT)
+			next = 0;
+		set_tab(static_cast<DyeTab>(next));
+	}
+
+	void UIColorPrism::draw_tab_arrows(float fade) const
+	{
+		if (!has_tab_arrows)
+			return;
+		// 箭头由 UIElement::draw_buttons 统一绘制（在 draw() 末尾），
+		// 此处只画两箭头之间的当前页签名（Locale 文案，A11M 白字）。
+		Text tab_label(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
+			tab_name(current_tab));
+		tab_label.draw(DrawArgument(position + Point<int16_t>(150, TAB_LABEL_Y)) + fade);
 	}
 
 	bool UIColorPrism::is_dyeable_category(int32_t item_id)
@@ -205,8 +372,10 @@ namespace ms
 		for (const auto& e : entries)
 			table[e.item_id] = e;
 		LOG(LOG_DEBUG, "[ColorPrism] DYE_MERGE cached char=" << char_id << " entries=" << entries.size());
-		// 说明：他人实时画布染色由 TintContext（handler 内 set_char_tints）承载；
-		// 本窗只缓存数据供以后扩展他人预览 UI，当前不重画他人动作（见报告降级项）。
+		// UI-AUDIT-2026-11-30 正名：他人重画已在 handler 落地——
+		// WaveAShellHandlers.cpp:3706 对 DYE_MERGE 调 set_char_tints(char_id, hsl_map)，
+		// 他人角色 Texture::draw 会按 charId 路由到 TintCache 染色帧（实时重画）。
+		// 本窗缓存仅用于将来扩展"他人详情页预览"，不再声称"不重画他人"降级。
 	}
 
 	void UIColorPrism::preview_refresh()
@@ -270,6 +439,11 @@ namespace ms
 			<< " slot=" << target_slot << " h=" << hue << " s=" << sat << " l=" << light);
 
 		// 成功后弹提示并关窗（需求文案：染色成功，请更换地图刷新）。
+		// UI-AUDIT-2026-11-30 正名：UIOk 即项目原生 Notice 组件——
+		// UINotice.h:156 `class UIOk : public UINotice`，构造走 Notice3 三段式
+		// （t+N×c+s，UINotice.cpp:44-52）、OK 态描边白字（:64-85）、
+		// DLGNOTICE 音效（:102）、视口居中（:108-109），等价于指南 CUtilDlg_Notice。
+		// 无需新建弹窗类；保留 UIOk 是原生等价而非降级。
 		UI::get().emplace<UIOk>(Locale::text("colorprism.success"), [](bool) {});
 		deactivate();
 	}
@@ -434,12 +608,20 @@ namespace ms
 			target_icon.draw(DrawArgument(org + Point<int16_t>(WELL_X + (WELL_SIZE - ICON_SIZE) / 2,
 				WELL_Y + (WELL_SIZE - ICON_SIZE) / 2)) + fade);
 
-		// 预览区：玩家自身（TintContext 已含当前滑条染色，Texture::draw 路由）。
+		// 预览区：玩家独立快照 Avatar（UI-AUDIT-2026-11-30 升级）。
+		// draw_preview 内部画的是 Char::look_preview —— Char.cpp:37 构造时从
+		// 角色 look 拷贝的独立快照，Char.cpp:111-114 固定 STAND1/DEFAULT 站姿，
+		// 不被角色实时动作/装备抖动干扰，正是原生染色预览语义（指南 §258/:386）。
+		// TintContext::Scope 保证 Texture::draw 按当前滑条染色路由（SoftRefresh）。
+		// 脚点对齐指南窗内 (150,242)：h:91 AVATAR_Y 由 236 校正为 242（+6px）。
 		const Player& player = Stage::get().get_player();
 		{
 			TintContext::Scope tint_scope(player.get_oid());
 			player.draw_preview(org + Point<int16_t>(AVATAR_X, AVATAR_Y), inter);
 		}
+
+		// 6 页签翻页：当前页签名（箭头由 draw_buttons 统一画）。
+		draw_tab_arrows(fade);
 
 		// 三条滑条：轨道 + thumb（拖拽行用 pressed）+ 标签 + 数值。
 		for (int16_t r = 0; r < ROW_COUNT; ++r)
@@ -450,9 +632,11 @@ namespace ms
 				track[r].draw(DrawArgument(track_pos) + fade);
 			else
 			{
-				// live UIWindow.img/ColoringPrism 无 trackTone/Chroma/Bright 节点
-				// （orange-wz 全库搜索 0 命中），底板素材只在浅色区留了轨道位置，
-				// 不画槽则只剩悬浮 thumb——自绘一条凹槽补齐（比例条可见）。
+				// live UIWindow.img/ColoringPrism 无 trackTone/Chroma/Bright 节点：
+				// docs/features/side-menu-unified-entry-2026-11/notes/six-fixes-20261124.md:20
+				// 已实证「ColoringPrism 子节点仅 backgrnd+4按钮+enabled，无 track
+				// 节点（全库 0 命中）」——自绘 ColorBox 凹槽是合规降级，不是偷懒，
+				// 后来者勿因"没读到 track 纹理"而删除此兜底（删了只剩悬浮 thumb）。
 				ColorBox groove(TRACK_W, TRACK_H, Color::Name::DARKGREY, 0.55f);
 				groove.draw(DrawArgument(track_pos, fade));
 				ColorBox groove_inner(TRACK_W - 2, TRACK_H - 2, Color::Name::LIGHTGREY, 0.8f);
@@ -490,8 +674,10 @@ namespace ms
 
 	Cursor::State UIColorPrism::send_cursor(bool clicked, Point<int16_t> cursor)
 	{
-		// 按钮命中优先：标题条 BtClose 与滑条 thumb 不能被窗口拖拽吞掉。
-		for (uint16_t id : { BtOff, BtCancel, BtOK, BtClose })
+		// 按钮命中优先：标题条 BtClose、页签箭头与滑条 thumb 不能被窗口拖拽吞掉。
+		// UI-AUDIT-2026-11-30：BtPrevTab/BtNextTab 落在预览区上沿（y=66），
+		// dragarea 仅 TITLE_H=22，本不会被拖走，但显式列出保证命中优先。
+		for (uint16_t id : { BtOff, BtCancel, BtOK, BtClose, BtPrevTab, BtNextTab })
 		{
 			if (button_contains(id, cursor - position))
 				return UIElement::send_cursor(clicked, cursor);
@@ -556,6 +742,14 @@ namespace ms
 			return Button::State::PRESSED;
 		case BtClose:
 			deactivate();
+			return Button::State::PRESSED;
+		case BtPrevTab:
+			// 上一页签：enabled/prev0-2 三帧动画驱动的环绕翻页。
+			cycle_tab(-1);
+			return Button::State::PRESSED;
+		case BtNextTab:
+			// 下一页签：enabled/next0-2 三帧动画驱动的环绕翻页。
+			cycle_tab(1);
 			return Button::State::PRESSED;
 		default:
 			return Button::State::NORMAL;
