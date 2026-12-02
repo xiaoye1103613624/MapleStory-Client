@@ -43,8 +43,11 @@ namespace ms
 		void send_close() override;
 
 		void drag_icon(Icon*) override {}
+		void remove_icon() override {}
+		void remove_icon_if(Icon*) override {}
 		void clear_tooltip(Tooltip::Parent parent) override;
 		void show_equip(Tooltip::Parent, int16_t) override {}
+		void show_equip_slot(Tooltip::Parent, int16_t) override {}
 		void show_item(Tooltip::Parent, int32_t) override {}
 		void show_skill(Tooltip::Parent, int32_t, int32_t, int32_t, int64_t) override {}
 		void show_text(Tooltip::Parent parent, std::string text) override;

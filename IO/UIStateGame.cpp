@@ -173,6 +173,9 @@ namespace ms
 
 		if (tooltip)
 			tooltip->draw(cursor + Point<int16_t>(0, 22));
+			// 2026-12-02：同槽双件——下件(普通)垂直堆叠在主件(时装)下方，gap=4px（对齐 MinMS）。
+			if (dual_equip_tooltip)
+				eqtooltip_under.draw(cursor + Point<int16_t>(0, 22 + eqtooltip.get_height() + 4));
 
 		if (draggedicon)
 			draggedicon->dragdraw(cursor);
@@ -278,18 +281,56 @@ namespace ms
 
 	bool UIStateGame::drop_icon(const Icon& icon, Point<int16_t> cursor_position)
 	{
+		// 2026-12-01 统一拖拽路由（去 FOCUSED 后的兜底）：get_front 只按
+		// elementorder 取最上层命中元素，扩展背包(UIBagWindow 后 emplace 在上层)
+		// 与角色背包/装备窗重叠时，front 可能是"不接受该来源图标"的窗，
+		// 其 send_icon 返回 false 会让本次拖拽凭空丢失（幽灵操作）。
+		// 修法：先按层级 get_front（原语义，绝大多数场景不变）；若该 front
+		// 的 send_icon 返回 false（明确拒收，如本窗 slot 未命中），再按层级
+		// 从后往前只给「两个背包窗」补一次机会（UIElement::send_icon 基类默认
+		// return true 会吞图标，故绝不能遍历所有元素，必须按 Type 白名单）。
+		// 来源语义仍由各窗 send_icon 自己按 icon tag（BagItemIcon 的
+		// get_inventory_tab()==NONE / 角色背包图标真实 tab）判定 WITHDRAW/DEPOSIT/MOVE，
+		// 本函数只负责"把机会给到命中窗"，不发明协议、不改来源 tag。
 		if (UIElement* front = get_front(cursor_position))
-			return front->send_icon(icon, cursor_position);
-		else
-			icon.drop_on_stage();
-
+		{
+			if (front->send_icon(icon, cursor_position))
+				return true;
+		}
+		// 兜底：仅在两个背包窗中找命中且有 override 的接收方。
+		for (auto iter = elementorder.rbegin(); iter != elementorder.rend(); ++iter)
+		{
+			const UIElement::Type t = *iter;
+			if (t != UIElement::Type::BAGWINDOW && t != UIElement::Type::ITEMINVENTORY)
+				continue;
+			auto& element = elements[t];
+			if (element && element->is_active() && element->is_in_range(cursor_position))
+			{
+				if (element->send_icon(icon, cursor_position))
+					return true;
+			}
+		}
+		icon.drop_on_stage();
 		return true;
 	}
 
 	void UIStateGame::remove_icon()
 	{
+		// 2026-12-01 UAF 根治：新增 UI 门面公开调用（关闭扩展背包时先清拖拽图标），
+		// 不能假设 draggedicon 一定非空 —— 加空指针守卫。原来只在调用方确认
+		// draggedicon 为真后调用（:327/:866/:1213），现在多一处无条件清理。
+		if (!draggedicon)
+			return;
 		draggedicon->reset();
 		draggedicon = {};
+	}
+
+	void UIStateGame::remove_icon_if(Icon* from)
+	{
+		// 2026-12-01 来源精确清理：仅当光标拖拽图标正是 from（即将析构的来源窗
+		// Icon）才清，技能/宏/角色背包正在拖的图标不受影响。
+		if (draggedicon && draggedicon.get() == from)
+			remove_icon();
 	}
 
 	void UIStateGame::remove_cursors()
@@ -1053,6 +1094,8 @@ namespace ms
 		if (parent == tooltipparent)
 		{
 			eqtooltip.set_equip(Tooltip::Parent::NONE, 0);
+			eqtooltip_under.set_equip(Tooltip::Parent::NONE, 0); // 2026-12-02 双件清理
+			dual_equip_tooltip = false;
 			ittooltip.set_item(0);
 			tetooltip.set_text("");
 			matooltip.reset();
@@ -1063,6 +1106,9 @@ namespace ms
 
 	void UIStateGame::show_equip(Tooltip::Parent parent, int16_t slot)
 	{
+		// 2026-12-02：单件入口复位精确模式（恢复 set_equip 内部 cash 兜底，避免历史回归）。
+		eqtooltip.set_exact_slot_mode(false);
+		dual_equip_tooltip = false;
 		eqtooltip.set_equip(parent, slot);
 
 		if (slot)
@@ -1070,6 +1116,48 @@ namespace ms
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 		}
+	}
+
+	// 2026-12-02：同槽 cash+普通双装备 tooltip（仿 MinMS UIStateGame::show_equip_slot）。
+	// 顺序按用户拍板：主件 eqtooltip = cash（上），下件 eqtooltip_under = 普通（下）。
+	void UIStateGame::show_equip_slot(Tooltip::Parent parent, int16_t slot)
+	{
+		const Inventory& inv = Stage::get().get_player().get_inventory();
+		const int16_t cash_pos = (slot == 33) ? 0 : static_cast<int16_t>(slot + 100); // 33=POCKET 无 cash 镜像
+		const int16_t normal_pos = slot;
+		const bool has_cash = cash_pos > 0
+			&& inv.get_item_id(InventoryType::Id::EQUIPPED, static_cast<EquipSlot::Id>(cash_pos)) > 0;
+		const bool has_normal = normal_pos > 0
+			&& inv.get_item_id(InventoryType::Id::EQUIPPED, static_cast<EquipSlot::Id>(normal_pos)) > 0;
+
+		// 两件都用精确槽位模式：set_equip 内部 cash +100 兜底会把已传的绝对槽再加 100。
+		eqtooltip.set_exact_slot_mode(true);
+		eqtooltip_under.set_exact_slot_mode(true);
+
+		if (has_cash && has_normal)
+		{
+			eqtooltip.set_equip(parent, cash_pos);       // 上：时装
+			eqtooltip_under.set_equip(parent, normal_pos); // 下：普通
+			dual_equip_tooltip = true;
+			tooltip = eqtooltip;
+			tooltipparent = parent;
+		}
+		else if (has_cash)
+		{
+			eqtooltip.set_equip(parent, cash_pos);
+			dual_equip_tooltip = false;
+			tooltip = eqtooltip;
+			tooltipparent = parent;
+		}
+		else if (has_normal)
+		{
+			eqtooltip.set_equip(parent, normal_pos);
+			dual_equip_tooltip = false;
+			tooltip = eqtooltip;
+			tooltipparent = parent;
+		}
+		else
+			clear_tooltip(parent);
 	}
 
 	void UIStateGame::show_item(Tooltip::Parent parent, int32_t itemid)

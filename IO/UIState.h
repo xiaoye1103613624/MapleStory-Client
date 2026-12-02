@@ -48,8 +48,15 @@ namespace ms
 		virtual bool close_top_window() { return false; }
 
 		virtual void drag_icon(Icon* icon) = 0;
+		// 2026-12-01 UAF 根治：对称 drag_icon 的清理入口。关闭拖拽来源窗时
+		// 由 UI::remove_icon() 调用，清掉 UIStateGame::draggedicon 中指向
+		// 即将析构窗口 Icon 的裸指针（Optional<Icon> 只存指针，无生命周期管理）。
+		virtual void remove_icon() = 0;
+		/// 仅当当前 draggedicon 指针 == from 时清除，避免误清其它来源的拖拽图标。
+		virtual void remove_icon_if(Icon* from) = 0;
 		virtual void clear_tooltip(Tooltip::Parent parent) = 0;
 		virtual void show_equip(Tooltip::Parent parent, int16_t slot) = 0;
+		virtual void show_equip_slot(Tooltip::Parent parent, int16_t slot) = 0; // 2026-12-02 双装备
 		virtual void show_item(Tooltip::Parent parent, int32_t itemid) = 0;
 		virtual void show_skill(Tooltip::Parent parent, int32_t skill_id, int32_t level, int32_t masterlevel, int64_t expiration) = 0;
 		virtual void show_text(Tooltip::Parent parent, std::string text) = 0;
@@ -86,8 +93,11 @@ namespace ms
 		void send_close() override {}
 		bool close_top_window() override { return false; }
 		void drag_icon(Icon*) override {}
+		void remove_icon() override {}
+		void remove_icon_if(Icon*) override {}
 		void clear_tooltip(Tooltip::Parent) override {}
 		void show_equip(Tooltip::Parent, int16_t) override {}
+		void show_equip_slot(Tooltip::Parent, int16_t) override {}
 		void show_item(Tooltip::Parent, int32_t) override {}
 		void show_skill(Tooltip::Parent, int32_t, int32_t, int32_t, int64_t) override {}
 		void show_text(Tooltip::Parent, std::string) override {}

@@ -46,6 +46,11 @@ namespace ms
 		void set_equip_itemid(int32_t item_id);
 		void draw(Point<int16_t> position) const override;
 		void draw_preview(Point<int16_t> position) const;
+		// 2026-12-02：双件 tooltip 堆叠用——返回本件高度供下件 Y 偏移。
+		int16_t get_height() const { return height; }
+		// 2026-12-02：精确槽位模式（跳过 set_equip 内部 cash +100 兜底）。
+		// 双件 tooltip 的下件传普通槽时必须开，否则会被内部兜底覆盖成 cash。
+		void set_exact_slot_mode(bool on) { exact_slot_mode = on; }
 
 	private:
 		// 道具图标 + 原生 IconBase/0 底板（同为 2x，底板先画、图标叠上去）。
@@ -133,6 +138,7 @@ namespace ms
 		std::unique_ptr<Equip> itemid_equip;
 		int16_t height;
 		int16_t height_preview;
+		bool exact_slot_mode = false; // 2026-12-02：双件tooltip下件跳过cash兜底
 		bool hasdesc;
 		bool hasdesc_preview;
 		bool hasslots;

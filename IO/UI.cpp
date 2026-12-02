@@ -694,6 +694,16 @@ namespace ms
 		state->drag_icon(icon);
 	}
 
+	void UI::remove_icon()
+	{
+		state->remove_icon();
+	}
+
+	void UI::remove_icon_if(Icon* from)
+	{
+		state->remove_icon_if(from);
+	}
+
 	void UI::add_keymapping(uint8_t no, uint8_t type, int32_t action)
 	{
 		keyboard.assign(no, type, action);
@@ -707,6 +717,11 @@ namespace ms
 	void UI::show_equip(Tooltip::Parent parent, int16_t slot)
 	{
 		state->show_equip(parent, slot);
+	}
+
+	void UI::show_equip_slot(Tooltip::Parent parent, int16_t slot)
+	{
+		state->show_equip_slot(parent, slot);
 	}
 
 	void UI::show_item(Tooltip::Parent parent, int32_t item_id)

@@ -78,6 +78,11 @@ namespace ms
 		void focus_textfield(Textfield* textfield);
 		void remove_textfield();
 		void drag_icon(Icon* icon);
+		/// 2026-12-01 UAF 根治：清掉光标上的拖拽图标。关闭拖拽来源窗时必须
+		/// 先调用，避免 Optional<Icon> 中指向即将析构窗口 Icon 的裸指针悬空。
+		void remove_icon();
+		/// 仅当光标拖拽图标正是 from 时清除（关闭来源窗前防误清其它来源）。
+		void remove_icon_if(Icon* from);
 
 		void add_keymapping(uint8_t no, uint8_t type, int32_t action);
 
@@ -88,6 +93,7 @@ namespace ms
 
 		void clear_tooltip(Tooltip::Parent parent);
 		void show_equip(Tooltip::Parent parent, int16_t slot);
+		void show_equip_slot(Tooltip::Parent parent, int16_t slot); // 2026-12-02：同槽双装备 tooltip
 		void show_item(Tooltip::Parent parent, int32_t item_id);
 		void show_skill(Tooltip::Parent parent, int32_t skill_id, int32_t level, int32_t masterlevel, int64_t expiration);
 		void show_text(Tooltip::Parent parent, std::string text);

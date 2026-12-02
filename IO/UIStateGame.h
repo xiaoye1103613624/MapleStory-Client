@@ -47,10 +47,14 @@ namespace ms
 		bool close_top_window() override;
 
 		void drag_icon(Icon* icon) override;
+		void remove_icon() override;
+		void remove_icon_if(Icon* from) override;
 		/// ThemePack: rebuild StatusBar + ChatBar for the active ui.theme (runtime, no restart).
 		void apply_hud_theme();
 		void clear_tooltip(Tooltip::Parent parent) override;
 		void show_equip(Tooltip::Parent parent, int16_t slot) override;
+		// 2026-12-02：同槽双装备 tooltip 入口（按 EquipSlot::Id 部位，内部判 cash+普通）。
+		void show_equip_slot(Tooltip::Parent parent, int16_t slot) override;
 		void show_item(Tooltip::Parent parent, int32_t itemid) override;
 		void show_skill(Tooltip::Parent parent, int32_t skill_id, int32_t level, int32_t masterlevel, int64_t expiration) override;
 		void show_text(Tooltip::Parent parent, std::string text) override;
@@ -77,7 +81,8 @@ namespace ms
 		void heal_balloon_focus();
 
 		bool drop_icon(const Icon& icon, Point<int16_t> cursor_position);
-		void remove_icon();
+		// remove_icon() 已提升为 public override（UIState.h:54 → UIStateGame.h:50），
+		// 供 UI::remove_icon() 门面在关闭拖拽来源窗时清全局 draggedicon（UAF 根治）。
 		void remove_cursors();
 		void remove_cursor(UIElement::Type type);
 
@@ -85,11 +90,14 @@ namespace ms
 		void emplace(Args&& ...args);
 
 		EnumMap<UIElement::Type, UIElement::UPtr, UIElement::Type::NUM_TYPES> elements;
+		bool removing = false;  // 2026-11-30：remove 重入守卫，断 deactivate↔remove 递归
 		std::list<UIElement::Type> elementorder;
 		UIElement::Type focused;
 		UIElement* dragged;
 
 		EquipTooltip eqtooltip;
+		EquipTooltip eqtooltip_under; // 2026-12-02：同槽双装备 tooltip 下件（普通装）
+		bool dual_equip_tooltip = false;
 		ItemTooltip ittooltip;
 		SkillTooltip sktooltip;
 		TextTooltip tetooltip;

@@ -22,6 +22,8 @@
 #include "../../Weather/WeatherState.h"
 
 #include "../UI.h"
+#include "../../Gameplay/Stage.h"          // 2026-12-01：buff tooltip 取玩家技能等级
+#include "../Components/Tooltip.h"         // 2026-12-01：Tooltip::Parent
 #include "../../Configuration.h"
 #include "../../Data/ItemData.h"
 #include "../../Net/Packets/CommonPackets.h"
@@ -364,6 +366,35 @@ namespace ms
 
 	Cursor::State UIBuffList::send_cursor(bool pressed, Point<int16_t> cursorposition)
 	{
+		// 2026-12-01：buff 图标 hover tooltip（原生 CTemporaryStatView::ShowToolTip 有，
+		// 本端此前从未接）。命中框与 rightclick:389-396 同构：slot=(31-w)/32。
+		int32_t hoverid = 0;
+		if (is_in_range(cursorposition))
+		{
+			const int32_t w = cursorposition.x() - position.x();
+			const size_t slot = static_cast<size_t>((31 - w) / 32);
+			if (slot < draw_order.size())
+				hoverid = draw_order[slot];
+		}
+		if (hoverid != last_hover_buffid)
+		{
+			last_hover_buffid = hoverid;
+			if (hoverid == 0)
+			{
+				UI::get().clear_tooltip(Tooltip::Parent::SKILLBOOK);
+			}
+			else if (hoverid > 0)
+			{
+				// 技能 buff：level/masterlevel 从玩家技能表取（照 UIKeyConfig::show_skill）。
+				int32_t level = Stage::get().get_player().get_skilllevel(hoverid);
+				UI::get().show_skill(Tooltip::Parent::SKILLBOOK, hoverid, level, 0, 0);
+			}
+			else
+			{
+				// 道具 buff（key=-itemid）。
+				UI::get().show_item(Tooltip::Parent::SKILLBOOK, -hoverid);
+			}
+		}
 		return UIElement::send_cursor(pressed, cursorposition);
 	}
 

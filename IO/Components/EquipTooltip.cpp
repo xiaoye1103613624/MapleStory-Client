@@ -724,7 +724,8 @@ namespace ms
 			oequip = Optional<const Equip>(*itemid_equip);
 		else if (invtype == InventoryType::Id::EQUIPPED
 			&& invpos > 0
-			&& invpos != static_cast<int16_t>(EquipSlot::Id::POCKET))
+			&& invpos != static_cast<int16_t>(EquipSlot::Id::POCKET)
+			&& !exact_slot_mode) // 2026-12-02：双件tooltip下件精确槽位，跳过cash兜底
 		{
 			// 2026-11-30 P0：图标层 update_slot(:475-481) 现金装优先读镜像槽 +100，
 			// tooltip 主取数漏读 → cash 戒指/装备取空 → :1172 return 保留上次悬停字段，
@@ -2092,7 +2093,9 @@ namespace ms
 		// y 对齐需求块中部（REQ_ROW*2=28），与需求属性同一水平带。
 		// 真机若偏左/偏右，调 COMBAT_POWER_RIGHT_DX 常量即可（单点可控）。
 		constexpr int16_t COMBAT_POWER_RIGHT_DX = REQ_LABEL_X + REQ_VALUE_DX + 85;
-		constexpr int16_t COMBAT_POWER_RIGHT_DY = REQ_ROW * 2;
+		// REQ_ROW 定义在前段函数作用域(:394)，本函数不可见——用其字面值(14)避免 C2065。
+		// 与需求属性行距保持同源口径(REQ_ROW*2=28)。
+		constexpr int16_t COMBAT_POWER_RIGHT_DY = 14 * 2;
 		if (!combatpower.empty())
 			combatpower.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, COMBAT_POWER_RIGHT_DY));
 

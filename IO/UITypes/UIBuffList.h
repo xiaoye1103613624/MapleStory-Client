@@ -100,6 +100,7 @@ namespace ms
 		mutable std::vector<int32_t> draw_order;
 		// ui.buff_timer：是否在图标上叠加剩余时间文本。
 		bool show_timer;
+		int32_t last_hover_buffid = 0; // 2026-12-01：当前 hover 的 buff（0=无），用于离开清 tooltip
 
 		// 右上角 buff 下方的游戏内时间 hh:mm（2026-11-23）。数据源为天气世界
 		// 状态 State::minute_of_day()，与夜色同源；无 0x373D（has_state=false）
