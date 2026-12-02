@@ -19,8 +19,8 @@
 
 namespace ms
 {
-	Pet::Pet(int32_t item_id, int64_t expiration, const std::string& petname, uint8_t level, uint16_t closeness, uint8_t fullness, int64_t unique_id)
-		: item_id(item_id), expiration(expiration), petname(petname), petlevel(level), closeness(closeness), fullness(fullness), unique_id(unique_id)
+	Pet::Pet(int32_t item_id, int64_t expiration, const std::string& petname, uint8_t level, uint16_t closeness, uint8_t fullness, int64_t unique_id, uint16_t attribute)
+		: item_id(item_id), expiration(expiration), petname(petname), petlevel(level), closeness(closeness), fullness(fullness), unique_id(unique_id), attribute(attribute)
 	{
 	}
 }

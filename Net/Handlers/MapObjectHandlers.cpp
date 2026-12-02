@@ -527,11 +527,15 @@ namespace ms
 
 			// 2026-11-30：饱食度从背包 Pet 快照取，贯通到 PetLook 驱饥饿动画。
 			uint8_t fullness = 100;
+			uint16_t attribute = 0; // 2026-12-01：宠物属性位（PET_OWNER_SPEED=0x01）从背包快照取
 			if (auto pet = Stage::get().get_player().get_inventory().find_pet_by_unique_id(uniqueid))
+			{
 				fullness = pet->get_fullness();
+				attribute = pet->get_attribute();
+			}
 
 			character->add_pet(petindex, itemid, name,
-				static_cast<int32_t>(uniqueid), pos, stance, fhid, nametag, balloon, 0, fullness);
+				static_cast<int32_t>(uniqueid), pos, stance, fhid, nametag, balloon, attribute, fullness);
 		}
 		else if (mode == 0)
 		{
