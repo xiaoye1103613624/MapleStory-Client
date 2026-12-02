@@ -1,0 +1,46 @@
+CUIToolTip *__thiscall CUIToolTip::CUIToolTip(CUIToolTip *this)
+{
+  _DWORD *Instance; // eax
+  int v3; // ecx
+  _DWORD *v4; // eax
+  int v5; // ecx
+  _DWORD *v6; // eax
+  int v7; // ecx
+  _DWORD *v8; // eax
+  int v9; // ecx
+  _DWORD *v10; // eax
+  int v11; // ecx
+  _DWORD *v12; // eax
+  int v13; // ecx
+  _DWORD *v14; // eax
+  int v15; // ecx
+  _DWORD *v16; // eax
+  void ***BSTR; // eax
+  VARIANTARG *v18; // ecx
+  _DWORD *v19; // eax
+  int v20; // eax
+  _DWORD *v21; // eax
+  void ***v22; // eax
+  VARIANTARG *v23; // ecx
+  _DWORD *v24; // eax
+  int v25; // eax
+  _DWORD *v26; // eax
+  void ***v27; // eax
+  VARIANTARG *v28; // ecx
+  _DWORD *v29; // eax
+  int v30; // eax
+  _DWORD *v31; // eax
+  void ***v32; // eax
+  VARIANTARG *v33; // ecx
+  _DWORD *v34; // eax
+  int v35; // eax
+  _DWORD *v36; // eax
+  void ***v37; // eax
+  VARIANTARG *v38; // ecx
+  _DWORD *v39; // eax
+  int v40; // eax
+  _DWORD *v41; // eax
+  void ***v42; // eax
+  VARIANTARG *v43; // ecx
+  _DWORD *v44; // eax
+  int v45; //... [73384 chars total]

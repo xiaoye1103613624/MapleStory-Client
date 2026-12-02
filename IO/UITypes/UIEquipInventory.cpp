@@ -25,6 +25,7 @@
 #include "UISoftKey.h"
 #include "UIViciousHammer.h"
 
+#include "../../Data/EquipData.h"
 #include "../UI.h"
 
 #include "../Components/MapleButton.h"
@@ -35,6 +36,8 @@
 #include "../../Character/Look/PetBodyPart.h"
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "UIChatBar.h"
+#include "UIForceState.h"
 
 #include "../../Net/Packets/CashItemPackets.h"
 #include "../../Net/Packets/GameplayPackets.h"
@@ -456,8 +459,21 @@ namespace ms
 			return Button::State::NORMAL;
 		case Buttons::BT_MYSTIC_SHOW:
 		case Buttons::BT_MYSTIC_HIDE:
+		{
+			// 2026-12-02 PLAN-ARCANE：200 级门槛入口（服务端二次校验，客户端先拦）。
+			// 门槛等级以服务端 0x3781 下发的 mysticLevelGate 为准（默认 200；0=关闭门控）。
+			const int32_t gate = UIForceState::get().data.mysticLevelGate;
+			const int32_t gate_to_use = gate == 0 ? 200 : gate; // 兼容旧服务端（字段默认200）
+			if (Stage::get().get_player().get_level() < gate_to_use)
+			{
+				if (auto chat = UI::get().get_element<UIChatBar>())
+					chat->show_message(u8"神秘徽章宝珠栏需达到 " + std::to_string(gate_to_use)
+						+ u8" 级解锁", UIChatBar::MessageType::YELLOW);
+				return Button::State::DISABLED; // 不展开面板
+			}
 			set_mystic_panel(!mystic_panel_open);
 			return Button::State::NORMAL;
+		}
 		default:
 			break;
 		}
@@ -471,6 +487,9 @@ namespace ms
 		// 普通装在 BP。优先显示现金装（带角标），无现金装才显示普通装。
 		// P0 修正：POCKET(33)+100=133 是现金 2 号宠拾取袋（PetBodyPart），
 		// 不是角色口袋的现金镜像，禁止读到角色口袋槽 → POCKET 跳过现金层。
+		// 2026-12-01：恢复原生 +100 cash 分层（对齐 angel v83）。
+		// 服务端已改为原样下发 EQUIPPED 负镜像位 -112 → ItemParser 取反入库 key=112，
+		// 故 cash 装优先读 slot+100（=112），普通装读 slot。POCKET(33) 跳过（+100=133 宠装袋）。
 		const bool allow_cash_layer = (slot != EquipSlot::Id::POCKET);
 		int32_t item_id = allow_cash_layer
 			? inventory.get_item_id(InventoryType::Id::EQUIPPED,
@@ -485,7 +504,7 @@ namespace ms
 			const Texture& texture = ItemData::get_display_icon(item_id);
 
 			icons[slot] = std::make_unique<Icon>(
-				std::make_unique<EquipIcon>(slot),
+				std::make_unique<EquipIcon>(slot, is_cash),
 				texture,
 				-1
 				);
@@ -589,9 +608,12 @@ namespace ms
 					&& inventory.get_item_id(InventoryType::Id::EQUIPPED, selected_eqslot) > 0) {
 					if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
 					{
-						UnequipItemPacket(selected_eqslot, freeslot).dispatch();
+						// 2026-11-30：cash 装存于 EQUIPPED 镜像槽 slot+100，卸载需发镜像 wire。
+						const bool cash = inventory.get_item_id(InventoryType::Id::EQUIPPED,
+							static_cast<EquipSlot::Id>(static_cast<int16_t>(selected_eqslot) + 100)) != 0;
+						UnequipItemPacket(selected_eqslot, freeslot, cash).dispatch();
 						LOG(LOG_DEBUG, "UIEquipInventory: Unequip selected="
-							<< static_cast<int>(selected_eqslot));
+							<< static_cast<int>(selected_eqslot) << " cash=" << cash);
 					}
 				} else {
 					
@@ -634,7 +656,14 @@ namespace ms
 
 		if (icons[slot])
 			if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-				UnequipItemPacket(slot, freeslot).dispatch();
+			{
+				// 2026-12-01 P0：是否发镜像 wire 取决于道具本身的 cash 标记，而非 slot+100 有无物品。
+				// 真机 trace：cash 戒指(1112820,WZ cash=1)穿戴发 -(BP+100)=-112、服务端 key=-112，
+				// 但下发把 -112 压成 12 → 客户端 key=12 → get_item_id(EQUIPPED,slot+100) 恒为 0。
+				const bool cash = inventory.get_item_id(InventoryType::Id::EQUIPPED,
+					static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100)) != 0;
+				UnequipItemPacket(slot, freeslot, cash).dispatch();
+			}
 	}
 
 	bool UIEquipInventory::is_in_range(Point<int16_t> cursorpos) const
@@ -854,7 +883,8 @@ namespace ms
 
 	void UIEquipInventory::show_equip(EquipSlot::Id slot)
 	{
-		UI::get().show_equip(Tooltip::Parent::EQUIPINVENTORY, slot);
+		// 2026-12-02：装备窗走双件入口——同槽 cash+普通时同时显示两件 tooltip。
+		UI::get().show_equip_slot(Tooltip::Parent::EQUIPINVENTORY, static_cast<int16_t>(slot));
 	}
 
 	void UIEquipInventory::clear_tooltip()
@@ -1138,9 +1168,9 @@ namespace ms
 			clear_tooltip();
 	}
 
-	UIEquipInventory::EquipIcon::EquipIcon(EquipSlot::Id s)
+	UIEquipInventory::EquipIcon::EquipIcon(EquipSlot::Id s, bool cash_item)
+		: source(s), cash(cash_item)
 	{
-		source = s;
 	}
 
 	void UIEquipInventory::EquipIcon::drop_on_stage() const
@@ -1175,7 +1205,8 @@ namespace ms
 		}
 		else
 		{
-			UnequipItemPacket(source, slot).dispatch();
+			// 2026-11-30：cash 装存于 EQUIPPED 镜像槽 source+100，卸载发镜像 wire。
+			UnequipItemPacket(source, slot, cash).dispatch();
 		}
 
 		return true;

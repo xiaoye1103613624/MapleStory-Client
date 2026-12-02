@@ -61,6 +61,13 @@ namespace ms
 		// NPC 于是"跑到路下面"；再找不到就退到 borders 之外，表现为 NPC 不见了。
 		// 返回解析后的实际 fhid，供 Npc/Spawn 回写 phobj.fhid，避免首帧再坠落。
 		SpawnPoint resolve_spawn_point(Point<int16_t> position, uint16_t fhid) const;
+		// 2026-12-01 瞬移垂直落点（对齐 MinMS FootholdTree / Angel CWvsPhysicalSpace2D）：
+		// foothold_underneath：x 处 stand∈[y, y_min) 的最低平台（取最接近 y 者），0=无。
+		uint16_t foothold_underneath(int16_t x, int16_t y, int16_t y_min) const;
+		// fhid_above_y：x 处 stand∈(y_max, y] 的平台（取最接近 y 者），0=无。
+		uint16_t fhid_above_y(double fx, double fy, double y_max) const;
+		// ground_at：平台 fhid 在 x 处的地面 y（无/墙返回 borders.second()）。
+		int16_t ground_at(uint16_t fhid, int16_t x) const;
 		// spawn 包声明的 fh 是否在本图存在且可用（非竖墙）——A 重锚门禁用：
 		// 存在则保留该包（新图包），不存在即旧图残留，按 x 重锚或丢弃。
 		bool has_foothold(uint16_t fhid) const;
