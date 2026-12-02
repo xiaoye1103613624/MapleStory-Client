@@ -251,6 +251,42 @@ namespace ms
 			const std::string mob_formula = common["mobCount"].get_string();
 			const std::string mp_formula = common["mpCon"].get_string();
 			const std::string time_formula = common["time"].get_string();
+
+			// ====================================================================
+			// 5/6转 range / hrange 兜底（audit VSKILL-RANGE-2026-12-01，行号级依据）
+			// --------------------------------------------------------------------
+			// 原 :263-270 合成时传 Rectangle<int16_t>() 空盒、hrange=0.0f，导致：
+			//   Skill.cpp:458 `if(!stats.range.empty())` 不成立 → Attack.h:84 默认空盒
+			//   → Combat.cpp:271 `range.left()*attack.hrange` 命中区退化到原点
+			//   → Combat.cpp:478 `mob->is_in_range(range)` 恒假 → mob_targets 空 → 打不到怪。
+			// 铁证：RegularAttack.cpp:40-44 注释「空 range 让 find_closest 选不中怪」，
+			//   普攻已有 body-size 兜底 Rectangle(-80,80,-60,40)，此路径此前缺失。
+			//
+			// 真值优先（orange-wz MCP 只读 probe 2026-12-01，live Data/Skill/40001.img）：
+			//   common/lt + common/rb 为 VECTOR_PROPERTY 时取 WZ 真值，实测：
+			//     400011003 lt(-500,-150)/rb(30,30)、400011027 lt(-690,-350)/rb(520,190)、
+			//     400011047 lt(-420,-225)/rb(420,150)、400011131 lt(-500,-500)/rb(500,500)。
+			//   400011004/common 无 lt/rb（仅 maxLevel/damage/attackCount/.../w2）
+			//   → 走 body-size 兜底，对齐 RegularAttack.cpp:44。
+			// hrange：与 Attack.h:85 默认 1.0f 对齐（Combat.cpp:271 的比例系数）。
+			//   common.range 是 STRING 公式（如 400011131 "250+10*x"），语义未经 REA/IDA
+			//   校准，遵照「禁止想象修改」不臆造，统一取 1.0f 合理默认。
+			// 零回归：仅作用于 stats.empty() && common_formulas 的 common 合成路径；
+			//   普通技能 level/<lv> 的 range 路径在 :228 原样保留，不受影响。
+			Rectangle<int16_t> vskill_range = Rectangle<int16_t>(-80, 80, -60, 40);
+			bool vskill_range_from_wz = false;
+			nl::node lt_node = common["lt"];
+			nl::node rb_node = common["rb"];
+			if (lt_node.data_type() != nl::node::type::none &&
+				rb_node.data_type() != nl::node::type::none)
+			{
+				vskill_range = Rectangle<int16_t>(
+					static_cast<int16_t>(lt_node.x()), static_cast<int16_t>(rb_node.x()),
+					static_cast<int16_t>(lt_node.y()), static_cast<int16_t>(rb_node.y()));
+				vskill_range_from_wz = true;
+			}
+			const float vskill_hrange = 1.0f;
+
 			// 5转召唤技段数兜底：common.attackCount 纯数字（"6"）→ eval 得 6；
 			// 6转 1141500 common.attackCount=14（服务端 XML 权威）。
 			for (int32_t lv = 1; lv <= max_level; ++lv)
@@ -266,12 +302,18 @@ namespace ms
 					std::forward_as_tuple(damage_lv, /*matk*/0, /*fixdamage*/0, /*mastery*/0,
 						atk_lv, mob_lv, /*bulletcount*/1, /*bulletcost*/0,
 						/*hpcost*/0, mp_lv, /*chance*/1.0f, /*critical*/0.0f, /*ignoredef*/0.0f,
-						/*hrange*/0.0f, Rectangle<int16_t>(), /*criticaldamage*/0.0f, time_lv)
+						/*hrange*/vskill_hrange, vskill_range, /*criticaldamage*/0.0f, time_lv)
 				);
 			}
+			// 上线级节点日志：记录 range 来源（WZ 真值 / body-size 兜底）与实际盒坐标，
+			// 供线上排障「5转打不到怪」时一锤定音，无需真机抓包即可确认合成结果。
 			LOG(LOG_INFO, "[SkillData] common→Stats 合成 skillid=" << id
 				<< " maxLevel=" << max_level << " levels=" << stats.size()
-				<< " damage=" << dmg_formula << " attackCount=" << atk_formula);
+				<< " damage=" << dmg_formula << " attackCount=" << atk_formula
+				<< " range=" << (vskill_range_from_wz ? "WZ" : "fallback")
+				<< " lt=(" << vskill_range.left() << "," << vskill_range.top() << ")"
+				<< " rb=(" << vskill_range.right() << "," << vskill_range.bottom() << ")"
+				<< " hrange=" << vskill_hrange);
 		}
 
 		element = src["elemAttr"].get_string();
@@ -540,16 +582,44 @@ namespace ms
 	{
 		auto iter = levels.find(level);
 
-		if (iter == levels.end())
-		{
-			static const std::string null_level = "Missing level description.";
-
-			return null_level;
-		}
-		else
-		{
+		if (iter != levels.end())
 			return iter->second;
+
+		// 2026-12-01（5转技能 tooltip 信息缺失根因修复）：
+		// 5/6转技能在 String/Skill.img 里没有 h1..hN 等级描述文本（构造期 :172 的
+		// 循环一条都读不到），levels 为空 ⇒ 旧逻辑对任意 level 都落到下方
+		// "Missing level description."，正是用户图5 tooltip 显示该串且布局错乱的根因。
+		// 权威数值来自 Skill.img/common 公式，构造期已按 maxLevel 逐级合成进 stats
+		// （见本文件 :245-271 的 common→Stats 合成）。这里对带 common 公式的技能
+		// 现场取该级 Stats 拼一段等价的等级描述并缓存，替代缺失的字符串资源。
+		// 无 common 公式的普通技能：levels 缺失时维持原 "Missing level description."，
+		// 行为一行不变，零回归。
+		if (common_formulas)
+		{
+			auto cached = generated_level_desc.find(level);
+			if (cached != generated_level_desc.end())
+				return cached->second;
+
+			const Stats& s = get_stats(level);
+			std::string text = "伤害：" + std::to_string(static_cast<int32_t>(s.damage * 100.0f + 0.5f)) + "%";
+			if (s.attackcount > 0)
+				text += "  攻击次数：" + std::to_string(static_cast<int32_t>(s.attackcount));
+			if (s.mobcount > 0)
+				text += "  最多目标：" + std::to_string(static_cast<int32_t>(s.mobcount));
+			if (s.mpcost > 0)
+				text += "  MP消耗：" + std::to_string(s.mpcost);
+			if (s.time > 0)
+				text += "  持续：" + std::to_string(s.time) + "秒";
+
+			LOG(LOG_INFO, "[SkillData] 合成5/6转等级描述 skillid=" << id
+				<< " level=" << level << " text=" << text);
+
+			return generated_level_desc.emplace(level, std::move(text)).first->second;
 		}
+
+		static const std::string null_level = "Missing level description.";
+
+		return null_level;
 	}
 
 	const Texture& SkillData::get_icon(Icon icon) const

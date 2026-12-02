@@ -131,18 +131,107 @@ namespace ms
 	// 5/6转技能施放特效：从 SkillData 现场权威节点构造 Animation。
 	// 节点不存在时 get_animation 返回空 Animation（0帧），apply 静默，旧技能零回归。
 	// 完整节点路径与 DXT5 解码依据见 SkillData.cpp get_animation 注释。
+	//
+	// 2026-12-01（5转技能黑屏确定性修复）：用户图5「使用5转技能屏幕黑了没动画」。
+	// vskill-blackout-hunt 调查结论：842 个 DXT5 帧尺寸全健康，黑屏最可能源于
+	// DXT5 解码语义层产出「尺寸正常但 RGBA 全黑 + alpha=255」的贴屏异常帧。
+	// 原注释误判为「DXT5 解码尺寸错」，且兜底优先 SkillUse——orange-wz probe
+	// 实证 BasicEff.img/SkillUse 不存在，实际有效节点是 Teleport/Flying。
+	// 修复：构造期逐帧校验尺寸 + 全黑像素；异常帧即走已验证存在的兜底节点。
+	// 正常 5转召唤帧 164x212、6转 hit 164x212，远低于阈值，行为不变。
+	// 兜底特效单独用 Effect 而非 Animation，因为 Effect 自带 z 读取与 show_attack_effect。
+	static constexpr int16_t MAX_SAFE_FRAME = 2048;
+
+	// 兜底节点选择（2026-12-01 修正）：
+	// orange-wz 实证（basic-eff.img probe）：BasicEff.img 下**不存在** SkillUse，
+	// 确定存在的是 Teleport（瞬移）与 Flying（二段跳），见本文件 BasicEffUseEffect
+	// 注释（Gameplay/Combat/SkillUseEffect.cpp:51-52）佐证。旧实现的
+	// img["SkillUse"] 优先路径恒为空，退到 Teleport 才生效——注释与事实冲突。
+	// 现直接锁定 Teleport，Flying 为次级兜底，确保兜底必定落到有效节点。
+	static nl::node select_vskill_fallback_node()
+	{
+		nl::node img = nl::nx::Effect["BasicEff.img"];
+		nl::node node = img["Teleport"];
+		if (!node)
+			node = img["Flying"];
+		return node;
+	}
+
 	VSkillUseEffect::VSkillUseEffect(int32_t skillid, const std::string& anim_id)
+		: fallback_effect(select_vskill_fallback_node())
 	{
 		animation = SkillData::get(skillid).get_animation(anim_id);
+
+		const size_t frames = animation.get_frame_count();
+		// 2026-12-01 确定性修复：逐帧校验，不再只读首帧。
+		// get_dimensions() 内部 get_frame() 直取 frames[frame.get()]（Animation.cpp:598-616），
+		// 空帧集会越界；改用新增的按索引只读接口 get_dimensions_at()/get_origin_at()
+		// （Animation.h）遍历每一帧，零副作用、不污染当前播放帧状态。
+		// 校验维度：
+		//   ① 尺寸 > MAX_SAFE_FRAME 或 <=0（贴屏异常）；
+		//   ② origin 绝对值 > MAX_SAFE_FRAME（clamp 丢失导致整帧被推出/贴满）；
+		//   ③ DXT5 解码语义层产「RGB 全黑 + alpha=255」全不透明异常帧
+		//      （is_frame_fully_black → Texture::copy_pixels 采样，调查结论主因）。
+		// 任一帧命中即判不安全，apply 走 BasicEff/Teleport 兜底。
+		int16_t first_dim_x = 0;
+		int16_t first_dim_y = 0;
+		bool safe = (frames > 0);
+		size_t bad_frame = static_cast<size_t>(-1);
+		const char* bad_reason = "";
+		if (safe)
+		{
+			const Point<int16_t> first_dim = animation.get_dimensions_at(0);
+			first_dim_x = first_dim.x();
+			first_dim_y = first_dim.y();
+			for (size_t i = 0; i < frames && safe; ++i)
+			{
+				const Point<int16_t> dim = animation.get_dimensions_at(i);
+				const Point<int16_t> org = animation.get_origin_at(i);
+				const int16_t dx = dim.x();
+				const int16_t dy = dim.y();
+				if (dx <= 0 || dy <= 0 || dx > MAX_SAFE_FRAME || dy > MAX_SAFE_FRAME)
+				{
+					safe = false;
+					bad_reason = "dimension";
+				}
+				else if (org.x() > MAX_SAFE_FRAME || org.x() < -MAX_SAFE_FRAME ||
+					org.y() > MAX_SAFE_FRAME || org.y() < -MAX_SAFE_FRAME)
+				{
+					safe = false;
+					bad_reason = "origin";
+				}
+				else if (animation.is_frame_fully_black(i))
+				{
+					safe = false;
+					bad_reason = "dxt5-black-opaque";
+				}
+				if (!safe)
+					bad_frame = i;
+			}
+		}
+		animation_safe = safe;
+
+		// 日志闭环（修复4）：构造期打印实际 anim / frames / 首帧尺寸 / 判定，
+		// 便于真机抓 "[Skill] VSkill useeffect ..." 确认 400011004 实走分支。
 		LOG(LOG_INFO, "[SkillUseEffect] VSkillUseEffect skillid=" << skillid
-			<< " anim=" << anim_id << " frames=" << animation.get_frame_count());
+			<< " anim=" << anim_id << " frames=" << frames
+			<< " dim=" << first_dim_x << "x" << first_dim_y
+			<< " safe=" << (int)safe);
+		if (!safe)
+			LOG(LOG_ERROR, "[SkillUseEffect] VSkillUseEffect unsafe for skillid="
+				<< skillid << " anim=" << anim_id
+				<< " reason=" << bad_reason << " bad_frame=" << bad_frame
+				<< " -> fallback BasicEff/Teleport to avoid black screen");
 	}
 
 	void VSkillUseEffect::apply(Char& target) const
 	{
-		// 空动画（旧技能/资源未导入）：Animation::draw 内部帧集为空会静默返回。
-		if (animation.get_frame_count() == 0)
+		// 主动画帧异常（黑屏风险）：回退通用施放特效，绝不留空白/黑屏。
+		if (!animation_safe)
+		{
+			fallback_effect.apply(target);
 			return;
+		}
 		target.show_attack_effect(animation, z);
 	}
 }

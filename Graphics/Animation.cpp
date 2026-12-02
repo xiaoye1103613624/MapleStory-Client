@@ -614,4 +614,45 @@ namespace ms
 	{
 		return frames[frame.get()];
 	}
+
+	bool Frame::is_fully_black_opaque() const
+	{
+		// DXT5 解码语义异常帧：RGB 全 0 且 alpha 全 255（不透明黑 = 贴满屏黑屏）。
+		// 注意：正常动画也可能有纯黑美术帧，本判定仅作为「整帧无任何非黑像素且
+		// 全不透明」的强异常信号；调用方（VSkillUseEffect）据此走兜底特效。
+		std::vector<uint8_t> bgra;
+		const Point<int16_t> dim = texture.get_dimensions();
+		if (!texture || dim.x() <= 0 || dim.y() <= 0)
+			return false;
+		if (!texture.copy_pixels(bgra) || bgra.size() < 4 || (bgra.size() % 4) != 0)
+			return false;
+		for (size_t i = 0; i < bgra.size(); i += 4)
+		{
+			// copy_pixels 返回 BGRA（Texture.h:55-59）。
+			if (bgra[i] != 0 || bgra[i + 1] != 0 || bgra[i + 2] != 0 || bgra[i + 3] != 255)
+				return false;
+		}
+		return true;
+	}
+
+	Point<int16_t> Animation::get_dimensions_at(size_t index) const
+	{
+		if (index >= frames.size())
+			return { 0, 0 };
+		return frames[index].get_dimensions();
+	}
+
+	Point<int16_t> Animation::get_origin_at(size_t index) const
+	{
+		if (index >= frames.size())
+			return { 0, 0 };
+		return frames[index].get_origin();
+	}
+
+	bool Animation::is_frame_fully_black(size_t index) const
+	{
+		if (index >= frames.size())
+			return false;
+		return frames[index].is_fully_black_opaque();
+	}
 }

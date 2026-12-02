@@ -187,6 +187,10 @@ namespace ms
 		std::string name;
 		std::string desc;
 		std::unordered_map<int32_t, std::string> levels;
+		// 2026-12-01：5/6转技能无 String/Skill.img/hN 文本，get_level_desc 原样返回
+		// "Missing level description."。此处缓存按 common 公式 Stats 现场合成的等级
+		// 描述（见 SkillData.cpp get_level_desc），避免每个等级重复拼串。
+		mutable std::unordered_map<int32_t, std::string> generated_level_desc;
 		std::unordered_map<int32_t, int32_t> reqskills;
 
 		std::array<Texture, Icon::NUM_ICONS> icons;

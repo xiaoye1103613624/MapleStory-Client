@@ -20,6 +20,7 @@
 #include "../../Character/SkillId.h"
 #include "../../Character/Player.h"
 #include "../../Data/SkillData.h"
+#include "../../IO/UITypes/VCoreState.h"
 #include "../../Util/Misc.h"
 #include "../../Util/Randomizer.h"
 #include "../../Configuration.h"
@@ -104,8 +105,14 @@ namespace ms
 				// 5/6转权威节点命中且无经典 effect：生成真实施放特效替代 NoUseEffect。
 				// 此分支仅在原 NoUseEffect 位置生效，旧技能零回归。
 				useeffect = std::make_unique<VSkillUseEffect>(skillid, vskill_anim_id);
-				LOG(LOG_INFO, "[Skill] 5/6转 VSkill useeffect skillid=" << skillid
-					<< " anim=" << vskill_anim_id << " summon=" << (int)has_summon
+				// 日志闭环（2026-12-01）：真机抓 "[Skill] VSkill useeffect" 确认
+				// 400011004 实走 5/6转 VSkill 分支（而非旧 NoUseEffect 静默返回）。
+				// 实际加载帧数由 VSkillUseEffect 构造函数以
+				// "[SkillUseEffect] VSkillUseEffect ... frames=N" 紧随打印。
+				LOG(LOG_INFO, "[Skill] VSkill useeffect skillid=" << skillid
+					<< " anim=" << vskill_anim_id
+					<< " frames=" << static_cast<VSkillUseEffect*>(useeffect.get())->frame_count()
+					<< " summon=" << (int)has_summon
 					<< " hit=" << (int)has_vskill_hit);
 			}
 			else
@@ -417,7 +424,15 @@ namespace ms
 			attack.critical_max += bonus;
 		}
 		attack.mobcount = stats.mobcount;
-		attack.hrange = stats.hrange;
+		// VSKILL-RANGE-2026-12-01 第二道防线（声明前移供 :426/:463 共用）：
+		// 5/6转 common 公式技能判定，与 :443 段数修复同口径，零回归守卫就靠它。
+		const SkillData& skill_data = SkillData::get(skillid);
+		// common 公式技能若 stats.hrange 仍为 0（SkillData 合成旧缓存 / 异常路径），
+		// 0 会让 Combat.cpp:271 命中区宽度塌成 0 → find_closest 选不中怪。
+		// 对齐 Attack.h:85 默认 1.0f 给合理默认；仅 common 公式技能生效，
+		// 普通技能沿用 stats.hrange，零回归。
+		attack.hrange = (skill_data.has_common_formulas() && stats.hrange <= 0.0f)
+			? 1.0f : stats.hrange;
 
 		// 三端原生对齐（MinMS Skill.cpp:660-665）：三蜗牛固定伤害+必中，
 		// 走魔法攻击而非弓箭 RANGED。
@@ -429,7 +444,7 @@ namespace ms
 		// （attackCount="6"/"14" → stats.attackcount），这里统一取该值。
 		// V 技能（common 公式）无远程弹道 bullet 概念，强制走 attackcount 分支，
 		// 避免 RANGED 误取 bulletcount=1（合成默认 1）导致段数退化成 1。
-		const SkillData& skill_data = SkillData::get(skillid);
+		// skill_data 已在上方 :426 前移声明，此处直接复用。
 		if (skill_data.has_common_formulas())
 		{
 			attack.hitcount = stats.attackcount;
@@ -449,7 +464,19 @@ namespace ms
 			}
 		}
 
-		if (!stats.range.empty())
+		// VSKILL-RANGE-2026-12-01 命中区第二道防线：
+		// 数据源头 SkillData.cpp common 合成已写入真值/兜底 range，此处再兜一层，
+		// 防 stats.range 因旧缓存 / 异常路径仍为空。守卫严格限定 common 公式技能，
+		// 普通技能（有 level/<lv> 子树 / WZ 显式 lt/rb）走原分支，零回归。
+		if (skill_data.has_common_formulas() && stats.range.empty())
+		{
+			// 对齐 RegularAttack.cpp:44 与 SkillData.cpp common 合成的 body-size 兜底。
+			attack.range = Rectangle<int16_t>(-80, 80, -60, 40);
+			attack.stepped_range = false;
+			LOG(LOG_INFO, "[Skill] VSkill range fallback skillid=" << skillid
+				<< " level=" << level << " body-size (-80,80,-60,40)");
+		}
+		else if (!stats.range.empty())
 		{
 			// 三端原生对齐（MinMS Skill.cpp:680-686）：WZ 显式 lt/rb（治疗/呐喊等）
 			// 保持轴对齐命中区，不叠加默认投射物的锥形 stepped 标记。
@@ -551,7 +578,12 @@ namespace ms
 		// 脚本/道具习得技能在 WZ 未装载或 level 表为空时 masterlevel=0，
 		// 旧判 level>0 会误拒；仅在 WZ 有有效上限时才钳等级。
 		const int32_t wz_master = SkillData::get(skillid).get_masterlevel();
-		if (wz_master > 0 && level > wz_master)
+		// [核心强化+5] V 核心抬高技能等级上限：wz_master(25) + 核心加成(5) = 30，
+		// 与 Player::get_skilllevel 的叠加口径一致，避免核心加成后的等级被此处钳回。
+		// 普通技能/无核心数据时 bonus=0，行为与改动前完全一致（零回归）。
+		const int32_t core_bonus = VCoreState::get().get_skill_level_bonus(skillid);
+		const int32_t eff_master = wz_master + core_bonus;
+		if (wz_master > 0 && level > eff_master)
 			return FBR_OTHER;
 
 		// 技能书 level>0（含 help/脚本/GM 授予）即以持有为准；不再用 job.can_use

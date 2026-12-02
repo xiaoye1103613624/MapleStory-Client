@@ -109,12 +109,23 @@ namespace ms
 		// skillid + 动画节点 id：5转传 "summoned"（召唤入场），6转传 "0"（hit 组号）
 		VSkillUseEffect(int32_t skillid, const std::string& anim_id);
 		void apply(Char& target) const override;
+		// 日志闭环（2026-12-01）：供 Skill.cpp 构造点打印实际加载帧数，
+		// 真机抓 "[Skill] VSkill useeffect ... frames=N" 确认 400011004 实走分支。
+		size_t frame_count() const { return animation.get_frame_count(); }
 	private:
 		// 持有 Animation 副本（构造时按权威节点构造一次；技能生命周期内帧不变）。
 		// 与 SkillData getter 现场查根不同，这里缓存是因为 useeffect 每次释放都要用，
 		// 且 Animation 自含纹理，资源热更新由下一次 Skill 构造刷新。
 		Animation animation;
 		int8_t z = 0;
+		// 2026-12-01（5转技能黑屏确定性修复）：构造期逐帧校验
+		//   ① 尺寸异常（>MAX_SAFE_FRAME 或 <=0，含 origin clamp 异常）；
+		//   ② DXT5 解码语义层产「RGBA 全黑且 alpha=255」的贴屏异常帧。
+		// 任一帧命中即 animation_safe=false，apply 时改播已验证存在的
+		// BasicEff/Teleport 兜底特效，保证「不黑屏 + 有基础视觉反馈」。
+		bool animation_safe = false;
+		// 兜底特效：从 Effect/BasicEff.img 加载的通用施放动画（构造期一次性加载）。
+		Effect fallback_effect;
 	};
 
 	// An effect which displays an animation over the character's position

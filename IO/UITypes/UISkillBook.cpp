@@ -294,18 +294,22 @@ namespace ms
 		//   TSPHKw==）已按 batch_convert_key 流水线 verify 通过，live Tab5.img 935B 落盘。
 		//   注意：这里必须用 nlnx 的 resolve("/" 分段)，不能用 operator[] 直接塞斜杠串——
 		//   node.cpp:93-97 的 [] 只做单名 get_child，斜杠串会查不到而静默返回 null node。
-		// VI(tabid=6) 无源：192 无 enabled/6；TMS282.5 有 /6 但像素外置 _Canvas 读1x1不可用，
-		//   继续兜底4（用 IV 图标），不复用 V 的图标。
+		// VI(tabid=6) 三端无原生第7帧：282 仅 0-4 且全是 1x1 占位；192 最多到 /5；083 仅 0-4；
+		//   TMS282.5 虽有 /6 但像素外置 _Canvas、probe 读 1x1 不可用。故本端自制 VI 图标：
+		//   以 Tab5.img 的 V(enabled/5 25x20, disabled/5 25x18) 为基底，改色叠 "VI" 字样，
+		//   经 orange-wz 构造 Tab6.img（Skill/main/Tab/enabled/6 与 disabled/6），
+		//   跨 key 按 batch_convert_key(GMS→GMS, verify:true) 流水线过门，
+		//   live Data/UI/Tab6.img probe 实证双帧为真 PNG（25x20 / 25x18, ARGB4444）。
 		// 尺寸差异：083 原页码 glyph 15x12，Tab5 是 25x20（disabled 25x18）；draw() 里
 		//   按 glyph.get_dimensions() 动态居中（cpp:553-556），无固定裁剪/缩放，故无需改 draw；
 		//   25px 宽略溢 34x19 底板但仍在 34 页距内，不会压到相邻页签。
 		for (uint16_t i = Buttons::BT_TAB0; i <= Buttons::BT_TAB6; ++i)
 		{
 			uint16_t tabid = i - Buttons::BT_TAB0;
-			// art_id 只决定可点底板/兜底字形；tabid=5 的「显示字形」下面单独换成 Tab5.img。
-			uint16_t art_id = tabid <= 4 ? tabid : 4;   // 5/6 兜底4（6 无源，5 见下覆盖）
+			// art_id 只决定可点底板/兜底字形；V/VI 的「显示字形」下面分别覆盖为 Tab5/Tab6.img。
+			uint16_t art_id = tabid <= 4 ? tabid : 4;   // 5/6 兜底4（显示字形见下覆盖）
 
-			// 显示用字形节点：默认取 083 Skill/Tab/<state>/<art_id>；tabid=5 覆盖为 Tab5.img。
+			// 显示用字形节点：默认取 083 Skill/Tab/<state>/<art_id>；5/6 分别覆盖为自制 Tab5/Tab6.img。
 			nl::node glyph_en = enabled[art_id];
 			nl::node glyph_dis = disabled[art_id];
 
@@ -324,6 +328,26 @@ namespace ms
 					// Tab5.img 缺失/节点失效 → 回退 IV 图标并告警，不留空页签。
 					LOG(LOG_WARN, "UISkillBook: Tab5.img glyph invalid (enabled/5 or disabled/5) "
 						<< "— fallback to art_id=4 for V tab");
+				}
+			}
+			else if (tabid == 6)
+			{
+				// 三端无原生第7帧（enabled/6），VI 图标为自制：从 V 图标派生后入库 Tab6.img。
+				// 节点与 V 同构，仅末位帧号 5→6；同用 nlnx resolve("/" 分段)，不用 operator[]。
+				nl::node tab6_en = nl::nx::UI.resolve("Tab6.img/Skill/main/Tab/enabled/6");
+				nl::node tab6_dis = nl::nx::UI.resolve("Tab6.img/Skill/main/Tab/disabled/6");
+
+				if (tab6_en && tab6_dis)
+				{
+					glyph_en = tab6_en;
+					glyph_dis = tab6_dis;
+				}
+				else
+				{
+					// Tab6.img 缺失/节点失效 → 继续兜底 4（IV 图标）并告警，不留空页签。
+					// 注意：此分支必须保留，三端均无原生 /6，自制资源失效时不能让 VI 页签空白。
+					LOG(LOG_WARN, "UISkillBook: Tab6.img glyph invalid (enabled/6 or disabled/6) "
+						<< "— fallback to art_id=4 for self-made VI tab");
 				}
 			}
 
@@ -1146,28 +1170,50 @@ namespace ms
 		// 而原生客户端同一帧烘焙/渲染的是「冒险家技能」（5 字，见技能展开宏指令.png
 		// 的书封暗栏）。两边都是 String 包文本，只是版本措辞不同 —— 属于「有证据
 		// 的那几个才改」，其余职业没核对过，继续走数据，不凭空编职业名。
-		booktext.change_text(Locale::text_or(
-			"skill.bookname." + string_format::extend_id(subid, 3),
-			data.get_name()
-		));
+		// 2026-12-01：5/6转 subid=0，旧逻辑走 skill.bookname.000=「冒险家技能」，
+		// 但 V/HEXA 已非新手职业书——改用页签专属书名，避免显示成「冒险家技能」。
+		if (joblevel == Job::Level::FIFTH)
+			booktext.change_text(Locale::text("skill.bookname.v"));
+		else if (joblevel == Job::Level::SIXTH)
+			booktext.change_text(Locale::text("skill.bookname.hexa"));
+		else
+			booktext.change_text(Locale::text_or(
+				"skill.bookname." + string_format::extend_id(subid, 3),
+				data.get_name()
+			));
 
-		for (int32_t skill_id : data.get_skills())
+		// 2026-12-01（5/6转tab内容错根因修复）：
+		// get_subjob(FIFTH/SIXTH) 在 Job.cpp:123-145 的 switch 中没有对应 case，
+		// 落到 :144 `return 0` ⇒ 这里 subid=0 ⇒ JobData::get(000.img) 是「家族初心者」
+		// 技能数据。旧逻辑无条件遍历 data.get_skills()，把「精灵的祝福/蜗牛投掷术/
+		// 团队治疗/疾风步」等 0 转新手技能塞进 5/6 转页签（用户图3/图4实测）。
+		// 真值来源：5转=V技能(4xxxxxxx)、6转=HEXA(尾号1500)，都不在职业 img 里，
+		// 只能从 skillbook 已学 map 动态发现（collect_vskills/collect_hexaskills）。
+		// 因此 5/6转页签【跳过】data.get_skills() 遍历，只显示 collect_* 的结果；
+		// 若角色未学任何 5/6转技能 → skillcount 保持 0 → 空列表（不再混入新手技能）。
+		// 前 4 转（BEGINNER..FOURTH）subid 正常，data.get_skills() 逻辑一行不动，零回归。
+		const bool extra_tab = (joblevel == Job::Level::FIFTH || joblevel == Job::Level::SIXTH);
+
+		if (!extra_tab)
 		{
-			int32_t level = skillbook.get_level(skill_id);
-			int32_t masterlevel = skillbook.get_masterlevel(skill_id);
+			for (int32_t skill_id : data.get_skills())
+			{
+				int32_t level = skillbook.get_level(skill_id);
+				int32_t masterlevel = skillbook.get_masterlevel(skill_id);
 
-			bool invisible = SkillData::get(skill_id).is_invisible();
+				bool invisible = SkillData::get(skill_id).is_invisible();
 
-			if (invisible && masterlevel == 0)
-				continue;
+				if (invisible && masterlevel == 0)
+					continue;
 
-			skills.emplace_back(skill_id, level, classic);
-			skillcount++;
+				skills.emplace_back(skill_id, level, classic);
+				skillcount++;
+			}
 		}
 
 		// 2026-11-30：V技能(4xxxxxxx)/6转HEXA技能(尾号1500)不在职业img里，
 		// 分别由 V(FIFTH)/VI(SIXTH) 页签显示已学技能（从 skillbook 已学map动态发现）。
-		if (joblevel == Job::Level::FIFTH || joblevel == Job::Level::SIXTH)
+		if (extra_tab)
 		{
 			const std::vector<int32_t> extra = (joblevel == Job::Level::FIFTH)
 				? skillbook.collect_vskills() : skillbook.collect_hexaskills();
@@ -1181,6 +1227,10 @@ namespace ms
 				skills.emplace_back(skill_id, level, classic);
 				skillcount++;
 			}
+
+			// 上线日志：核对 5/6转页签实际收录的技能数，配真机截图验收。
+			LOG(LOG_INFO, "UISkillBook: extra tab=" << tab
+				<< " joblevel=" << joblevel << " skills=" << skillcount);
 		}
 
 		slider.setrows(visible_rows(), skillcount);

@@ -49,6 +49,9 @@ namespace ms
 		Rectangle<int16_t> get_bounds() const;
 		float opcstep(uint16_t timestep) const;
 		float scalestep(uint16_t timestep) const;
+		// 2026-12-01 5转黑屏修复：读本帧原始 BGRA，判「全黑 RGB + alpha=255」异常帧。
+		// 通过 Texture::copy_pixels 拿像素（Texture.h:59），不碰全局静态缓冲。
+		bool is_fully_black_opaque() const;
 		// 单帧节点里 a0 是静态 alpha；没有 a1 作为配对端点时，把
 		// read_frame_timing 生成的 {a0, 255-a0} 互补 ramp 压平成 {a0, a0}，
 		// 避免静态背景每 ~100ms 呼吸一次造成 ~9-10Hz 频闪（如 shineWood back/16）。
@@ -111,6 +114,20 @@ namespace ms
 		Point<int16_t> get_dimensions() const;
 		Point<int16_t> get_head() const;
 		Rectangle<int16_t> get_bounds() const;
+
+		// 2026-12-01 5转黑屏确定性修复：按索引只读校验任意帧，不污染播放状态。
+		// 现有 get_dimensions()/get_origin() 只能读 get_frame()（当前帧），
+		// 内部 get_frame() 为 private（Animation.h:133）且无 set_frame，
+		// freeze_at() 又会改 delay/opacity/framestep（Animation.cpp:533-544），
+		// 无法用于构造期遍历。本组接口直接索引 frames[i]，只读、零副作用。
+		// 越界返回 {0,0} / false，调用方据此判不安全。
+		Point<int16_t> get_dimensions_at(size_t index) const;
+		Point<int16_t> get_origin_at(size_t index) const;
+		// DXT5 解码语义层产「尺寸正常但 RGBA 全黑且 alpha=255」的异常帧
+		// （调查结论：842 DXT5 帧尺寸全健康，黑屏最可能源于此语义错误）。
+		// 逐帧读取 Texture 原始 BGRA（Texture::copy_pixels），采样判定全黑。
+		// 帧索引越界 / 无像素 / 解码失败一律返回 false（按安全侧处理）。
+		bool is_frame_fully_black(size_t index) const;
 
 	private:
 		const Frame& get_frame() const;
