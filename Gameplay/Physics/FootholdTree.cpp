@@ -492,6 +492,60 @@ namespace ms
 		return ret;
 	}
 
+	// 2026-12-01：瞬移垂直落点原语，照抄 MinMS FootholdTree.cpp:1443-1490 /
+	// Angel CWvsPhysicalSpace2D::GetFootholdUnderneath（三端 IDA 校准）。
+	uint16_t FootholdTree::foothold_underneath(int16_t x, int16_t y, int16_t y_min) const
+	{
+		if (y_min < y)
+			return 0;
+		uint16_t ret = 0;
+		double best = static_cast<double>(y_min);
+		auto range = footholdsbyx.equal_range(x);
+		for (auto iter = range.first; iter != range.second; ++iter)
+		{
+			const Foothold& fh = footholds.at(iter->second);
+			if (fh.id() == 0 || fh.is_wall() || !(fh.x1() < fh.x2()))
+				continue;
+			const double stand = fh.ground_below(static_cast<double>(x));
+			if (stand >= static_cast<double>(y) && stand < best)
+			{
+				best = stand;
+				ret = fh.id();
+			}
+		}
+		return ret;
+	}
+
+	uint16_t FootholdTree::fhid_above_y(double fx, double fy, double y_max) const
+	{
+		if (y_max >= fy)
+			return 0;
+		uint16_t ret = 0;
+		double best = y_max;
+		auto range = footholdsbyx.equal_range(static_cast<int16_t>(fx));
+		for (auto iter = range.first; iter != range.second; ++iter)
+		{
+			const Foothold& fh = footholds.at(iter->second);
+			if (fh.id() == 0 || fh.is_wall() || !(fh.x1() < fh.x2()))
+				continue;
+			const double stand = fh.ground_below(fx);
+			if (stand <= fy && stand > best)
+			{
+				best = stand;
+				ret = fh.id();
+			}
+		}
+		return ret;
+	}
+
+	int16_t FootholdTree::ground_at(uint16_t fhid, int16_t x) const
+	{
+		auto it = footholds.find(fhid);
+		if (it == footholds.end() || it->second.id() == 0 || it->second.is_wall())
+			return borders.second();
+		return static_cast<int16_t>(it->second.ground_below(static_cast<double>(x)));
+	}
+
 	int16_t FootholdTree::get_y_above(Point<int16_t> position) const
 	{
 		if (uint16_t fhid = get_fhid_above(position.x(), position.y()))

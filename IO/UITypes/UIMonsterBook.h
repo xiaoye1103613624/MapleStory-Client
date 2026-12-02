@@ -135,7 +135,10 @@ namespace ms
 		Texture coverOv;
 		Texture fullMark;
 		std::vector<Texture> note_icon;		// LeftTab 0..8（画布态由按钮件承担）
-		std::vector<Texture> cell_icon;		// icon 0..7 卡片占位图
+		std::vector<Texture> cell_icon;		// icon 0..7 卡片占位图（兜底）
+		// 2026-12-01：按卡片 suffix 取真实怪物图标（Item/Consume/0238.img/iconRaw），
+		// 替代旧版 i%8 书封循环；对齐参考端「灰卡占位→收集变彩色怪物卡」。
+		mutable std::map<int16_t, Texture> card_icon_cache; // const draw() 内懒加载
 
 		std::vector<CardEntry> all_cards;		// 玩家持有全量
 		std::vector<CardEntry> cards;			// 当前便签筛选视图

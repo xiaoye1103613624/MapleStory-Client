@@ -602,7 +602,7 @@ namespace ms
 		const Point<int16_t> org = position + Point<int16_t>(ORG_X, ORG_Y);
 
 		backgrnd.draw(DrawArgument(org) + fade);
-		search_field.draw(position); // 2026-12-01：搜索框（原生控件2005）
+		search_field.draw(Point<int16_t>(0, 0)); // 2026-12-01：搜索框（bounds 为绝对坐标，照 UIMapSearchPanel）
 
 		// 便签筛选态（active_note>=0）即便筛出 0 张也留在卡片页（空 5×5 格），
 		// 不跳基本情报页——否则切到没有卡的分类就以为卡片丢了。只有"未筛选且无选中卡"
@@ -638,27 +638,53 @@ namespace ms
 						static_cast<int16_t>(GRID_X + (k % GRID_COLS) * CELL_W),
 						static_cast<int16_t>(GRID_Y + (k / GRID_COLS) * CELL_H));
 
-					const bool owned = cards[static_cast<size_t>(i)].owned;
-					if (!cell_icon.empty())
+					const CardEntry& entry = cards[static_cast<size_t>(i)];
+					const bool owned = entry.owned;
+					// 2026-12-01：按卡片取真实怪物图标（Item/Consume/0238.img/iconRaw），
+					// 替代旧版 i%8 书封循环——对齐参考端「灰卡占位→收集变彩色怪物卡」。
+					const Texture* real_icon = nullptr;
+					auto itc = card_icon_cache.find(entry.id);
+					if (itc != card_icon_cache.end())
+						real_icon = &itc->second;
+					else
 					{
-						// 2026-12-01：未收集卡灰显（半透明），已收集正常（对齐 Angel LoadBookIcon / MinMS :437-452）。
-						const Point<int16_t> ipos = cell + Point<int16_t>(4, 7);
+						int32_t card_itemid = 2380000 + static_cast<int32_t>(entry.id);
+						const ItemData& idata = ItemData::get(card_itemid);
+						Texture tic = idata.get_icon(true); // iconRaw 真怪物头像
+						if (tic.is_valid())
+						{
+							auto ins = card_icon_cache.emplace(entry.id, tic);
+							real_icon = &ins.first->second;
+						}
+					}
+					const Point<int16_t> ipos = cell + Point<int16_t>(2, 3);
+					if (real_icon && real_icon->is_valid())
+					{
 						if (owned)
-							cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(DrawArgument(ipos) + fade);
+							real_icon->draw(DrawArgument(ipos) + fade);
 						else
-							cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(DrawArgument(ipos, 0.35f) + fade);
+							real_icon->draw(DrawArgument(ipos, 0.30f) + fade); // 未收集灰卡
+					}
+					else if (!cell_icon.empty()) // 兜底书封
+						cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(
+							DrawArgument(ipos, owned ? 1.0f : 0.30f) + fade);
+
+					// 收集张数数字 1-5（参考端卡面数字；未收集不画）。
+					if (owned && entry.level > 0)
+					{
+						Text cnt(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
+							std::to_string(entry.level));
+						cnt.draw(DrawArgument(cell + Point<int16_t>(CELL_W - 11, CELL_H - 15)) + fade);
 					}
 
 					if (i == selected_index && selectOv)
 						selectOv.draw(DrawArgument(cell + selectOv.get_origin()) + fade);
-					if (cards[static_cast<size_t>(i)].id == Stage::get().get_player().get_monsterbook().get_cover()
+					if (entry.id == Stage::get().get_player().get_monsterbook().get_cover()
 						&& coverOv)
 						coverOv.draw(DrawArgument(cell + coverOv.get_origin()) + fade);
-					// 收集完成（level>=5，服务端 addCard 上限 5）的卡画满级角标：
-					// 复用 fullMark 7x11，落在格子右上角。原生 LoadBookIcon/LoadMobInfo
-					// 对满级卡有专门标记，本端以现有 IMG fullMark 表达，不新增资源。
-					if (owned && cards[static_cast<size_t>(i)].level >= 5 && fullMark)
-						fullMark.draw(DrawArgument(cell + Point<int16_t>(CELL_W - 9, 0)) + fade);
+					// 满5：奖牌画在格子左下（参考端），非旧版右上。
+					if (owned && entry.level >= 5 && fullMark)
+						fullMark.draw(DrawArgument(cell + Point<int16_t>(0, CELL_H - 11)) + fade);
 				}
 			}
 
@@ -669,32 +695,19 @@ namespace ms
 			page_label.draw(DrawArgument(org + Point<int16_t>(GRID_X + 70, 288)) + fade);
 		}
 
-		// 全套标记：右页底。d2_canvas_anchor 实测 win_rel=(236,335) SAD=0.0，
-		// win_rel 即 backgrnd 左上为原点（org），故直接 org+(236,335)。
-		if (fullMark)
-			fullMark.draw(DrawArgument(org + Point<int16_t>(236, 335)) + fade);
-
 		status_line.draw(DrawArgument(org + Point<int16_t>(49, 322)) + fade);
 
 		UIElement::draw_buttons(inter);
 
-		// 2026-12-01：选中态高亮框（与可点性解耦；按钮恒 NORMAL），对齐原生选中贴图语义。
-		if (active_note >= 0 && active_note < NOTE_COUNT)
-		{
-			ColorBox hl(42, 18, Color::Name::IRISHCOFFEE, 0.45f);
-			hl.draw(DrawArgument(position + Point<int16_t>(-3, 131 + 20 * active_note)) + fade);
-		}
-		if (active_infotab >= 0 && active_infotab < INFOTAB_COUNT)
-		{
-			ColorBox hl(54, 38, Color::Name::IRISHCOFFEE, 0.45f);
-			hl.draw(DrawArgument(position + Point<int16_t>(448, 30 + 39 * active_infotab)) + fade);
-		}
+		// 2026-12-01：选中态不再叠半透明色块——上一版 IRISHCOFFEE 0.45f 在标签上
+		// 呈现为褐色"阴影"（用户真机反馈），与原生白色高亮不符，直接移除；
+		// 选中态交给按钮自身贴图（sync_* 设 MOUSEOVER）表达，避免脏阴影。
 	}
 
 	void UIMonsterBook::update()
 	{
 		UIElement::update();
-		search_field.update(); // 2026-12-01：搜索框（bounds 自持）
+		search_field.update(position + Point<int16_t>(59, 30), Point<int16_t>(120, 16)); // 2026-12-01：每帧同步绝对 bounds
 	}
 
 	Button::State UIMonsterBook::button_pressed(uint16_t buttonid)
@@ -757,20 +770,22 @@ namespace ms
 
 	Cursor::State UIMonsterBook::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
-		// 2026-12-01：搜索框优先（原生 CCtrlEdit 聚焦）。bounds 与构造一致（局部坐标）。
-		const Point<int16_t> srel(cursorpos.x() - position.x(), cursorpos.y() - position.y());
-		if (srel.x() >= 59 && srel.x() < 179 && srel.y() >= 30 && srel.y() < 46)
-		{
-			if (clicked)
-				search_field.set_state(Textfield::State::FOCUSED);
-			return Cursor::State::CANCLICK;
-		}
+		// 2026-12-01：搜索框优先——照 UIMapSearchPanel 让 Textfield 用绝对坐标自行命中。
+		if (Cursor::State tfstate = search_field.send_cursor(cursorpos, clicked))
+			return tfstate;
 		if (clicked)
 		{
 			int32_t idx = cell_at(cursorpos);
 			if (idx >= 0)
 			{
-				select_card_by_index(idx);
+				// 2026-12-01：仅已收集卡可选中出右页（参考端/angel LoadMobInfo：未收集卡无详情）。
+				if (idx < static_cast<int32_t>(cards.size()) && cards[static_cast<size_t>(idx)].owned)
+					select_card_by_index(idx);
+				else
+				{
+					selected_index = -1;
+					refresh_info();
+				}
 				return Cursor::State::IDLE;
 			}
 		}
@@ -787,6 +802,8 @@ namespace ms
 		// 的 Register/Release 最终也只落到 SetBookCover）。s9 接受 0 或 238xxxx。
 		int32_t idx = cell_at(cursorpos);
 		if (idx < 0 || idx >= static_cast<int32_t>(cards.size()))
+			return;
+		if (!cards[static_cast<size_t>(idx)].owned) // 2026-12-01：未收集卡不能设封面
 			return;
 		select_card_by_index(idx);
 		int16_t suffix = cards[static_cast<size_t>(idx)].id;
