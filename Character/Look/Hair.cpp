@@ -104,9 +104,11 @@ namespace ms
 
 		constexpr size_t NUM_COLORS = 8;
 
+		// [083还原] 与 MinMS v83 Hair.cpp:102-109 一致用中文颜色名，
+		// 参考端外观页发色行显示「橙色/棕色」即此数组。旧英文数组为深挖不足的残留。
 		constexpr const char* haircolors[NUM_COLORS] =
 		{
-			"Black", "Red", "Orange", "Blonde", "Green", "Blue", "Violet", "Brown"
+			"黑色", "红色", "橙色", "黄色", "绿色", "蓝色", "紫色", "褐色"
 		};
 
 		size_t index = hairid % 10;

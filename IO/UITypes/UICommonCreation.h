@@ -76,6 +76,8 @@ namespace ms
 		void disable_char_look();
 		void set_classic_yes_no(uint8_t step);
 		void check_names();
+		/// [083还原] 依据当前发型/发色索引刷新发色行文字（MinMS Hair::getcolor）。
+		void update_hair_color_name();
 
 		const std::string& get_equipname(EquipSlot::Id slot) const;
 
@@ -133,8 +135,10 @@ namespace ms
 			BtHairSelect5,
 			BtHairSelect6,
 			BtHairSelect7,
+			BtHairColorLeft,    // [083还原] 发色行左右箭头（MinMS BT_CHARC_HAIRCL/CR）
+			BtHairColorRight,
 			BtViewAll,
-			BtCheckDuplicate,   // [重建] step4「重复检测/更新」按钮（原生 NewChar/BtCheck）
+			BtCheckDuplicate,   // [重建] step4「重复检测/更新」按钮（原生 NewChar/BtCheck）——083还原后不激活
 			LENGTH
 		};
 
@@ -241,6 +245,7 @@ namespace ms
 
 		bool hairColorEnabled;
 		size_t hairColorIndex;
+		Text hairColorName;  // [083还原] 发色行文字（MinMS haircname=get_hair()->getcolor()）
 		BoolPair<std::unordered_map<int64_t, std::vector<int64_t>>> hairColors;
 
 		size_t skinColorIndex;

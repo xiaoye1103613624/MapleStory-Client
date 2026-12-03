@@ -466,6 +466,7 @@ namespace ms
 		skinColorName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		faceName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		hairStyleName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
+		hairColorName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		topName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		bottomName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		capeName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
@@ -689,6 +690,7 @@ namespace ms
 		skinColorName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		faceName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		hairStyleName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
+		hairColorName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		topName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		bottomName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
 		capeName = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK);
@@ -812,7 +814,8 @@ namespace ms
 		// 「点脸改肤色、点发色改发型、色板压在肤行」的整体错行 bug，此处按贴图标签重排。
 		add_look_pair(Buttons::BtFaceLeft, Buttons::BtFaceRight, 0);
 		add_look_pair(Buttons::BtHairLeft, Buttons::BtHairRight, 1);
-		// row2 = 发色：由下方 8 格色板接管，不放左右箭头。
+		// [083还原] row2 = 发色：参考端/MinMS 用左右箭头切颜色 + 文字显示，非色块。
+		add_look_pair(Buttons::BtHairColorLeft, Buttons::BtHairColorRight, 2);
 		add_look_pair(Buttons::BtSkinLeft, Buttons::BtSkinRight, 3);
 		add_look_pair(Buttons::BtTopLeft, Buttons::BtTopRight, 4);
 		add_look_pair(Buttons::BtBottomLeft, Buttons::BtBottomRight, 5);
@@ -829,44 +832,10 @@ namespace ms
 			"Creation/step4/GenderRight");
 		// capes 池不占原生 9 行（原生无披风行），仍参与随机化但不画箭头。
 
-		// 发色色板：运行时无 hairSelect 专属资产（R6 精简包）。
-		// [修复] 旧版用 BtLeft(箭头) 作按钮贴图，8 个挤一起显示成「< < < <」一排箭头；
-		// 改用透明 AreaButton 热区，只让 ColorBox 色块可见。
-		static const Color::Name hair_swatch_colors[8] =
-		{
-			Color::Name::BLACK, Color::Name::BROWN, Color::Name::DARKRED, Color::Name::ORANGE,
-			Color::Name::YELLOW, Color::Name::BLUE, Color::Name::VIOLET, Color::Name::WHITE
-		};
-
-		hairSelectSize = 8;
-
-		for (size_t i = 0; i < 8; i++)
-		{
-			// 发色色板落在 row2，随职业行距一起。
-			Point<int16_t> swatch(classic_charset_pos.x() + classic_row_origin.x() + 27 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + classic_row_origin.y() - 1 + 2 * classic_row_stride);
-
-			// 透明热区：ColorBox 色块负责可见呈现，避免 BtLeft 箭头占位。
-			buttons[static_cast<uint16_t>(Buttons::BtHairSelect0 + i)] =
-				std::make_unique<AreaButton>(swatch - Point<int16_t>(1, 1), Point<int16_t>(14, 14));
-			classic_hair_swatches.emplace_back(12, 12, hair_swatch_colors[i], 1.0f);
-		}
-
-		// 原生 charSet 底部小板是空木板、无烘焙按钮；运行时精简包也无性别/骰子专属资产。
-		// 之前复用 BtCheck(贴图逐字「重复检测」) 当性别/骰子按钮，画出 3 个假按钮——功能 UI 双重 bug。
-		// 性别已挪到 row8 左右箭头；骰子用透明热区盖在 classic_dice_frames 绘制位，
-		// 用户看到的就是骰子动画本身，不再出现「重复检测」字样。
-		// 底部小板放骰子热区（按职业底板高度）。
-		buttons[Buttons::BtDice] = std::make_unique<AreaButton>(
-			classic_charset_pos + classic_footer_origin,
-			Point<int16_t>(55, 50));
-
-		// [重建] 原生 step4「重复检测」按钮（用户称"更新按钮"）：资产 NewChar/BtCheck
-		// 50x24 存在。放在底部小板、确定/取消上方（板内 y≈323 → 屏幕 charset.y+323），
-		// 点击=重新随机外观（重复检测语义）。
-		try_maple_btn(buttons, Buttons::BtCheckDuplicate, NewChar["BtCheck"],
-			classic_charset_pos + classic_footer_origin - Point<int16_t>(42, 0),
-			"Creation/step4/BtCheck");
+		// [083还原] 原生外观页无 8 格色板——发色已改由 row2 左右箭头+文字控制；
+		// 也不画骰子热区与「重复检测」按钮（IDA/MinMS/参考截图三重确认原生 step4 无此三者）。
+		// modern 模式的 hairSelect 在 init_modern(:425) 另行创建，这里不再动。
+		hairSelectSize = 0;
 
 		// 首屏仍是命名态，step4 控件全部先隐藏。
 		disable_char_look();
@@ -1274,13 +1243,14 @@ namespace ms
 					+ Point<int16_t>(0, static_cast<int16_t>(i * classic_row_stride)));
 		}
 
-		// [原生对齐] MinMS :500-508 每行名称文字画在 at(591,214+19i)=屏幕(874,290+19i)，
-		// 与 9 行一一对齐（脸/发型/发色/肤色/上衣/裤子/鞋/武器/性别）。当前端 classic
-		// 此前只在 modern 分支画名称，外观页 9 行全空——补上。数据已在 :2002-2009 填好。
+		// [083 原生还原] MinMS v83 UICharCreation.cpp:500-508 + 6 张参考端截图一致：
+		// 外观页每行 = 烘焙标签(avatarSel) + 当前选项文字 + 左右箭头；发色行也是文字+箭头。
+		// 原生 step4 全文不引用 statTb/dice/BtCheck——四维框/骰子/重复检测均为早期过度推断，
+		// 本轮按参考端彻底移除绘制（M1/M2/M3），发色行改文字+左右箭头（M4）。
 		{
 			const Text* names[9] = {
-				&faceName, &hairStyleName, nullptr /*发色色板*/, &skinColorName,
-				&topName, &bottomName, &shoeName, &weaponName, nullptr /*性别*/
+				&faceName, &hairStyleName, &hairColorName, &skinColorName,
+				&topName, &bottomName, &shoeName, &weaponName, nullptr /*性别行文字=男/女由箭头体现*/
 			};
 			for (size_t i = 0; i < 9; i++)
 			{
@@ -1290,35 +1260,8 @@ namespace ms
 					+ Point<int16_t>(0, static_cast<int16_t>(i * classic_row_stride)));
 			}
 		}
-
-		// 发色色板内嵌在 15x16 热区里（留 1px 边框）；池为空时不呈现。
-		for (size_t i = 0; hairColorEnabled && i < classic_hair_swatches.size(); i++)
-		{
-			Point<int16_t> swatch(classic_charset_pos.x() + classic_row_origin.x() + 27 + static_cast<int16_t>(i * 20),
-				classic_charset_pos.y() + classic_row_origin.y() - 1 + 2 * classic_row_stride);
-
-			classic_hair_swatches[i].draw(swatch + Point<int16_t>(1, 1));
-		}
-
-		// dice/0..3 无 delay：按 80ms/帧手动推进并定格末帧。
-		if (!classic_dice_frames.empty())
-		{
-			const Frame& frame = classic_dice_frames[
-				std::min(classic_dice_frame, classic_dice_frames.size() - 1)];
-
-			frame.draw(DrawArgument(classic_charset_pos + classic_footer_origin));
-		}
-
-		// 四属性表落在面板右侧空白带，避开吊牌 (721,155) 与角色 (627,430)。
-		Point<int16_t> stat_origin = classic_charset_pos + Point<int16_t>(225, 60);
-		if (classic_stat_tb.is_valid())
-			classic_stat_tb.draw(stat_origin);
-
-		// [重建] 属性数值右对齐画在标签右侧（statTb 只有标签位图，无数值）。
-		// 标签行：力量/敏捷/智力/运气，位图内 y 约 6/25/44/63（行距19），x 标签区≈6..40。
-		for (size_t i = 0; i < 4; i++)
-			classic_stat_values[i].draw(Point<int16_t>(classic_stat_values_pos.x(),
-				stat_origin.y() + static_cast<int16_t>(6 + i * 19)));
+		// M1/M2/M3：不再绘制 dice 骰子、statTb 四维框、数值、BtCheck 由按钮层禁用。
+		// （成员与初始化保留，仅停绘制，便于回滚。）
 
 		newCharLook.draw(newAvatarPos, inter);
 
@@ -1979,29 +1922,49 @@ namespace ms
 
 			return Button::State::NORMAL;
 		}
-		else if (buttonid >= Buttons::BtHairSelect0 && buttonid < Buttons::LENGTH)
+		else if (buttonid == Buttons::BtHairColorLeft || buttonid == Buttons::BtHairColorRight)
 		{
+			// [083还原] 发色行左右箭头（MinMS BT_CHARC_HAIRCL/CR）：在当前发型的色池里循环。
+			int64_t hairStyle = hairStyles[female].empty() ? 0 : hairStyles[female][hairStyleIndex];
+			auto& hairColors_ = hairColors[female][hairStyle];
+			if (hairColors_.empty())
+				return Button::State::NORMAL;
+			hairColorIndex = (buttonid == Buttons::BtHairColorLeft)
+				? (hairColorIndex > 0 ? hairColorIndex - 1 : hairColors_.size() - 1)
+				: (hairColorIndex < hairColors_.size() - 1 ? hairColorIndex + 1 : 0);
+			newCharLook.set_hair(hairColors_[hairColorIndex]);
+			update_hair_color_name();
+			check_names();
+			return Button::State::NORMAL;
+		}
+		else if (buttonid >= Buttons::BtHairSelect0 && buttonid <= Buttons::BtHairSelect7)
+		{
+			// 色板分支保留（192/modern 仍用），但 classic 参考端外观页不再创建色板按钮。
 			size_t picked = buttonid - Buttons::BtHairSelect0;
 			int64_t hairStyle = hairStyles[female].empty() ? 0 : hairStyles[female][hairStyleIndex];
 			auto hairColors_ = hairColors[female][hairStyle];
-
-			// classic 色板固定 8 格，实际发色池可能更少；越界时不改外观。
 			if (picked >= hairColors_.size())
 				return Button::State::NORMAL;
-
 			hairColorIndex = picked;
-
 			newCharLook.set_hair(hairColors_[hairColorIndex]);
-			hairStyleName.change_text(newCharLook.get_hair()->get_name());
-
+			update_hair_color_name();
 			check_names();
-
 			return Button::State::NORMAL;
 		}
 		else
 		{
 			return Button::State::PRESSED;
 		}
+	}
+
+	void UICommonCreation::update_hair_color_name()
+	{
+		// [083还原] MinMS Hair::getcolor()：发色行文字 = 当前头发的颜色名。
+		// 当前端 Hair::getcolor() 取 hairid%10 的颜色字面量（Black/Red/Orange…）。
+		if (auto* hair = newCharLook.get_hair())
+			hairColorName.change_text(hair->getcolor());
+		else
+			hairColorName.change_text("");
 	}
 
 	void UICommonCreation::randomize_look()
@@ -2052,6 +2015,7 @@ namespace ms
 		skinColorName.change_text(newCharLook.get_body() ? newCharLook.get_body()->get_name() : "");
 		faceName.change_text(newCharLook.get_face() ? newCharLook.get_face()->get_name() : "");
 		hairStyleName.change_text(newCharLook.get_hair() ? newCharLook.get_hair()->get_name() : "");
+		update_hair_color_name();
 		topName.change_text(get_equipname(EquipSlot::Id::TOP));
 		bottomName.change_text(get_equipname(EquipSlot::Id::BOTTOM));
 		capeName.change_text(get_equipname(EquipSlot::Id::CAPE));
@@ -2244,15 +2208,23 @@ namespace ms
 		}
 
 		if (hairColorEnabled)
-			for (size_t i = 0; i < hairSelectSize; i++)
-				set_active(static_cast<uint16_t>(Buttons::BtHairSelect0 + i), true);
+		{
+			// [083还原] 发色行用左右箭头；modern 保留色板（hairSelectSize>0）。
+			if (classic_mode)
+			{
+				set_active(Buttons::BtHairColorLeft, true);
+				set_active(Buttons::BtHairColorRight, true);
+			}
+			else
+				for (size_t i = 0; i < hairSelectSize; i++)
+					set_active(static_cast<uint16_t>(Buttons::BtHairSelect0 + i), true);
+		}
 
 		if (classic_mode)
 		{
-			set_active(Buttons::BtDice, true);
+			// [083还原] 原生 step4 无骰子/重复检测，不再激活。
 			set_active(Buttons::BtGenderMale, true);
 			set_active(Buttons::BtGenderFemale, true);
-			set_active(Buttons::BtCheckDuplicate, true);  // [重建] 重复检测/更新按钮，仅外观页
 		}
 	}
 
@@ -2268,6 +2240,8 @@ namespace ms
 		set_active(Buttons::BtFaceRight, false);
 		set_active(Buttons::BtHairLeft, false);
 		set_active(Buttons::BtHairRight, false);
+		set_active(Buttons::BtHairColorLeft, false);  // [083还原] 发色箭头
+		set_active(Buttons::BtHairColorRight, false);
 		set_active(Buttons::BtSkinLeft, false);
 		set_active(Buttons::BtSkinRight, false);
 		set_active(Buttons::BtTopLeft, false);
@@ -2316,6 +2290,7 @@ namespace ms
 		string_format::format_with_ellipsis(skinColorName, max_width, 3, false);
 		string_format::format_with_ellipsis(faceName, max_width, 3, false);
 		string_format::format_with_ellipsis(hairStyleName, max_width, 3, false);
+		string_format::format_with_ellipsis(hairColorName, max_width, 3, false);
 		string_format::format_with_ellipsis(topName, max_width, 3, false);
 		string_format::format_with_ellipsis(bottomName, max_width, 3, false);
 		string_format::format_with_ellipsis(capeName, max_width, 3, false);
