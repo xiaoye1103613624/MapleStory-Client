@@ -8,6 +8,7 @@
 
 #include "../Configuration.h"
 #include "LoginSkinAssets.h"
+#include "Resource/ResourceService.h"
 
 #include <chrono>
 #include <fstream>
@@ -125,33 +126,33 @@ namespace ms
 			return 0;
 		}
 
+		// [2026-12-03 缺失逻辑修复] 零转换 img 后端下 Etc 是 lazy 根，
+		// 直接 nl::nx::Etc["MakeCharInfo.img"] 不会触发 ensure → 恒空 → 创角外观池全空、
+		// 名称显示 NULL。改用 ResourceService::query_img_file 直读单文件
+		// （与 SetItemData.cpp:53 同口径），绕过整根同步加载。
+		// 注意：返回 node 仅在下次查询前可靠；调用方 load_classic_char_look 在两次调用
+		// 之间同步消费完毕（load_classic_gender_pool 即时拷贝 id 到 vector），安全。
 		nl::node classic_makechar_male(const std::string& classType)
 		{
-#ifdef USE_NX
-			nl::node root = nl::nx::Etc["MakeCharInfo.img"];
+			nl::node root = res::ResourceService::get().query_img_file(
+				res::RootId::Etc, "Etc", "MakeCharInfo.img");
 			// Explorer: Info/Char*; Cygnus: PremiumChar*; Aran: OrientChar* (polearm pool).
 			if (classType == "1000")
 				return root["PremiumCharMale"];
 			if (classType == "2000")
 				return root["OrientCharMale"];
 			return root["Info"]["CharMale"];
-#else
-			return {};
-#endif
 		}
 
 		nl::node classic_makechar_female(const std::string& classType)
 		{
-#ifdef USE_NX
-			nl::node root = nl::nx::Etc["MakeCharInfo.img"];
+			nl::node root = res::ResourceService::get().query_img_file(
+				res::RootId::Etc, "Etc", "MakeCharInfo.img");
 			if (classType == "1000")
 				return root["PremiumCharFemale"];
 			if (classType == "2000")
 				return root["OrientCharFemale"];
 			return root["Info"]["CharFemale"];
-#else
-			return {};
-#endif
 		}
 
 		void log_info(const std::string& message)

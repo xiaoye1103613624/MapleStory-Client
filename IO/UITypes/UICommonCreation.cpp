@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "UICommonCreation.h"
+#include "../../Util/Resource/ResourceService.h"
 
 #include "UICharSelect.h"
 #include "UILoginNotice.h"
@@ -2029,11 +2030,14 @@ namespace ms
 	{
 		size_t color_count = 0, bottom_count = 0, cape_count = 0;
 
+		// [2026-12-03 缺失逻辑修复] 零转换 img 后端 Etc 是 lazy 根，nl::nx::Etc[...] 不触发
+		// ensure → 恒空。改用 query_img_file 直读单文件（与 SetItemData.cpp:53 同口径）。
 		// [192 整链] 192 模式读异名 MakeCharInfo192.img（48 职业键），缺键回落到冒险家模板。
 		nl::node MakeCharInfoRoot = LoginSkinAssets::use_192()
-			? nl::nx::Etc["MakeCharInfo192.img"] : nl::nx::Etc["MakeCharInfo.img"];
+			? res::ResourceService::get().query_img_file(res::RootId::Etc, "Etc", "MakeCharInfo192.img")
+			: res::ResourceService::get().query_img_file(res::RootId::Etc, "Etc", "MakeCharInfo.img");
 		if (!MakeCharInfoRoot)
-			MakeCharInfoRoot = nl::nx::Etc["MakeCharInfo.img"];
+			MakeCharInfoRoot = res::ResourceService::get().query_img_file(res::RootId::Etc, "Etc", "MakeCharInfo.img");
 		nl::node MakeCharInfo = MakeCharInfoRoot[classType];
 		if (!MakeCharInfo)
 			MakeCharInfo = MakeCharInfoRoot["000"];  // 缺职业键回落冒险家外观模板
