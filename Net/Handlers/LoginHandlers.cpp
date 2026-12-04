@@ -573,13 +573,13 @@ namespace ms
 
 			UIStateLogin::viewall_worlds.push_back(std::move(world));
 
-			// 无结束标记：以概览包的 totalWorlds 为准，详情收齐后展示 UIViewAllChar。
-			if (UIStateLogin::viewall_expected_worlds > 0 &&
-				static_cast<int32_t>(UIStateLogin::viewall_worlds.size()) >= UIStateLogin::viewall_expected_worlds)
-			{
-				UIStateLogin::viewall_ready = true;
-				UI::get().emplace<UIViewAllChar>();
-			}
+			// [2026-12-04 fix] native CLogin::OnViewAllCharResult@0x5facca: the window is
+			// opened on the overview packet; detail packets append + refresh it.
+			// Drop the old size>=totalWorlds gate: the server sends detail only for
+			// worlds that have characters (8 worlds / 1 char => 1<8 => never opened).
+			UIStateLogin::viewall_ready = true;
+			if (auto vac = UI::get().get_element<UIViewAllChar>())
+				vac->rebuild_entries();
 		}
 		else
 		{
@@ -589,7 +589,10 @@ namespace ms
 			recv.read_int(); // totalChrs
 
 			UIStateLogin::viewall_worlds.clear();
-			UIStateLogin::viewall_ready = false;
+			UIStateLogin::viewall_ready = true;
+			// [2026-12-04] open window on overview (native ResetVAC), details fill later.
+			if (!UI::get().get_element<UIViewAllChar>())
+				UI::get().emplace<UIViewAllChar>();
 		}
 		while (recv.available())
 			recv.skip_byte();

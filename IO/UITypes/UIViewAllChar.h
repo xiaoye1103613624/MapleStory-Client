@@ -26,6 +26,10 @@ namespace ms
 
 		UIViewAllChar();
 
+		/// [2026-12-04] 依据 UIStateLogin::viewall_worlds 重建世界/角色列表视图。
+		/// 窗口在概览包到达时即创建（可能尚无详情数据），每个详情包到达后调用本方法刷新。
+		void rebuild_entries();
+
 		void draw(float alpha) const override;
 		void update() override;
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;

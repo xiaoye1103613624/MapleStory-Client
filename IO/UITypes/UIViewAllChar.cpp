@@ -29,8 +29,20 @@ namespace ms
 		buttons[Buttons::BtVAC] = std::make_unique<MapleButton>(vac["BtVAC"]);
 		buttons[Buttons::BtEnter] = std::make_unique<MapleButton>(vac["BtEnter"]);
 
-		// 遍历 UIStateLogin::viewall_worlds 构建世界/角色列表视图。
-		// 北斗为单世界，VIEW_ALL_CHAR 退化为单世界角色列表（与 CharSelect 等价）。
+		// [2026-12-04] 窗口在概览包到达时即建，此时可能还没有详情数据；
+		// 列表构建抽到 rebuild_entries()，构造先建一次，详情到达后再刷新。
+		rebuild_entries();
+	}
+
+	void UIViewAllChar::rebuild_entries()
+	{
+		entry_views.clear();
+		selected = -1;
+		sel_cid = -1;
+		sel_world = 0;
+		sel_use_pic = false;
+
+		nl::node vac = nl::nx::UI["Login.img"]["ViewAllChar"];
 		const auto& worlds = UIStateLogin::viewall_worlds;
 
 		OutlinedText labelproto(Text::Font::A12M, Text::Alignment::LEFT,
@@ -43,7 +55,6 @@ namespace ms
 
 		for (const auto& world : worlds)
 		{
-			// 世界旗帜（WorldIcons[worldid]，20x20）；文字右移 24 给图标留位。
 			EntryView we;
 			we.pos = Point<int16_t>(base.x() + 24, y);
 			we.label = labelproto;
@@ -71,7 +82,6 @@ namespace ms
 				ce.worldid = world.worldid;
 				ce.is_char = true;
 				ce.use_pic = world.use_pic;
-				// 职业图标（Job[0]，19x11；该 img 仅定义 beginner）
 				nl::node jobicon = vac["Job"]["0"];
 				if (jobicon) ce.icon = jobicon;
 				entry_views.push_back(std::move(ce));
