@@ -53,6 +53,10 @@ namespace ms
 		// 用三段式替换原来缺失于 live 的 Notice6（c_box/box/box2/s_box）。
 		int16_t panel_bottom() const;
 		int16_t button_row_y() const;
+		// 2026-12-04 五项审计⑥：输入框在 s 段内垂直居中的统一几何。
+		// UIEnterNumber / UIEnterString 共用，避免同类弹窗一个居中一个固定偏移。
+		// field_h=16（A11M 输入框实测行高），下限 panel_bottom() 防负偏移。
+		int16_t field_row_y() const;
 		int16_t box_width() const;
 
 	private:

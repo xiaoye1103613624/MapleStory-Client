@@ -51,6 +51,17 @@ namespace ms
 			return std::to_string(itemid).find(query) != std::string::npos;
 		}
 
+		// 2026-12-05 稀疏网格（SPARSE-STORAGE-PLAN §4.2 / D4=A）：
+		// 按真实 slot 在 items[kind] 中找 item；空槽 / 过滤掉返回 nullptr。
+		// 供 tooltip / doubleclick / rightclick 统一使用，O(n) n<=96。
+		const BagSlotItem* find_by_slot(const std::vector<BagSlotItem>& vec, int16_t slot)
+		{
+			for (const auto& it : vec)
+				if (it.slot == slot)
+					return &it;
+			return nullptr;
+		}
+
 		const char* TAB_KEYS[UIBagWindow::KINDS] = {
 			"storagebag.tab.equip", "storagebag.tab.use", "storagebag.tab.setup",
 			"storagebag.tab.etc", "storagebag.tab.cash"
@@ -64,14 +75,22 @@ namespace ms
 		// 最右 EXPAND 175+12=187 < close 左缘 191（留 4px，与原生 gather→close 同款），
 		// 全部落在 dragarea(207×20) 内，不越界、不重叠。
 		// 旧版 {91,115,139,163}+22×13 间距 24 且偏左、显得散在窗口外 → 本轮纠正。
-		constexpr int16_t ACTION_Y = 4;
+		// 2026-12-04 五按钮像素级同高：orange-wz 实测 BtFull/BtSort/BtGather
+		// origin=(6,6)、BtCoin origin=(0,0)，旧 ACTION_Y=4 + (W-w)/2 居中假设
+		// 让三按钮画在 y=-2..10、BtCoin/close 在 y=3..15 —— 中心差 5px。
+		// 统一 pos=center=(ACTION_X[i],3)+origin，stretch=12×12：
+		// 四按钮绘制矩形 (127/143/159/175,3)-(x+12,15)，与 close(191,3)-(203,15)
+		// 顶边全 y=3、高全 12。ACTION_Y 同步 4→3，action_at 热区自动跟随。
+		constexpr int16_t ACTION_Y = 3;
 		constexpr int16_t ACTION_W = 12;
 		constexpr int16_t ACTION_H = 12;
 		constexpr int16_t ACTION_X[4] = { 127, 143, 159, 175 };
 		// 扩容硬顶：与服务端 BagWindowHandler.java:298-301 的
 		// GameConfig("inventory_slot_limit",缺省 96) 同口径。达顶不可再扩（EXPAND 置灰+提示）。
 		// 这是客户端已知的服务端配置依赖：若服务端把该配置改成非 96，此处需同步。
-		constexpr int16_t EXPAND_HARD_CAP = 96;
+		// 2026-12-04：服务端 game_config inventory_slot_limit 实测为 192（dbx 核），
+		// 与服务端 case7 hardCap 同源；旧的 96 会在 slotLimit∈[91,96) 时客户端提早判灰/拒绝。
+		constexpr int16_t EXPAND_HARD_CAP = 192;
 
 		// 2026-12-01 问题4：tab 底板位置与原生 UIItemInventory::tab_plate_pos(:164-167)
 		// 完全同款（5+i*34, 24）。旧本窗用 y=22（手抄背景矩形中心），与角色背包分叉 2px。
@@ -278,6 +297,9 @@ namespace ms
 		const Point<int16_t> savedpos = Setting<PosBAGWINDOW>::get().load();
 		const Point<int16_t> defpos = PosBAGWINDOW().load();
 		const bool user_moved = (savedpos.x() != defpos.x() || savedpos.y() != defpos.y());
+		// 2026-12-04 吸附跟随：用户拖过的窗位置权威，禁自动重锚；
+		// 未拖过则开跟随，update() 检测宿主 dimension 变化重锚。
+		anchor_follow_enabled = !user_moved;
 		if (user_moved)
 		{
 			position = savedpos;
@@ -291,8 +313,11 @@ namespace ms
 			{
 				anchor_right_of_box(inv->get_position(), inv->get_dimension());
 				anchored = true;
+				// 记录宿主尺寸基线：update() 据此检测 enable_full 展开/收缩。
+				last_host_dim = inv->get_dimension();
 				LOG(LOG_INFO, "[UIBagWindow] anchored right of UIItemInventory pos=("
-				    << position.x() << "," << position.y() << ")");
+				    << position.x() << "," << position.y() << ") dim=("
+				    << last_host_dim.x() << "," << last_host_dim.y() << ")");
 			}
 			if (!anchored)
 				center_if_position_unset(dimension);
@@ -357,55 +382,34 @@ namespace ms
 		for (auto& ic : icons)
 			ic.reset();
 
-		// 按搜索过滤（保留 slot），再按页切割。
-		std::vector<const BagSlotItem*> filtered;
-		for (const auto& it : items[kind])
-		{
-			if (name_matches(it.itemId, search_field.get_text()))
-				filtered.push_back(&it);
-		}
-		const int16_t pages = static_cast<int16_t>(
-			(filtered.size() + VISIBLE - 1) / VISIBLE);
-		if (pages > 0 && page >= pages)
+		// 2026-12-05 稀疏网格（SPARSE-STORAGE-PLAN §4.2 / C1）：
+		// 网格可见格 s(0..24) ⇔ 真实 slot = page*VISIBLE + s。分页按 slot_limit
+		// 计算（空槽也占页，才能"拖到任意空槽"），不再按 filtered.size()。
+		const int16_t pages = std::max<int16_t>(1, static_cast<int16_t>(
+			(slot_limit + VISIBLE - 1) / VISIBLE));
+		if (page >= pages)
 			page = pages - 1;
 		if (page < 0)
 			page = 0;
 
-		for (int16_t i = 0; i < VISIBLE; ++i)
+		// D4=A：搜索过滤后仍按真实 slot 放回网格——命中项显示在原 slot，中间留空，
+		// 不做紧凑排列（双映射会让视觉落点与真实落点脱节，不推荐）。
+		for (const auto& it : items[kind])
 		{
-			const size_t idx = static_cast<size_t>(page) * VISIBLE + i;
-			if (idx >= filtered.size())
-				break;
-			const BagSlotItem* it = filtered[idx];
-			const Texture& tex = ItemData::get(it->itemId).get_icon(it->cash);
-			// 2026-12-01 问题2（装备图标右下角显示"0"）根因修复：
-			// 服务端存储装备 quantity=0，Icon 构造第三参 count=0 → Icon.cpp:72
-			// `showcount = count > -1` = true → Icon.cpp:106-109 画出 "0"。
-			// 原生范本 UIItemInventory.cpp:621-624：装备页 tab==EQUIP 时 count=-1
-			// （showcount=false 不画数量），仅可堆叠道具传真实数量。
-			// 本窗 kind==0 = 装备分类（TAB_KEYS[0]，与 EQUIP 对应），照此口径：
-			//   · kind==0（装备/椅子等不可堆叠）→ 传 -1 不画数量；
-			//   · 其它 kind（消耗/设置/其他/特殊，含卷轴/矿石等可堆叠）→ 传真实数量。
-			// 注意：BagItemIcon 内部的 quantity 保留 it->quantity 原值（拖拽拆栈用），
-			// 只改 Icon 构造的显示 count，二者互不干扰。
-			// 2026-12-02 问题2 真根因修复（服务端取证）：wire quantity = item.getQuantity()
-			// （s9 PacketCreator.java:653），源头是 DB inventoryitems.quantity，列 DEFAULT 0
-			// （V1.0.17__create_inventory.sql:43）；直接入库/旧包未带数量的卷轴存 0。
-			// 客户端 ItemData 无「默认数量 / maxstack」API（Data/ItemData.h 全文可查），
-			// 无法按用户备选②「从本地 ItemData 查默认数量」补数，故走备选②的另一半：
-			// quantity<=0 时按原生口径传 -1 隐藏数量（Icon.cpp:72 showcount=count>-1），
-			// 绝不再画误导性的 "0"。kind==0 装备继续保持不显示（原语义不变）。
-			// 拖拽载荷 BagItemIcon 仍用 it->quantity 原值，拆栈/发包零回归。
-			const int16_t display_count = (kind == 0 || it->quantity <= 0) ? -1 : it->quantity;
-			// 2026-12-01 互拖（拖出方向）：旧实现传 nullptr type → NullType，
-			// get_inventory_slot()=0/get_item_id()=0，拖到角色背包无法识别来源。
-			// 改带 BagItemIcon（bagKind/bagSlot/itemId/quantity），UIItemInventory::send_icon
-			// 据此识别并发 WITHDRAW；槽位用 it->slot（真实背包槽，不是可见格下标 i）。
-			icons[i] = std::make_unique<Icon>(
-				std::make_unique<BagItemIcon>(static_cast<int8_t>(kind), it->slot,
-				                              it->itemId, it->quantity),
+			if (!name_matches(it.itemId, search_field.get_text()))
+				continue;
+			const int cell = static_cast<int>(it.slot) - page * VISIBLE;
+			if (cell < 0 || cell >= VISIBLE)
+				continue;  // 不在本页
+			const Texture& tex = ItemData::get(it.itemId).get_icon(it.cash);
+			// 2026-12-01/12-02 数量显示口径：kind==0 装备或 quantity<=0 → -1 隐藏数量，
+			// 其它分类传真实数量。BagItemIcon 保留 it.quantity 原值，拆栈/发包零回归。
+			const int16_t display_count = (kind == 0 || it.quantity <= 0) ? -1 : it.quantity;
+			icons[cell] = std::make_unique<Icon>(
+				std::make_unique<BagItemIcon>(static_cast<int8_t>(kind), it.slot,
+				                              it.itemId, it.quantity),
 				tex, display_count);
-			icons[i]->set_cash(it->cash);
+			icons[cell]->set_cash(it.cash);
 		}
 		sync_slider();  // 问题3：条目数/搜索过滤变化后同步 Slider 可滚范围
 	}
@@ -415,16 +419,14 @@ namespace ms
 	// 与 rebuild_icons 的过滤口径一致（都过 name_matches），避免搜索后滑块范围与内容不匹配。
 	void UIBagWindow::sync_slider()
 	{
-		size_t total = 0;
-		for (const auto& it : items[kind])
-			if (name_matches(it.itemId, search_field.get_text()))
-				++total;
+		// 2026-12-05 稀疏网格：页数按 slot_limit（总容量）而非道具数——空槽也占页，
+		// 才能翻到后面的空槽拖放。与 rebuild_icons 的分页口径严格一致。
 		const int16_t pages = std::max<int16_t>(1, static_cast<int16_t>(
-			(total + VISIBLE - 1) / VISIBLE));  // 空窗也保留 1 页
+			(slot_limit + VISIBLE - 1) / VISIBLE));  // 空窗也保留 1 页
 		// Slider::setrows(nr, ur, rm) 内部 rowmax=rm-ur、row=nr（Slider.cpp:114-118）。
 		// 传 nr=page 保证切页后滑块位置与当前页一致；ur=1、rm=pages → 内部 rowmax=pages-1。
 		slider.setrows(page, 1, pages);
-		LOG(LOG_INFO, "[UIBagWindow] slider synced: total=" << total
+		LOG(LOG_INFO, "[UIBagWindow] slider synced: slotLimit=" << slot_limit
 		    << " pages=" << pages << " row=" << page << " rowmax=" << (pages - 1));
 	}
 
@@ -454,7 +456,9 @@ namespace ms
 			// 原生角色背包 UIItemInventory.cpp:543 未解锁格画 disabled = Item["disabled"]
 			// （orange-wz MCP 实证 32×32 ARGB8888 贴图，probe 见 bagui_5fix_probe_out.txt）。
 			// 本窗改用同一张原生贴图；仅当贴图缺失（资源未导入）才回退旧自绘灰叉，零崩溃。
-			const bool unlocked = (i < slot_limit);
+			// 2026-12-05 稀疏网格（C2）：本页可见格 i 对应真实 slot=page*VISIBLE+i，
+			// 超过 slot_limit 才是未解锁（旧 i<slot_limit 会让第 2 页全判锁定）。
+			const bool unlocked = (page * VISIBLE + i < slot_limit);
 			if (unlocked)
 				ColorBox(CELL, CELL, Color::Name::WHITE, 0.18f).draw(cp);
 			else if (slot_disabled_icon.is_valid())
@@ -498,8 +502,9 @@ namespace ms
 			Locale::text("storagebag.count") + " "
 			+ std::to_string(items[kind].size()) + "/" + std::to_string(slot_limit));
 		cnt.draw(position + Point<int16_t>(72, 220));
+		// 2026-12-05 稀疏网格：页码按 slot_limit 计（空槽也占页），与 rebuild/slider 同口径。
 		const int16_t pages = std::max<int16_t>(1, static_cast<int16_t>(
-			(items[kind].size() + VISIBLE - 1) / VISIBLE));
+			(slot_limit + VISIBLE - 1) / VISIBLE));
 		Text pg(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::WHITE,
 			std::to_string(page + 1) + "/" + std::to_string(pages));
 		pg.draw(position + Point<int16_t>(WIN_W - 30, 220));
@@ -517,14 +522,27 @@ namespace ms
 		for (int i = 0; i < 4; ++i)
 		{
 			const Point<int16_t> at(position.x() + ACTION_X[i], position.y() + ACTION_Y);
-			const bool disabled = (i == 0 || i == 3) ? at_capacity : false;
+			// 2026-12-04 金币按钮灰根因修复：draw 层旧判据 (i==3 ? at_capacity)
+			// 与 sync 层(:597 slot_limit>=HARD_CAP)分裂——装满即灰，即使远未到硬顶。
+			// 统一为：AUTO(i==0)按装满置灰，EXPAND(i==3)只在真硬顶置灰，与 sync 同源。
+			const bool disabled = (i == 0) ? at_capacity
+			                     : (i == 3) ? (slot_limit >= EXPAND_HARD_CAP) : false;
 			if (action_icons[i].is_valid())
 			{
-				// 原生图标 origin 通常 0,0；按命中框居中，图标>框时也不越出窗口标题区。
-				const int16_t ix = at.x() + (ACTION_W - action_icons[i].width()) / 2;
-				const int16_t iy = at.y() + (ACTION_H - action_icons[i].height()) / 2;
-				action_icons[i].draw(DrawArgument(Point<int16_t>(ix, iy),
-				                                  1.0f, 1.0f, disabled ? 0.45f : 1.0f));
+				// 2026-12-04 五按钮像素级同高（orange-wz 实测 128B GMS key）：
+				// BtFull/BtSort/BtGather 12×12 origin(6,6)；BtCoin 14×14 origin(0,0)。
+				// 统一 center=pos=at+origin、stretch=12×12，顶边 y=3/高 12 与 close 齐。
+				// 2026-12-04 bag-ui-sticky-audit 方案A：pos=center=(ACTION_X+origin, 3+origin)、
+				// stretch=12×12。get_rectangle(:122-148) 实绘 = pos-center-origin=(ACTION_X,3)，
+				// 四按钮全部 (127/143/159/175,3)-(x+12,15)，与 close(191,3)-(203,15) 顶边同高。
+				// 旧 (ACTION_W-width)/2 居中假设对中心锚(6,6)减两次 → 三按钮 y=-2..10 高低不平。
+				const Point<int16_t> icon_origin = action_icons[i].get_origin();
+				const Point<int16_t> atpos(at.x() + icon_origin.x(), at.y() + icon_origin.y());
+				const float opacity = disabled ? 0.45f : 1.0f;
+				action_icons[i].draw(DrawArgument(atpos, atpos,
+				                                  Point<int16_t>(ACTION_W, ACTION_H),
+				                                  1.0f, 1.0f,
+				                                  Color(1.0f, 1.0f, 1.0f, opacity), 0.0f));
 			}
 			else
 			{
@@ -592,6 +610,27 @@ namespace ms
 
 	void UIBagWindow::update()
 	{
+		// 2026-12-04 吸附跟随宿主展开收缩（bag-ui-sticky-audit 方案）：
+		// 宿主 UIItemInventory 因 enable_full 切换 dimension（展开宠物/额外栏位）时，
+		// 构造期算出的 position 不再贴齐宿主右缘。检测 dimension 变化即重锚，
+		// 保留用户拖动保护（anchor_follow_enabled = !user_moved）。
+		if (anchor_follow_enabled)
+		{
+			if (auto inv = UI::get().get_element<UIItemInventory>())
+			{
+				const Point<int16_t> hostdim = inv->get_dimension();
+				if (hostdim != last_host_dim)
+				{
+					anchor_right_of_box(inv->get_position(), hostdim);
+					last_host_dim = hostdim;
+					clamp_drag_position();
+					LOG(LOG_INFO, "[UIBagWindow] re-anchored on host dim change dim=("
+					    << hostdim.x() << "," << hostdim.y() << ") pos=("
+					    << position.x() << "," << position.y() << ")");
+				}
+			}
+		}
+
 		// 2026-12-02 two-step equip: after double-click WITHDRAW, wait until the
 		// item appears in the player EQUIP inventory, then send EquipItemPacket.
 		// Server has no direct bag->equip action; this client-side bridge closes it.
@@ -693,22 +732,17 @@ namespace ms
 		// 2026-12-01 问题1「调整位置」：扩展背包自身图标拖到本窗另一格 = 同窗重排。
 		// 识别契约：get_inventory_tab()==NONE 且 itemId>0（与 UIItemInventory::send_icon:1316
 		// 的拖出识别同款，不会误收角色背包图标——后者返回真实 InventoryType）。
-		// 目标真实 slot：从光标落在的可见格 s 映射回 filtered[idx]->slot（与 rebuild_icons/
-		// doubleclick 同口径：都过 name_matches 过滤 + page 偏移）。
-		// 发 MOVE(action4, from, to)，服务端重排回整包快照（BagWindowPacket.h:61-67）。
+		// 2026-12-05 稀疏网格（C3）：目标真实 slot = page*VISIBLE+s（硬映射，
+		// 可见格与真实 slot 一一对应，空槽也可落）；删掉旧 filtered[idx]->slot 映射。
+		// 发 MOVE(action4, from, to)，服务端两槽交换/空槽直落后回整包快照。
 		if (icon.get_inventory_tab() == InventoryType::Id::NONE && itemId > 0)
 		{
-			const size_t idx = static_cast<size_t>(page) * VISIBLE + s;
-			std::vector<const BagSlotItem*> filtered;
-			for (const auto& it : items[kind])
-				if (name_matches(it.itemId, search_field.get_text()))
-					filtered.push_back(&it);
-			if (idx >= filtered.size())
-				return false;
 			const int16_t from_slot = icon.get_inventory_slot();
-			const int16_t to_slot = filtered[idx]->slot;
+			const int16_t to_slot = static_cast<int16_t>(page * VISIBLE + s);
 			if (from_slot == to_slot)
 				return true;  // 原格放下：无操作
+			if (to_slot >= slot_limit)
+				return false; // 超出已解锁上限（D1：占用/非法槽服务端也会拒）
 			BagWindowPacket::move(static_cast<int8_t>(kind), from_slot, to_slot).dispatch();
 			LOG(LOG_INFO, "[UIBagWindow] drag-reorder MOVE kind=" << static_cast<int>(kind)
 			    << " from=" << from_slot << " to=" << to_slot);
@@ -718,6 +752,13 @@ namespace ms
 		// 角色背包图标拖入：get_inventory_tab()!=NONE、invSlot>0、itemId>0。
 		if (invSlot <= 0 || itemId <= 0)
 			return false;
+
+		// 2026-12-05 稀疏网格（C4）：目标真实槽 = page*VISIBLE+s 硬映射（空槽直落），
+		// 删掉旧 filtered 映射（它把空槽按可见序号凑数，且占用格取 filtered slot）。
+		// 服务端 storeAt D1=A：空槽直接 put(slot)，占用槽拒绝；wire 第 5 参已支持，零改。
+		const int16_t target_bag_slot = static_cast<int16_t>(page * VISIBLE + s);
+		if (target_bag_slot >= slot_limit)
+			return false; // 超出已解锁上限，不发包
 
 		const int16_t qty = icon.get_count();
 		// 数量：可堆叠且 >1 时弹本端现成 UIEnterNumber（与 UIItemInventory.cpp:2267 同款），
@@ -731,13 +772,17 @@ namespace ms
 		const int8_t deposit_kind = target_kind;
 		// P0 UAF 防御（同 .h:141-155 关闭闪退链）：UIEnterNumber 回调是延迟的，
 		// 用户可能先关窗再点确认——禁止捕获 this，按值捕获 kind。
-		auto do_deposit = [deposit_kind, invSlot](int32_t amount) {
-			BagWindowPacket::deposit(deposit_kind, invSlot, static_cast<int16_t>(amount)).dispatch();
+		// target_bag_slot 按值捕获（同 kind/invSlot 的 UAF 防御不变量），
+		// 延迟回调不碰 this 成员。
+		auto do_deposit = [deposit_kind, invSlot, target_bag_slot](int32_t amount) {
+			BagWindowPacket::deposit(deposit_kind, invSlot,
+			                         static_cast<int16_t>(amount), target_bag_slot).dispatch();
 			LOG(LOG_INFO, "[UIBagWindow] drag-in DEPOSIT kind=" << static_cast<int>(deposit_kind)
-			    << " invSlot=" << invSlot << " amount=" << amount);
+			    << " invSlot=" << invSlot << " amount=" << amount
+			    << " targetBagSlot=" << target_bag_slot);
 		};
 		if (qty > 1)
-			UI::get().emplace<UIEnterNumber>(Locale::text("inventory.drop_quantity"), do_deposit, qty, qty);
+			UI::get().emplace<UIEnterNumber>(Locale::text("storagebag.deposit_quantity"), do_deposit, qty, qty);
 		else
 			do_deposit(qty);
 
@@ -773,14 +818,12 @@ namespace ms
 	{
 		if (s >= VISIBLE || !icons[s])
 			return;
-		const int16_t idx = static_cast<int16_t>(static_cast<int16_t>(page) * VISIBLE + s);
-		std::vector<const BagSlotItem*> filtered;
-		for (const auto& it : items[kind])
-			if (name_matches(it.itemId, search_field.get_text()))
-				filtered.push_back(&it);
-		if (idx < 0 || static_cast<size_t>(idx) >= filtered.size())
+		// 2026-12-05 稀疏网格（C5）：可见格 → 真实 slot → items[kind] 按 slot 找 item。
+		const int16_t real = static_cast<int16_t>(page * VISIBLE + s);
+		const BagSlotItem* it = find_by_slot(items[kind], real);
+		if (!it || !name_matches(it->itemId, search_field.get_text()))
 			return;
-		UI::get().show_item(Tooltip::Parent::ITEMINVENTORY, filtered[idx]->itemId);
+		UI::get().show_item(Tooltip::Parent::ITEMINVENTORY, it->itemId);
 	}
 
 	void UIBagWindow::clear_tooltip()
@@ -916,14 +959,12 @@ namespace ms
 		const size_t s = slot_at(cursorpos);
 		if (s >= VISIBLE || !icons[s])
 			return;
-		const size_t idx = static_cast<size_t>(page) * VISIBLE + s;
-		std::vector<const BagSlotItem*> filtered;
-		for (const auto& it : items[kind])
-			if (name_matches(it.itemId, search_field.get_text()))
-				filtered.push_back(&it);
-		if (idx >= filtered.size())
+		// 2026-12-05 稀疏网格（C5）：可见格 → 真实 slot → 按 slot 找 item，空槽无动作。
+		const int16_t real = static_cast<int16_t>(page * VISIBLE + s);
+		const BagSlotItem* found = find_by_slot(items[kind], real);
+		if (!found || !name_matches(found->itemId, search_field.get_text()))
 			return;
-		const BagSlotItem& it = *filtered[idx];
+		const BagSlotItem& it = *found;
 		// kind==0 is the EQUIP category (see rebuild_icons: display_count=-1).
 		// Resolve the real EquipSlot via UIItemInventory; if equippable, stage it.
 		EquipSlot::Id eqslot = EquipSlot::Id::NONE;
@@ -957,16 +998,14 @@ namespace ms
 		const size_t s = slot_at(cursorpos);
 		if (s >= VISIBLE || !icons[s])
 			return;
-		const size_t idx = static_cast<size_t>(page) * VISIBLE + s;
-		std::vector<const BagSlotItem*> filtered;
-		for (const auto& it : items[kind])
-			if (name_matches(it.itemId, search_field.get_text()))
-				filtered.push_back(&it);
-		if (idx >= filtered.size())
+		// 2026-12-05 稀疏网格（C5）：可见格 → 真实 slot → 按 slot 找 item，空槽无动作。
+		const int16_t real = static_cast<int16_t>(page * VISIBLE + s);
+		const BagSlotItem* it = find_by_slot(items[kind], real);
+		if (!it || !name_matches(it->itemId, search_field.get_text()))
 			return;
-		BagWindowPacket::withdraw(static_cast<int8_t>(kind), filtered[idx]->slot).dispatch();
+		BagWindowPacket::withdraw(static_cast<int8_t>(kind), it->slot).dispatch();
 		LOG(LOG_INFO, "[UIBagWindow] rightclick WITHDRAW kind=" << static_cast<int>(kind)
-		    << " slot=" << filtered[idx]->slot << " itemId=" << filtered[idx]->itemId);
+		    << " slot=" << it->slot << " itemId=" << it->itemId);
 		clear_tooltip();
 	}
 
@@ -1118,12 +1157,9 @@ namespace ms
 		// 正常流程永不触发。Slider 的翻页走构造 lambda → page += ±1 → rebuild_icons。
 		if (buttonid == BT_PAGE_UP || buttonid == BT_PAGE_DOWN)
 		{
-			std::vector<const BagSlotItem*> filtered;
-			for (const auto& it : items[kind])
-				if (name_matches(it.itemId, search_field.get_text()))
-					filtered.push_back(&it);
-			const int16_t pages = static_cast<int16_t>(
-				(filtered.size() + VISIBLE - 1) / VISIBLE);
+			// 2026-12-05 稀疏网格：页数按 slot_limit，与 rebuild_icons/sync_slider 同口径。
+			const int16_t pages = std::max<int16_t>(1, static_cast<int16_t>(
+				(slot_limit + VISIBLE - 1) / VISIBLE));
 			if (pages > 0)
 			{
 				const int16_t oldpage = page;

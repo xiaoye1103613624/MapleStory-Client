@@ -157,10 +157,27 @@ namespace ms
 
 	int16_t UINotice::button_row_y() const
 	{
-		// BtOK2 / BtCancel2 原始高度 19px；在 s 段内垂直居中。
+		// 2026-12-04 bag-ui-sticky-audit 确切坐标（orange-wz 像素实测）：
+		//   输入类(Notice4/s_line, h=84)按钮白区段内 42..77，顶边=panel_bottom()+50。
+		// 零回归分叉：本函数被三类弹窗共用，而普通类(Notice3/s, h=55)段高不同——
+		//   若照抄 +50，普通 notice 按钮落段内 50..69 → 越出 55px 段底 14px（回归）。
+		// 故仅 ENTERNUMBER 输入类用审计 +50；YESNO/OK 普通类保留原段内居中
+		//   算法（段内 18..37，稳稳落在 s 段内），杜绝普通弹窗被甩出面板。
 		constexpr int16_t BTN_H = 19;
+		if (type == NoticeType::ENTERNUMBER)
+			return static_cast<int16_t>(panel_bottom() + 50);
 		const int16_t band = bottom.height() > BTN_H ? bottom.height() : BTN_H;
 		return static_cast<int16_t>(panel_bottom() + (band - BTN_H) / 2);
+	}
+
+	int16_t UINotice::field_row_y() const
+	{
+		// 2026-12-04 bag-ui-sticky-audit 确切坐标：FIELD_H=12 + panel_bottom()+15。
+		// s_line 白框实测 y14..28，输入框高 12 → 顶边 y15 落在白框内且不压边；
+		// 旧版 FIELD_H=16 + 居中基准让 field 落 y34..49 压在深色带。
+		// field_row_y 只被 UIEnterNumber/UIEnterString(输入类)调用，普通弹窗不走此路径。
+		constexpr int16_t FIELD_H = 12;
+		return static_cast<int16_t>(panel_bottom() + 15);
 	}
 
 	int16_t UINotice::box_width() const
@@ -177,8 +194,10 @@ namespace ms
 		const int16_t btns_w = 47;   // BtOK2 / BtCancel2 normal 帧宽
 		const int16_t right_margin = 21;
 		const int16_t gap = 10;
-		const int16_t cancel_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
-		const int16_t ok_x = static_cast<int16_t>(cancel_x - gap - btns_w);
+		// 2026-12-01：对齐 UIEnterString:422-423 已修的原生语义（确定右/取消左）。
+		// 旧 ok_x 左/cancel_x 右与原生相反 → 用户「确认/取消按钮错位」。
+		const int16_t ok_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
+		const int16_t cancel_x = static_cast<int16_t>(ok_x - gap - btns_w);
 
 		// 用 live 存在的 BtOK2 / BtCancel2 替换缺失的 BtOK4 / BtCancel4。
 		buttons[Buttons::YES] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
@@ -251,8 +270,10 @@ namespace ms
 		// Notice4/s_line 白色输入框：bottom 画在 panel_bottom() 起的水平台，白框内区约 (7,9)-(259,28)。
 		// numfield 用「相对弹窗左上角」的局部坐标，draw() 时统一加 position，避免 center_on_screen
 		// 重算 position 后 bounds 仍停在旧位置（弹窗居中后输入框飘走/数量不可见的根因）。
-		Point<int16_t> numfield_pos = Point<int16_t>(10, panel_bottom() + 10);
-		Point<int16_t> numfield_dim = Point<int16_t>(240, 16);
+		// 2026-12-04 五项审计⑥：与按钮行共用 s 段居中基准，消除固定 +10 偏移。
+		// 2026-12-04 对齐 s_line 白框 x=19 宽 225（原 x=10 宽 240 压白框左缘）。
+		Point<int16_t> numfield_pos = Point<int16_t>(19, field_row_y());
+		Point<int16_t> numfield_dim = Point<int16_t>(225, 12);
 
 		int16_t numfield_limit = 10;
 
@@ -286,14 +307,16 @@ namespace ms
 		UIElement::draw(alpha);
 
 		// numfield bounds 是相对弹窗的局部坐标，绘制基准统一加 position（与居中/拖动后位置一致）。
-		numfield.draw(position);
+		numfield.draw(Point<int16_t>(0, 0)); // 2026-12-01：bounds 每帧设为绝对坐标（见 update）
 	}
 
 	void UIEnterNumber::update()
 	{
 		UIElement::update();
 
-		numfield.update();
+		// 2026-12-01：每帧把 bounds 同步为绝对坐标（弹窗居中后位置会变），照 UIMapSearchPanel。
+		// 与构造函数同源表达式（field_row_y），刷新时不得漂移回旧固定偏移。
+		numfield.update(position + Point<int16_t>(19, field_row_y()), Point<int16_t>(225, 12));
 	}
 
 	Cursor::State UIEnterNumber::send_cursor(bool clicked, Point<int16_t> cursorpos)
@@ -301,7 +324,7 @@ namespace ms
 		if (numfield.get_state() == Textfield::State::NORMAL)
 		{
 			// numfield bounds 为相对弹窗局部坐标，命中判定换算到局部系。
-			Cursor::State nstate = numfield.send_cursor(cursorpos - position, clicked);
+			Cursor::State nstate = numfield.send_cursor(cursorpos, clicked);
 
 			if (nstate != Cursor::State::IDLE)
 				return nstate;
@@ -425,8 +448,10 @@ namespace ms
 		buttons[Buttons::OK] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
 		buttons[Buttons::CANCEL] = std::make_unique<MapleButton>(basic["BtCancel2"], Point<int16_t>(cancel_x, by));
 
-		Point<int16_t> field_pos = Point<int16_t>(10, panel_bottom() + 10);
-		Point<int16_t> field_dim = Point<int16_t>(240, 16);
+		// 2026-12-04 五项审计⑥：同族 UIEnterString 一并收口，避免同类弹窗仍偏。
+		// 2026-12-04 同族收口：x=19 宽 225 高 12，与 UIEnterNumber 口径一致。
+		Point<int16_t> field_pos = Point<int16_t>(19, field_row_y());
+		Point<int16_t> field_dim = Point<int16_t>(225, 12);
 
 		strfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
 			Rectangle<int16_t>(field_pos, field_pos + field_dim), maxlen);

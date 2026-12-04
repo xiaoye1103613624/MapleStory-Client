@@ -193,6 +193,13 @@ namespace ms
 		// 但旧构造 cpp:205-213 无条件 anchor_right_of_box/center 覆盖已保存位置。
 		// 修法在构造内联判定「用户是否已拖过」（load != 默认）→ 保留位置不覆盖。
 
+		// 2026-12-04 吸附跟随宿主展开收缩（bag-ui-sticky-audit 方案）：
+		// 构造期 anchor 只算一次，宿主 enable_full 改 dimension 后本窗不跟随。
+		// last_host_dim 记录上次锚定时的宿主尺寸；update() 开头检测变化即重锚。
+		// anchor_follow_enabled = !user_moved —— 用户拖过的位置是权威，禁止自动重锚。
+		Point<int16_t> last_host_dim = Point<int16_t>(0, 0);
+		bool anchor_follow_enabled = true;
+
 		// 2026-12-01 拖拽图标来源标记：drag_icon 持 icons[s].get() 裸指针跨窗存活
 		// （UIStateGame::draggedicon=Optional<Icon> 仅存指针，Template/Optional.h:25-59）。
 		// 关窗析构 icons 数组后该裸指针悬空 = UAF。本标志记录「本窗正在提供拖拽图标」，

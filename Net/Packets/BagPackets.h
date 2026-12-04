@@ -44,11 +44,17 @@ namespace ms
 			return p;
 		}
 
-		static BagWindowPacket deposit(int8_t kind, int16_t inv_slot, int16_t qty = 0)
+		// 2026-12-04 五项审计④：deposit 追加 targetBagSlot（用户已拍板允许 wire 变更）。
+		// wire: [byte action=2][byte kind][short invSlot][short qty][short targetBagSlot]
+		// short 小端（OutPacket::write_short:60-67）。targetBagSlot=-1 表示未指定，
+		// 服务端按 firstFreeSlot 顺延（兼容旧行为/双击无目标槽场景）。
+		static BagWindowPacket deposit(int8_t kind, int16_t inv_slot, int16_t qty = 0,
+		                               int16_t target_bag_slot = -1)
 		{
 			BagWindowPacket p(2, kind);
 			p.write_short(inv_slot);
-			p.write_short(qty);   // 0 = 整栈
+			p.write_short(qty);              // 0 = 整栈
+			p.write_short(target_bag_slot);  // -1 = 服务端自选空槽
 			return p;
 		}
 
