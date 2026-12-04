@@ -184,6 +184,9 @@ namespace ms
 		// （两窗 tooltip 由 UIStateGame 单例互斥，同帧 clear→show 无闪烁）。
 		void show_slot_tooltip(size_t slot);
 		void clear_tooltip();
+		// 2026-12-03 问题1：右上角四操作按钮 hover 命中（返回 0..3=AUTO/SORT/MERGE/EXPAND，-1=未命中）。
+		// 光标绝对坐标 → 减本窗 position → 与 ACTION_X/ACTION_Y/ACTION_W/ACTION_H 比对（几何在 cpp 匿名 namespace）。
+		int action_at(Point<int16_t> cursorpos) const;
 
 		// 2026-12-01 位置记忆：UIDragElement<PosBAGWINDOW> 基类已在拖动松手时
 		// Setting<T>::save(position)（UIDragElement.h:33-43/64-72）并在构造 load(:84)，
@@ -195,7 +198,16 @@ namespace ms
 		// 关窗析构 icons 数组后该裸指针悬空 = UAF。本标志记录「本窗正在提供拖拽图标」，
 		// pending_close 路径据此先清全局 draggedicon 再 remove(TYPE)。
 		bool drag_source_active = false;
-		Icon* drag_source_icon = nullptr;   // 指向本窗被拖起的 icons[s]，仅用于关窗时来源精确比对
+		Icon* drag_source_icon = nullptr;
+		// 2026-12-02 double-click equip (two-step, no server direct-equip action):
+		// >0 = itemId waiting to be auto-equipped after WITHDRAW lands it in
+		// the player inventory; update() polls UIItemInventory::find_item_slot
+		// and sends EquipItemPacket once the item appears. 0 = idle.
+		int32_t pending_equip_itemid = 0;
+		EquipSlot::Id pending_equip_slot = EquipSlot::Id::NONE;
+		bool pending_equip_cash = false;
+		int32_t pending_equip_ticks = 0;   // safety timeout (~10s at 60fps)
+   // 指向本窗被拖起的 icons[s]，仅用于关窗时来源精确比对
 
 		// 问题3（2026-12-01 真机截图修正）：白格区右侧需要真正的上下滚动组件，
 		// 不是 BT_PAGE_UP/DOWN 翻页按钮。参照 UIItemInventory.cpp:446-455 的 Slider 用法：
@@ -210,6 +222,12 @@ namespace ms
 		// UIItemInventory.cpp:264-295 / :589-598 / :861-864 同款）。不再用 Locale::text+自绘。
 		Texture tab_text_normal[KINDS];
 		Texture tab_text_pressed[KINDS];
+		// 2026-12-02 问题④：右上角四操作原生 12x12 图标（live UIWindow.img/Item
+		// 实测存在，orange-wz 导出确认红底白线原生配色）。缺节点则 is_valid()=false
+		// → draw() 回退改进版文字按钮，零崩溃。
+		Texture action_icons[4];
+		// 2026-12-03 问题5：未解锁槽位原生占位贴图 = Item["disabled"]（32×32，角色背包同款）。
+		Texture slot_disabled_icon;
 		std::array<std::unique_ptr<Icon>, VISIBLE> icons;
 		std::vector<BagSlotItem> items[KINDS];   // 每个分类的全量道具（按 slot）
 		int16_t slot_limits[KINDS] = {};

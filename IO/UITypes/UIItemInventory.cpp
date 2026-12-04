@@ -18,6 +18,7 @@
 #include "UIItemInventory.h"
 
 #include "UIEquipInventory.h"
+#include "../../Character/Look/PetBodyPart.h" // 2026-12-04 pet BP map
 #include "UINotice.h"
 #include "UIViciousHammer.h"
 #include "UIVegaSpell.h"
@@ -599,6 +600,20 @@ namespace ms
 		}
 	}
 
+	// 2026-12-02 two-step equip helpers (UIBagWindow 依赖)
+	int16_t UIItemInventory::find_item_slot(int32_t itemid, InventoryType::Id where) const
+	{
+		const Inventory& inv = Stage::get().get_player().get_inventory();
+		for (int16_t slot = 1; slot <= inv.get_slotmax(where); ++slot)
+			if (inv.get_item_id(where, slot) == itemid)
+				return slot;
+		return -1;
+	}
+	EquipSlot::Id UIItemInventory::equip_slot_for_item(int32_t itemid) const
+	{
+		return Stage::get().get_player().get_inventory().find_equipslot(itemid);
+	}
+
 	void UIItemInventory::update()
 	{
 		UIElement::update();
@@ -920,6 +935,20 @@ namespace ms
 						// 校验，不满足时弹 UIOk 提示；这是 item6「双击不可穿戴装备
 						// 无提示」的正解）。095 魔方重洗入口收回到 CASH 页签的
 						// 243* 魔方道具双击（见下面 CASH 分支），不再劫持装备双击。
+						// 2026-12-04 pet equip 180-183: skip find_equipslot, use slot_for_item BP.
+						{
+							const int32_t pfx = item_id / 10000;
+							if (pfx >= 180 && pfx <= 183)
+							{
+								const int16_t bp = PetBodyPart::slot_for_item(item_id);
+								if (bp != 0)
+								{
+									const bool cash = EquipData::get(item_id).is_cash();
+									EquipPetItemPacket(static_cast<int16_t>(slot), bp, cash).dispatch();
+								}
+								break;
+							}
+						}
 						if (can_wear_equip(slot))
 						{
 							EquipSlot::Id equipslot = inventory.find_equipslot(item_id);

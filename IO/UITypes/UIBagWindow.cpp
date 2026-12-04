@@ -2,6 +2,7 @@
 //  UIBagWindow 实现 — 见 .h
 ////////////////////////////////////////////////////////////////////////////////
 #include "UIBagWindow.h"
+#include "../../Util/UiAssetResolve.h"  // 2026-12-02 修复：扩展背包 tab 资源根统一走 resolver（对齐 UIItemInventory.cpp:74）
 #include "../Components/AreaButton.h"
 #include "../Components/MapleButton.h" // Bag.img BtClose 四态按钮
 #include "../Components/TwoSpriteButton.h" // 2026-12-01 问题4：tab 换成角色背包同款双态按钮
@@ -12,7 +13,9 @@
 
 #include "../../Graphics/Geometry.h"   // ColorBox 兜底背景
 #include "../../Data/ItemData.h"
+#include "../../Data/EquipData.h"          // 2026-12-02 双击穿戴：is_cash() 判定现金装备
 #include "../../Net/Packets/BagPackets.h"
+#include "../../Net/Packets/InventoryPackets.h" // 2026-12-02 双击穿戴：EquipItemPacket
 #include "../../Util/Locale.h"
 
 #ifdef USE_NX
@@ -53,21 +56,50 @@ namespace ms
 			"storagebag.tab.etc", "storagebag.tab.cash"
 		};
 
-		// 2026-12-01 文字兜底按钮几何（右上角标题条，close 左边）：
-		// 窗口 207 宽；BtClose 占 (191,3)-(203,15)。四个动作按 24×13 等距排在
-		// x=91..186、y=4..17：AUTO(91) SORT(115) MERGE(139) EXPAND(163)，相邻间隔 24。
-		// 全部落在 dragarea(207×20) 内——UIDragElement.cpp:56-62 点击先记 cursoroffset
-		// 再派发按钮；无位移时 remove_cursor 不保存新坐标，原拖拽/关闭行为零变化。
+		// 2026-12-03 按钮几何对齐原生（用户第9轮：图标抛出宿主UI/间距与角色背包右上角一致）：
+		// 原生范本 UIItemInventory.cpp:332-335 / :2237-2245 —— BtFull@(W-47,4)、
+		// BtGather/BtSort@(W-31,4)，相邻按钮左上角间距 = 16px，图标 12×12，y=4。
+		// 本窗 W=207、BtClose@(191,3)-(203,15)。四动作按同一 16px 间距、12×12 尺寸
+		// 从右往左贴齐右缘：AUTO(127) SORT(143) MERGE(159) EXPAND(175)，中心距 16，
+		// 最右 EXPAND 175+12=187 < close 左缘 191（留 4px，与原生 gather→close 同款），
+		// 全部落在 dragarea(207×20) 内，不越界、不重叠。
+		// 旧版 {91,115,139,163}+22×13 间距 24 且偏左、显得散在窗口外 → 本轮纠正。
 		constexpr int16_t ACTION_Y = 4;
-		constexpr int16_t ACTION_W = 22;
-		constexpr int16_t ACTION_H = 13;
-		constexpr int16_t ACTION_X[4] = { 91, 115, 139, 163 };
+		constexpr int16_t ACTION_W = 12;
+		constexpr int16_t ACTION_H = 12;
+		constexpr int16_t ACTION_X[4] = { 127, 143, 159, 175 };
+		// 扩容硬顶：与服务端 BagWindowHandler.java:298-301 的
+		// GameConfig("inventory_slot_limit",缺省 96) 同口径。达顶不可再扩（EXPAND 置灰+提示）。
+		// 这是客户端已知的服务端配置依赖：若服务端把该配置改成非 96，此处需同步。
+		constexpr int16_t EXPAND_HARD_CAP = 96;
 
 		// 2026-12-01 问题4：tab 底板位置与原生 UIItemInventory::tab_plate_pos(:164-167)
 		// 完全同款（5+i*34, 24）。旧本窗用 y=22（手抄背景矩形中心），与角色背包分叉 2px。
 		Point<int16_t> tab_plate_pos(int i)
 		{
 			return Point<int16_t>(static_cast<int16_t>(5 + i * 34), 24);
+		}
+
+		// 2026-12-04 拖拽自动切分类：itemId → 本窗 5 tab kind（0..4）。
+		// 口径同服务端「按用途分类」判定：复用本端权威 API InventoryType::by_item_id
+		// (Character/Inventory/InventoryType.cpp:26-42, header :41 声明)，按 itemId 首位
+		// 1=装备/2=消耗/3=设置/4=其他/5=现金 分类，与本窗 TAB_KEYS(=equip/use/setup/etc/cash,
+		// cpp:54-57) 和 BagPackets.h:6 的 kind(0装备/1消耗/2设置/3其他/4特殊) 同维度。
+		// 严禁臆造号段规则：by_item_id 是本端与主背包/服务端 invType 共用的唯一分类真相源。
+		// 边界：by_item_id 对 CASH(5)/DEC(6)/NONE(0) 返回值超出 tab 0..4，
+		// 现金道具归「特殊」tab(4)，其余无法分类的保持调用方传入的当前 kind（兜底不误切）。
+		int8_t kind_for_item_id(int32_t itemId, int8_t fallback_kind)
+		{
+			const InventoryType::Id t = InventoryType::by_item_id(itemId);
+			switch (t)
+			{
+			case InventoryType::Id::EQUIP: return 0;  // 装备
+			case InventoryType::Id::USE:   return 1;  // 消耗（卷轴 2xxxxx 属此类）
+			case InventoryType::Id::SETUP: return 2;  // 设置
+			case InventoryType::Id::ETC:   return 3;  // 其他
+			case InventoryType::Id::CASH:  return 4;  // 特殊（现金/现金坐骑）
+			default:                        return fallback_kind; // NONE/DEC：不误切
+			}
 		}
 	}
 
@@ -90,7 +122,8 @@ namespace ms
 		{
 			// 回退：Bag.img 缺失（未导入/resource-probe 未收录）时用主背包 backgrnd 兜底，
 			// draw() 再退 ColorBox。绝不让窗口变成纯色块而无法辨认。
-			nl::node Item = nl::nx::UI["Item"];
+			// 2026-12-02 修复：UI["Item"] 无 .img 后缀恒空，改走 resolver（原生 UIItemInventory.cpp:187 同款）
+			nl::node Item = UiAssetResolve::window("Item");
 			nl::node bg = Item["backgrnd"];
 			if (!bg) bg = nl::nx::UI["UIWindow.img"]["Item"]["backgrnd"];
 			if (bg) backgrnd = Texture(bg);
@@ -104,7 +137,10 @@ namespace ms
 		// 选中态由 set_state(PRESSED/NORMAL) 切换（:861-864）。本窗此前用
 		// AreaButton+自绘 Locale::text+手抄 ink_offset，视觉/命中与角色背包分叉，
 		// 正是用户"标签切换整体 UI 换成角色背包分支"要消掉的差异。整体照搬同款。
-		nl::node Item = nl::nx::UI["Item"];
+		// 2026-12-02 真根因修复：原 nl::nx::UI["Item"] 缺 .img 后缀，IMG 后端恒空
+		// → New["Tab0"/"Tab1"][k]、Tab["disabled"/"enabled"][k] 全取不到，tab 底板/文字不可见。
+		// 对齐原生 UIItemInventory.cpp:187 用 resolver：UIWindow2.img["Item"] 优先，UIWindow.img 兜底。
+		nl::node Item = UiAssetResolve::window("Item");
 		nl::node New = Item["New"];
 		nl::node Tab = Item["Tab"];
 		nl::node tab_disabled = Tab["disabled"];
@@ -138,7 +174,39 @@ namespace ms
 			buttons[static_cast<uint16_t>(BT_AUTO + i)] = std::make_unique<AreaButton>(
 				Point<int16_t>(ACTION_X[i], ACTION_Y), Point<int16_t>(ACTION_W, ACTION_H));
 		}
-		LOG(LOG_INFO, "[UIBagWindow] action buttons created (AUTO/SORT/MERGE/EXPAND) text-fallback @top-right");
+		// 2026-12-02 问题④：改用 live UIWindow.img/Item 原生 12x12 小按钮图标。
+		// orange-wz probe 实测（128B DEFAULT_KEY + TSPHKw==，ARGB8888 PNG 导出）：
+		//   Item/BtSort/normal/0   12x12 红底横线（SORT 整理）
+		//   Item/BtGather/normal/0 12x12 红底上箭头（MERGE 合并）
+		//   Item/BtCoin/normal/0   14x14 金币（EXPAND 点券扩充）
+		//   Item/BtFull/normal/0   12x12 红底右箭头（AUTO 收进）
+		// 与 tab 同走 UiAssetResolve::window("Item")（UIWindow2→UIWindow），
+		// 缺节点回退 UIWindow.img，仍缺则 action_icons[i] 无效 → draw 回退文字按钮。
+		static const char* ACTION_ICON_KEYS[4] = {
+			"BtFull", "BtSort", "BtGather", "BtCoin"
+		};
+		nl::node action_root = UiAssetResolve::window("Item");
+		for (int i = 0; i < 4; ++i)
+		{
+			nl::node icon_node = action_root[ACTION_ICON_KEYS[i]]["normal"]["0"];
+			if (!icon_node)
+				icon_node = nl::nx::UI["UIWindow.img"]["Item"][ACTION_ICON_KEYS[i]]["normal"]["0"];
+			if (icon_node)
+				action_icons[i] = Texture(icon_node);
+		}
+		// 2026-12-03 问题5：未解锁槽位改用角色背包原生占位贴图（用户"用角色背包默认的占用图标"）。
+		// 证据：orange-wz MCP get_node_detail UIWindow.img/Item/disabled = 32×32 ARGB8888
+		// CANVAS（probe: _xy_test_temp/bagui_5fix_probe_out.txt）；原生角色背包
+		// UIItemInventory.cpp:259 `disabled = Item["disabled"]`、:542-543
+		// `if (abs > numslots) disabled.draw(position + slotpos);` 即用此贴图表达"未解锁格"。
+		// 自绘灰叉号（旧 cpp:425-435）仅在贴图缺失时兜底保留。
+		nl::node disabled_node = action_root["disabled"];
+		if (!disabled_node)
+			disabled_node = nl::nx::UI["UIWindow.img"]["Item"]["disabled"];
+		if (disabled_node)
+			slot_disabled_icon = Texture(disabled_node);
+		LOG(LOG_INFO, "[UIBagWindow] action buttons created (AUTO/SORT/MERGE/EXPAND) native-icon @top-right"
+		    << "; slot_disabled_icon=" << slot_disabled_icon.is_valid());
 
 		// 关闭按钮：优先 Bag.img/Bag/BtClose 四态 12x12（origin 0,0）；缺态 MapleButton 自动回退 normal。
 		// 兜底通用 close_btn，最后才退 AreaButton（旧实现只有 AreaButton，贴图/交互都缺）。
@@ -320,7 +388,15 @@ namespace ms
 			//   · 其它 kind（消耗/设置/其他/特殊，含卷轴/矿石等可堆叠）→ 传真实数量。
 			// 注意：BagItemIcon 内部的 quantity 保留 it->quantity 原值（拖拽拆栈用），
 			// 只改 Icon 构造的显示 count，二者互不干扰。
-			const int16_t display_count = (kind == 0) ? -1 : it->quantity;
+			// 2026-12-02 问题2 真根因修复（服务端取证）：wire quantity = item.getQuantity()
+			// （s9 PacketCreator.java:653），源头是 DB inventoryitems.quantity，列 DEFAULT 0
+			// （V1.0.17__create_inventory.sql:43）；直接入库/旧包未带数量的卷轴存 0。
+			// 客户端 ItemData 无「默认数量 / maxstack」API（Data/ItemData.h 全文可查），
+			// 无法按用户备选②「从本地 ItemData 查默认数量」补数，故走备选②的另一半：
+			// quantity<=0 时按原生口径传 -1 隐藏数量（Icon.cpp:72 showcount=count>-1），
+			// 绝不再画误导性的 "0"。kind==0 装备继续保持不显示（原语义不变）。
+			// 拖拽载荷 BagItemIcon 仍用 it->quantity 原值，拆栈/发包零回归。
+			const int16_t display_count = (kind == 0 || it->quantity <= 0) ? -1 : it->quantity;
 			// 2026-12-01 互拖（拖出方向）：旧实现传 nullptr type → NullType，
 			// get_inventory_slot()=0/get_item_id()=0，拖到角色背包无法识别来源。
 			// 改带 BagItemIcon（bagKind/bagSlot/itemId/quantity），UIItemInventory::send_icon
@@ -359,18 +435,13 @@ namespace ms
 		else
 			ColorBox(WIN_W, WIN_H, Color::Name::GAUGEGREEN, 0.35f).draw(position);
 
-		// 2026-12-01 问题4：tab 整体换成角色背包分支——底板由 TwoSpriteButton 绘制
-		// （UIElement::draw_buttons 在 draw 末尾统一画），这里只叠烘焙文字贴图，严格
-		// 照搬 UIItemInventory.cpp:589-598：text_pos = position + tab_plate_pos(i) + (3,1)，
-		// 选中用 enabled(白字)、未选用 disabled(灰字)。不再用 Locale::text+自绘，
-		// 彻底消掉与角色背包标签的视觉/对齐分叉（y_for_ink_top 手抄偏移整列偏低）。
-		for (int i = 0; i < KINDS; ++i)
-		{
-			const Texture& text = (i == kind && tab_text_pressed[i].is_valid())
-				? tab_text_pressed[i] : tab_text_normal[i];
-			if (text.is_valid())
-				text.draw(position + tab_plate_pos(i) + Point<int16_t>(3, 1));
-		}
+		// 2026-12-02 问题① 真根因修复（tab 只有背景没有标签名）：
+		// 烘焙文字贴图本身正确（orange-wz 导出 Item/Tab/disabled/0 实测 26x14
+		// ARGB8888 PNG，肉眼为"装备"二字；UIWindow.img 与 UIWindow2.img 均存在）。
+		// 真因是绘制顺序：旧代码在本函数前段先画文字贴图，末尾 UIElement::draw_buttons
+		// 再画不透明 Tab0 底板（34x18 灰色实心，MCP 导出确认），把文字整个盖住。
+		// 原生范本 UIItemInventory.cpp:569 先 draw_buttons，:590-599 后叠文字。
+		// 此处删除前置绘制，统一移到 draw_buttons 之后绘制（见下方）。
 
 		// 网格 + 图标 + 数量（Icon::set_count 已画 ItemNo）
 		for (int16_t i = 0; i < VISIBLE; ++i)
@@ -379,7 +450,30 @@ namespace ms
 			const int16_t row = i / COLS;
 			const Point<int16_t> cp(position.x() + GRID_X + col * PITCH_X,
 			                        position.y() + GRID_Y + row * PITCH_Y);
-			ColorBox(CELL, CELL, Color::Name::WHITE, 0.18f).draw(cp);
+			// 2026-12-03 问题5 再修（用户第9轮：未激活占用图标要用角色背包默认的，不要自绘叉号）：
+			// 原生角色背包 UIItemInventory.cpp:543 未解锁格画 disabled = Item["disabled"]
+			// （orange-wz MCP 实证 32×32 ARGB8888 贴图，probe 见 bagui_5fix_probe_out.txt）。
+			// 本窗改用同一张原生贴图；仅当贴图缺失（资源未导入）才回退旧自绘灰叉，零崩溃。
+			const bool unlocked = (i < slot_limit);
+			if (unlocked)
+				ColorBox(CELL, CELL, Color::Name::WHITE, 0.18f).draw(cp);
+			else if (slot_disabled_icon.is_valid())
+				slot_disabled_icon.draw(cp);
+			else
+			{
+				// 兜底（原生 disabled 节点缺失时）：暗底 + 灰色 X。
+				ColorBox(CELL, CELL, Color::Name::BLACK, 0.30f).draw(cp);
+				const int16_t inset = 8;
+				for (int16_t t = 0; t < CELL - 2 * inset; t += 2)
+				{
+					ColorBox(2, 2, Color::Name::LIGHTGREY, 0.55f).draw(
+						cp + Point<int16_t>(static_cast<int16_t>(inset + t),
+											static_cast<int16_t>(inset + t)));
+					ColorBox(2, 2, Color::Name::LIGHTGREY, 0.55f).draw(
+						cp + Point<int16_t>(static_cast<int16_t>(CELL - inset - t - 2),
+											static_cast<int16_t>(inset + t)));
+				}
+			}
 			if (icons[i])
 			{
 				// 2026-12-01 问题3「抓取图标跑到鼠标左上方」结构性真因修复：
@@ -416,26 +510,43 @@ namespace ms
 		// UIElement::draw_buttons 只画 buttons map 里的按钮，Slider 不在其中，须显式 draw。
 		slider.draw(position);
 
-		// 2026-12-01 四操作按钮文字标签（AreaButton 自身无贴图，必须自绘）：
-		// AUTO 用过一次后置灰、EXPAND 达上限后置灰；SORT/MERGE 始终可用。
-		// 标签按 lead 2026-12-01 文字兜底口径：AUTO/整理/合并/扩充。
-		// 硬编码而非 locale key：用户/lead 未定义英文版文案，且 live locale 同步由
-		// 部署流程负责——引用未登记 key 会在未同步环境下显示 key 字符串（回归面）。
-		// AUTO 为可切换开关：ON 时不置灰（视觉保持白字=已开），ON 态期间
-		// 显示"已开"提示由按钮 state PRESSED 表达；OFF 态白字可点。
-		draw_text_button(position + Point<int16_t>(ACTION_X[0], ACTION_Y),
-		                 Point<int16_t>(ACTION_W, ACTION_H), auto_on ? "AUTO✓" : "AUTO",
-		                 at_capacity);
-		draw_text_button(position + Point<int16_t>(ACTION_X[1], ACTION_Y),
-		                 Point<int16_t>(ACTION_W, ACTION_H), "整理", false);
-		draw_text_button(position + Point<int16_t>(ACTION_X[2], ACTION_Y),
-		                 Point<int16_t>(ACTION_W, ACTION_H), "合并", false);
-		draw_text_button(position + Point<int16_t>(ACTION_X[3], ACTION_Y),
-		                 Point<int16_t>(ACTION_W, ACTION_H), "扩充", at_capacity);
+		// 2026-12-02 问题④：四操作按钮优先用原生 12x12 图标（红底白线、与标题条
+		// 配色一致、尺寸固定不溢出）；图标居中放在 22x13 命中框内，禁用态降透明度。
+		// 缺图标节点则回退 draw_text_button（改进：不透明底框 + A11M 不溢出）。
+		const char* ACTION_LABELS[4] = { "A", "S", "M", "+" };
+		for (int i = 0; i < 4; ++i)
+		{
+			const Point<int16_t> at(position.x() + ACTION_X[i], position.y() + ACTION_Y);
+			const bool disabled = (i == 0 || i == 3) ? at_capacity : false;
+			if (action_icons[i].is_valid())
+			{
+				// 原生图标 origin 通常 0,0；按命中框居中，图标>框时也不越出窗口标题区。
+				const int16_t ix = at.x() + (ACTION_W - action_icons[i].width()) / 2;
+				const int16_t iy = at.y() + (ACTION_H - action_icons[i].height()) / 2;
+				action_icons[i].draw(DrawArgument(Point<int16_t>(ix, iy),
+				                                  1.0f, 1.0f, disabled ? 0.45f : 1.0f));
+			}
+			else
+			{
+				draw_text_button(at, Point<int16_t>(ACTION_W, ACTION_H),
+				                 ACTION_LABELS[i], disabled);
+			}
+		}
 
 		// 关闭按钮等按钮贴图统一由 UIElement 绘制（原实现创建按钮却从未 draw，
 		// BT_CLOSE 等形同虚设；2026-12-01 接通：Bag.img/BtClose 四态现在可见可点）。
 		UIElement::draw_buttons(inter);
+
+		// 2026-12-02 问题①：tab 文字必须在不透明底板之后叠画（原生
+		// UIItemInventory.cpp:569 draw_buttons → :590-599 文字同款）。
+		// 位置严格照搬原生 tab_plate_pos(i)+(3,1)，选中用 enabled、未选用 disabled。
+		for (int i = 0; i < KINDS; ++i)
+		{
+			const Texture& text = (i == kind && tab_text_pressed[i].is_valid())
+				? tab_text_pressed[i] : tab_text_normal[i];
+			if (text.is_valid())
+				text.draw(position + tab_plate_pos(i) + Point<int16_t>(3, 1));
+		}
 	}
 
 	// 2026-12-01：把 auto_on/at_capacity 反映到按钮 state。
@@ -454,27 +565,58 @@ namespace ms
 			btn->second->set_state(auto_on ? Button::State::PRESSED : Button::State::NORMAL);
 		set(BT_SORT, false);
 		set(BT_MERGE, false);
-		set(BT_EXPAND, at_capacity);
+		// 2026-12-03 问题3 真根因修复：旧版 `set(BT_EXPAND, at_capacity)` 把
+		// "袋子装满(atCapacity=StorageBag.isAtLimit()=items.size()>=slotLimit，服务端
+		// BagWindowHandler.java:338 下发)"误当成"扩槽已达硬顶"，装满即置灰 EXPAND →
+		// 用户想扩容时按钮点不动 = "金币扩容有提示但没效果"。真正的硬顶是
+		// slotLimit >= EXPAND_HARD_CAP(96，服务端 case7:298-301 同一配置)，与装没装满无关。
+		// 修：EXPAND 只在真正到达硬顶时禁用；装满仍可继续扩（扣点券加 5 格）。
+		set(BT_EXPAND, slot_limit >= EXPAND_HARD_CAP);
 	}
 
-	// 2026-12-01：文字兜底按钮自绘。enabled 用白字 + 半透明深色底框；
-	// disabled 用 LIGHTGREY 灰字 + 更低透明度底框（视觉明显变灰，且 set_state(DISABLED)
-	// 已在 sync_action_buttons 里挡掉点击）。draw 为 const，局部 Text 不修改成员。
+	// 文字兜底按钮自绘（仅当原生 BtSort/BtGather/BtCoin/BtFull 图标节点缺失时走这里）。
+	// 2026-12-02 修复"看不清/字体溢出背景"：底框改高不透明度深色（0.72/0.45，
+	// 不再 0.38 太透被标题条吃掉），字号用 A11M、标签压到 1 字符（A/S/M/+），
+	// 保证 22x13 命中框内不溢出；垂直居中走 Text::y_for_ink_top（Text.h:152-170）。
+	// draw 为 const，局部 Text 不修改成员。
 	void UIBagWindow::draw_text_button(Point<int16_t> at, Point<int16_t> dim,
 	                                    const std::string& label, bool disabled) const
 	{
-		ColorBox(dim.x(), dim.y(), Color::Name::BLACK, disabled ? 0.18f : 0.38f).draw(at);
+		ColorBox(dim.x(), dim.y(), Color::Name::BLACK, disabled ? 0.45f : 0.72f).draw(at);
 		Text txt(Text::Font::A11M, Text::Alignment::CENTER,
 		         disabled ? Color::Name::LIGHTGREY : Color::Name::WHITE, label);
-		// 垂直居中走 Text::y_for_ink_top（Text.h:152-170 唯一真源）：
-		// 先算墨迹顶应在按钮内的位置，再换算成 draw 的 y，避免手抄 linespace 偏低 2-3px。
 		const int16_t ink_top = static_cast<int16_t>(at.y() + (dim.y() - txt.height()) / 2);
 		txt.draw(DrawArgument(Point<int16_t>(
-			static_cast<int16_t>(at.x() + dim.x() / 2), txt.y_for_ink_top(ink_top)), 0.55f));
+			static_cast<int16_t>(at.x() + dim.x() / 2), txt.y_for_ink_top(ink_top))));
 	}
 
 	void UIBagWindow::update()
 	{
+		// 2026-12-02 two-step equip: after double-click WITHDRAW, wait until the
+		// item appears in the player EQUIP inventory, then send EquipItemPacket.
+		// Server has no direct bag->equip action; this client-side bridge closes it.
+		if (pending_equip_itemid > 0)
+		{
+			if (++pending_equip_ticks > 600)   // ~10s at 60fps: give up silently
+			{
+				LOG(LOG_WARN, "[UIBagWindow] 2-step equip timed out item=" << pending_equip_itemid);
+				pending_equip_itemid = 0;
+			}
+			if (pending_equip_itemid > 0)
+			if (auto inv = UI::get().get_element<UIItemInventory>())
+			{
+				const int16_t src = inv->find_item_slot(pending_equip_itemid, InventoryType::Id::EQUIP);
+				if (src > 0)
+				{
+					EquipItemPacket(src, pending_equip_slot, pending_equip_cash).dispatch();
+					LOG(LOG_INFO, "[UIBagWindow] 2-step equip DONE item=" << pending_equip_itemid
+					    << " src=" << src << " eqslot=" << static_cast<int>(pending_equip_slot));
+					pending_equip_itemid = 0;
+					pending_equip_slot = EquipSlot::Id::NONE;
+					pending_equip_cash = false;
+				}
+			}
+		}
 		BagWindowSnapshot snap;
 		while (BagWindowSync::pump(snap))
 			apply_snapshot(snap);
@@ -581,9 +723,14 @@ namespace ms
 		// 数量：可堆叠且 >1 时弹本端现成 UIEnterNumber（与 UIItemInventory.cpp:2267 同款），
 		// 指定数量只控制"本次拖入多少"；服务端 DEPOSIT 目前按整栈取出（see handler case2），
 		// 数量输入先作为交互入口保留，完整拆栈由服务端后续支持（见交付说明"未做到项"）。
+		// 2026-12-04 拖拽自动切分类：DEPOSIT 的 kind 不再取「当前打开的 tab」，
+		// 而是按 itemId 用途算出目标分类（同口径见匿名 namespace kind_for_item_id）。
+		// 拖卷轴(2xxxxx→USE)自动进「消耗」、拖装备(1xxxxx→EQUIP)自动进「装备」，
+		// 不受用户当前停在哪个 tab 影响（修复 BAG-9FIX-DEPLOY:22 标记的需求缺口）。
+		const int8_t target_kind = kind_for_item_id(itemId, static_cast<int8_t>(kind));
+		const int8_t deposit_kind = target_kind;
 		// P0 UAF 防御（同 .h:141-155 关闭闪退链）：UIEnterNumber 回调是延迟的，
 		// 用户可能先关窗再点确认——禁止捕获 this，按值捕获 kind。
-		const int8_t deposit_kind = static_cast<int8_t>(kind);
 		auto do_deposit = [deposit_kind, invSlot](int32_t amount) {
 			BagWindowPacket::deposit(deposit_kind, invSlot, static_cast<int16_t>(amount)).dispatch();
 			LOG(LOG_INFO, "[UIBagWindow] drag-in DEPOSIT kind=" << static_cast<int>(deposit_kind)
@@ -593,6 +740,28 @@ namespace ms
 			UI::get().emplace<UIEnterNumber>(Locale::text("inventory.drop_quantity"), do_deposit, qty, qty);
 		else
 			do_deposit(qty);
+
+		// 发包后把本窗切到目标分类 tab，让用户看到道具进了对应分类。
+		// 逐项复用 button_pressed 的 tab 切换范式（cpp:1064-1090），零特例：
+		// 按钮选中态 + kind + page 归零 + 快照镜像回灌 + sync + rebuild + request_open。
+		// 同分类（target_kind==kind）不切，普通拖拽零回归；切 tab 同步执行不进
+		// UIEnterNumber 延迟回调（回调禁捕获 this，切 tab 碰成员必须在栈上做完）。
+		if (target_kind != kind)
+		{
+			LOG(LOG_INFO, "[UIBagWindow] drag-in auto-switch tab: " << static_cast<int>(kind)
+			    << " -> " << static_cast<int>(target_kind) << " itemId=" << itemId);
+			if (auto* b = buttons.find(BT_TAB0 + kind) != buttons.end() ? buttons[BT_TAB0 + kind].get() : nullptr)
+				b->set_state(Button::State::NORMAL);
+			if (auto* b = buttons.find(BT_TAB0 + target_kind) != buttons.end() ? buttons[BT_TAB0 + target_kind].get() : nullptr)
+				b->set_state(Button::State::PRESSED);
+			kind = target_kind;
+			page = 0;
+			slot_limit = slot_limits[kind];
+			at_capacity = at_capacity_flags[kind];
+			sync_action_buttons();
+			rebuild_icons();
+			request_open();
+		}
 		return true;
 	}
 
@@ -617,6 +786,22 @@ namespace ms
 	void UIBagWindow::clear_tooltip()
 	{
 		UI::get().clear_tooltip(Tooltip::Parent::ITEMINVENTORY);
+		// 2026-12-03 问题1：按钮说明走 TEXT parent，与格子 tooltip（ITEMINVENTORY）分槽，
+		// 离开本窗/命中变化时一并清，防常驻跟随。
+		UI::get().clear_tooltip(Tooltip::Parent::TEXT);
+	}
+
+	// 2026-12-03 问题1：四操作按钮 hover 命中。坐标以本窗左上角为原点（ACTION_* 是相对坐标）。
+	int UIBagWindow::action_at(Point<int16_t> cursorpos) const
+	{
+		const Point<int16_t> p = cursorpos - position;
+		for (int i = 0; i < 4; ++i)
+		{
+			if (p.x() >= ACTION_X[i] && p.x() < ACTION_X[i] + ACTION_W
+			    && p.y() >= ACTION_Y && p.y() < ACTION_Y + ACTION_H)
+				return i;
+		}
+		return -1;
 	}
 
 	Cursor::State UIBagWindow::send_cursor(bool clicked, Point<int16_t> cursorpos)
@@ -665,11 +850,29 @@ namespace ms
 		// 每帧派发入口已先清 tooltip(:852-853/:926-927)，这里同帧重挂，无闪烁。
 		if (!clicked)
 		{
-			const size_t s = slot_at(cursorpos);
-			if (s < VISIBLE && icons[s])
-				show_slot_tooltip(s);
+			// 2026-12-03 问题1：右上角四按钮 hover → 文字 tooltip（AUTO/SORT/MERGE/EXPAND）。
+			// 范式照搬 UIContentsShortcut.cpp:237-252（每帧重挂 show_text 防闪一帧）：
+			// UIStateGame 派发前统一 clear，这里命中按钮就重挂；EXPAND 达上限额外提示。
+			const int ai = action_at(cursorpos);
+			if (ai >= 0)
+			{
+				static const char* TIP_KEYS[4] = {
+					"storagebag.tip.auto", "storagebag.tip.sort",
+					"storagebag.tip.merge", "storagebag.tip.expand"
+				};
+				std::string tip = Locale::text(TIP_KEYS[ai]);
+				if (ai == 3 && slot_limit >= EXPAND_HARD_CAP)
+					tip += " " + Locale::text("storagebag.expand.capped");
+				UI::get().show_text(Tooltip::Parent::TEXT, tip);
+			}
 			else
-				clear_tooltip();
+			{
+				const size_t s = slot_at(cursorpos);
+				if (s < VISIBLE && icons[s])
+					show_slot_tooltip(s);
+				else
+					clear_tooltip();
+			}
 		}
 
 		if (clicked)
@@ -702,6 +905,10 @@ namespace ms
 	// 分工一致——send_cursor 单击抓起，doubleclick 双击执行道具用途。本窗"用途"= 取出
 	// 到角色背包（WITHDRAW action1，服务端把扩展背包道具退回角色背包，之后可正常穿戴/使用）。
 	// 由 UIStateGame::doubleclick:325-330 命中 front 后转发。
+	// 2026-12-02: double-click an EQUIP-category item => direct two-step wear.
+	// Server has no direct bag->equip action, so: WITHDRAW (bag -> player inventory)
+	// then update() polls for the item to land and sends EquipItemPacket.
+	// Non-equip items keep the original WITHDRAW-to-inventory behaviour.
 	void UIBagWindow::doubleclick(Point<int16_t> cursorpos)
 	{
 		if (!is_in_range(cursorpos))
@@ -714,17 +921,35 @@ namespace ms
 		for (const auto& it : items[kind])
 			if (name_matches(it.itemId, search_field.get_text()))
 				filtered.push_back(&it);
-		if (idx < filtered.size())
+		if (idx >= filtered.size())
+			return;
+		const BagSlotItem& it = *filtered[idx];
+		// kind==0 is the EQUIP category (see rebuild_icons: display_count=-1).
+		// Resolve the real EquipSlot via UIItemInventory; if equippable, stage it.
+		EquipSlot::Id eqslot = EquipSlot::Id::NONE;
+		bool is_cash = false;
+		if (kind == 0)
 		{
-			BagWindowPacket::withdraw(static_cast<int8_t>(kind), filtered[idx]->slot).dispatch();
-			LOG(LOG_INFO, "[UIBagWindow] doubleclick WITHDRAW kind=" << static_cast<int>(kind)
-			    << " slot=" << filtered[idx]->slot << " itemId=" << filtered[idx]->itemId);
+			if (auto inv = UI::get().get_element<UIItemInventory>())
+				eqslot = inv->equip_slot_for_item(it.itemId);
+			is_cash = EquipData::get(it.itemId).is_cash();
 		}
+		BagWindowPacket::withdraw(static_cast<int8_t>(kind), it.slot).dispatch();
+		if (eqslot != EquipSlot::Id::NONE)
+		{
+			pending_equip_itemid = it.itemId;
+			pending_equip_slot = eqslot;
+			pending_equip_cash = is_cash;
+			pending_equip_ticks = 0;
+			LOG(LOG_INFO, "[UIBagWindow] doubleclick 2-step equip staged item=" << it.itemId
+			    << " slot=" << it.slot << " eqslot=" << static_cast<int>(eqslot)
+			    << " cash=" << (is_cash ? 1 : 0));
+		}
+		else
+			LOG(LOG_INFO, "[UIBagWindow] doubleclick WITHDRAW kind=" << static_cast<int>(kind)
+			    << " slot=" << it.slot << " itemId=" << it.itemId);
 	}
 
-	// 2026-12-01 右击补齐：本窗格子上右击 = 整栈取出到角色背包（WITHDRAW action1），
-	// 与双击(:677)同语义、与 Repair 版 slotlock「右键即存取」对齐（本端方向为取出）。
-	// 由 UIStateGame::rightclick(:355-360) get_front 命中后转发。
 	void UIBagWindow::rightclick(Point<int16_t> cursorpos)
 	{
 		if (!is_in_range(cursorpos))
@@ -811,13 +1036,21 @@ namespace ms
 		}
 		if (buttonid == BT_EXPAND)
 		{
-			if (at_capacity)
-				return Button::State::DISABLED;  // 达上限不发确认窗、不发包
-			// 复用本端现有确认框 UIYesNo（UICashShop.cpp:1025 / UIShop.cpp:892 同款用法），
-			// 不自造弹窗。文案走 locale，缺键自动回退原文（README:49 固定文案）。
-			// 文案固定中文（README:49 用户拍板原文），不引入未登记的 locale key，
-			// 避免未同步 live locale 时显示 key 字符串（同 draw 按钮标签取舍）。
-			const std::string confirm = "是否扩展背包？1000点券5格槽位";
+			// 2026-12-03 问题4：真正达硬顶才拒绝（旧版误用 at_capacity=装满，见 sync_action_buttons 注）。
+			// 达顶提示与角色背包扩容上限同款（UIYesNo 单键确认），不发包。
+			if (slot_limit >= EXPAND_HARD_CAP)
+			{
+				const std::string capped = Locale::text("storagebag.expand.capped");
+				UI::get().emplace<UIYesNo>(capped, [](bool) {});
+				LOG(LOG_INFO, "[UIBagWindow] BT_EXPAND at hard cap; no packet limit=" << slot_limit);
+				return Button::State::DISABLED;
+			}
+			// 复用本端现有确认框 UIYesNo（UICashShop.cpp:1025 / UIShop.cpp:892 同款用法），不自造弹窗。
+			// 2026-12-03 问题4：文案明确"扩容哪个分类 + 当前上限"，走 locale（中英齐全），
+			// 缺失键回退原文。TAB_KEYS[kind] 与 Locale::text 拼出当前激活 tab 名（装备/消耗/…）。
+			const std::string tabname = Locale::text(TAB_KEYS[kind]);
+			const std::string confirm = tabname + " " + Locale::text("storagebag.expand.confirm")
+				+ " " + std::to_string(slot_limit) + " -> " + std::to_string(slot_limit + 5);
 			// 关键（同源 P0：cpp:97-110 关闭闪退 UAF 链）：UIYesNo 回调是延迟触发的，
 			// 用户可能先关掉本窗再点 YES；捕获 this 会读到已析构对象。按值捕获 kind，
 			// 回调只依赖它发包，不碰任何成员（UIYesNo 自身回调见 UINotice.cpp:218-232）。
@@ -832,7 +1065,8 @@ namespace ms
 				LOG(LOG_INFO, "[UIBagWindow] EXPAND confirmed; action=7 kind=" << static_cast<int>(confirm_kind)
 				    << " (1000 NX -> +5 slots; server persists)");
 			});
-			LOG(LOG_INFO, "[UIBagWindow] BT_EXPAND pressed; UIYesNo shown");
+			LOG(LOG_INFO, "[UIBagWindow] BT_EXPAND pressed; UIYesNo shown tab=" << tabname
+			    << " limit=" << slot_limit);
 			return Button::State::PRESSED;
 		}
 

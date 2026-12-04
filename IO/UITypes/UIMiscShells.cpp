@@ -4,6 +4,7 @@
 #include "../Components/AreaButton.h"
 #include "../Components/Icon.h"
 #include "UIAdmin.h"
+#include "UIBagWindow.h"   // 2026-12-04：F9 toggle 扩展背包
 #include "UICharInfo.h"
 #include "UIChatBar.h"
 #include "UIDelivery.h"
@@ -40,6 +41,8 @@
 #include "UIQuestLog.h"
 #include "UISkillBook.h"
 #include "UISoftKey.h"
+#include "../../Net/Packets/CashShopPackets.h"
+#include "../../Net/Packets/CharCreationPackets.h" // 2026-12-04 NameCharPacket重名检查
 #include "UINotice.h"
 #include "UIStatsInfo.h"
 #include "UIUserList.h"
@@ -425,6 +428,77 @@ void UIReport::send_key(int32_t keycode, bool pressed, bool escape)
 }
 UIElement::Type UIReport::get_type() const { return TYPE; }
 
+// ===== 2026-12-04 现金商城改名/转服窗 =====
+UICashNameChange::UICashNameChange()
+	: hint_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "输入新名字后先【检查】，再确认改名"),
+	  checked_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "")
+{
+	position = Point<int16_t>(280, 200);
+	dimension = Point<int16_t>(266, 124);
+	dragarea = Point<int16_t>(266, 20);
+	has_assets = load_window_bg("CSChangeName", backgrnd, dimension);
+	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
+	center_on_screen();
+}
+void UICashNameChange::set_checked_name(const std::string& name) { checked_name = name; checked_label.change_text("已检查：" + name); }
+void UICashNameChange::set_hint(const std::string& h) { hint_label.change_text(h); }
+void UICashNameChange::draw(float) const {
+	if (backgrnd) backgrnd.draw(position);
+	hint_label.draw(position + Point<int16_t>(16, 40));
+	checked_label.draw(position + Point<int16_t>(16, 60));
+}
+void UICashNameChange::send_key(int32_t keycode, bool pressed, bool escape) {
+	if (pressed && escape) { deactivate(); return; }
+	if (!pressed) return;
+	if (keycode == 13) { // Enter：弹输入新名字→重名检查(op21)
+		UI::get().emplace<UISoftKey>([](const std::string& name) {
+			if (!name.empty()) NameCharPacket(name).dispatch(); // op21 重名检查
+		}, []() {}, "输入新名字");
+	}
+	else if (keycode == 'Y' || keycode == 'y') { // Y：确认改名（需先检查通过）
+		if (!checked_name.empty())
+			CashShopChangeNamePacket(item_sn, checked_name, checked_name).dispatch();
+	}
+}
+UIElement::Type UICashNameChange::get_type() const { return TYPE; }
+
+UICashTransferWorld::UICashTransferWorld()
+	: hint_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "↑↓选择世界 Enter确认 Esc取消")
+{
+	position = Point<int16_t>(280, 200);
+	dimension = Point<int16_t>(209, 101);
+	dragarea = Point<int16_t>(209, 20);
+	has_assets = load_window_bg("CSTransferWorld", backgrnd, dimension);
+	if (has_assets) dragarea = Point<int16_t>(dimension.x(), 20);
+	center_on_screen();
+}
+void UICashTransferWorld::set_worlds(const std::vector<std::string>& list) {
+	worlds = list; selected = 0;
+}
+void UICashTransferWorld::set_hint(const std::string& h) { hint_label.change_text(h); }
+void UICashTransferWorld::draw(float) const {
+	if (backgrnd) backgrnd.draw(position);
+	hint_label.draw(position + Point<int16_t>(12, 8));
+	for (size_t i = 0; i < worlds.size(); ++i) {
+		Text row(Text::Font::A11B, Text::Alignment::LEFT,
+		         static_cast<int>(i) == selected ? Color::Name::YELLOW : Color::Name::BLACK, worlds[i]);
+		row.draw(position + Point<int16_t>(16, static_cast<int16_t>(28 + i * 16)));
+	}
+}
+void UICashTransferWorld::send_key(int32_t keycode, bool pressed, bool escape) {
+	if (pressed && escape) { deactivate(); return; }
+	if (!pressed) return;
+	if (keycode == 1073741906 /*ArrowUp*/ || keycode == 'W' || keycode == 'w') {
+		if (selected > 0) --selected;
+	} else if (keycode == 1073741905 /*ArrowDown*/ || keycode == 'S' || keycode == 's') {
+		if (selected + 1 < static_cast<int>(worlds.size())) ++selected;
+	} else if (keycode == 13 && !worlds.empty()) {
+		CashShopTransferWorldConfirmPacket(item_sn, selected).dispatch();
+		deactivate();
+	}
+}
+UIElement::Type UICashTransferWorld::get_type() const { return TYPE; }
+
 UICoupon::UICoupon() : tip_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, Locale::text("coupon.coupon_enter_for_code")) {
 	position = Point<int16_t>(280, 200); dimension = Point<int16_t>(266, 125); dragarea = Point<int16_t>(266, 20);
 	has_assets = load_window_bg("Coupon", backgrnd, dimension);
@@ -445,7 +519,12 @@ void UICoupon::send_key(int32_t keycode, bool pressed, bool escape)
 	if (pressed && escape) { deactivate(); return; }
 	if (!pressed) return;
 	if (keycode == 'S' || keycode == 's' || keycode == 13) {
-		
+		// 2026-12-03 缺口修复：优惠券码输入 → s9 CouponCodeHandler(0xE6)。
+		// CouponCodePacket(CashItemPackets.h:132) 现成：write_short(0)+write_string(code)。
+		UI::get().emplace<UISoftKey>([](const std::string& code) {
+			if (!code.empty()) CouponCodePacket(code).dispatch();
+		}, []() {}, Locale::text("coupon.coupon_enter_for_code"));
+		deactivate();
 	} else if (keycode == 'X' || keycode == 'x') {
 		deactivate();
 	}
@@ -2744,7 +2823,7 @@ void UIItemMegaphone::open_softkey()
 				UseItemMegaphonePacket(slot, itemid, text, false, has_item, inv_type, inv_slot).dispatch();
 		},
 		[]() {},
-		"请输入道具喇叭内容");
+		"请输入道具喇叭内容", UISoftKey::Mode::TextNoPanel); // 2026-11-30：纯物理键盘输入，不弹键帽面板
 }
 void UIItemMegaphone::draw(float) const
 {
@@ -2925,11 +3004,22 @@ void UIMegaphoneBasic::open_softkey()
 	UI::get().emplace<UISoftKey>(
 		[slot, itemid](const std::string& text)
 		{
-			if (!text.empty())
-				UseMegaphonePacket(slot, itemid, text).dispatch();
+			if (text.empty()) return;
+			const int32_t sub = (itemid / 1000) % 10;
+			if (sub == 5)
+			{
+				// 5075 MapleTV：一次输入按 '|' 拆 5 行，对齐服务端 case5 的 5×string 格式。
+				std::string lines[5] = { "", "", "", "", "" };
+				int n = 0; std::string cur;
+				for (char c : text) { if (c == '|' && n < 4) { lines[n++] = cur; cur.clear(); } else cur += c; }
+				lines[n] = cur;
+				UseMapleTVPacket(slot, itemid, "", lines, false).dispatch();
+			}
+			else
+				UseMegaphonePacket(slot, itemid, text, sub == 2).dispatch();
 		},
 		[]() {},
-		"请输入喇叭内容");
+		"请输入喇叭内容（MapleTV 用 | 分行）", UISoftKey::Mode::TextNoPanel); // 2026-11-30：纯物理键盘输入，不弹键帽面板
 }
 void UIMegaphoneBasic::draw(float) const
 {
@@ -6302,8 +6392,14 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		softkey_open_gated<UIMateMessage>("MateMessage", "MateMessage");
 		deactivate();
 	} else if (keycode == 120) {
-		// F9 → TreasureBox
-		softkey_open_gated<UITreasureBox>("TreasureBox", "TreasureBox");
+		// 2026-12-04：F9 → toggle 扩展背包（原 TreasureBox 是 SoftKey 空壳，
+		// UITreasureBox.cpp:24 "no usable skin — SoftKey shell 预留"，实际打不开，
+		// 占用 F9 无实际功能损失）。BT_BAG 按钮同款 toggle 语义（UIItemInventory.cpp:849-865）。
+		if (auto bag = UI::get().get_element<UIBagWindow>()) {
+			if (bag->is_active()) UI::get().remove(UIElement::Type::BAGWINDOW);
+		} else {
+			UI::get().emplace<UIBagWindow>();
+		}
 		deactivate();
 	} else if (keycode == 121) {
 		// F10 → Book / MonsterBook cover SoftKey
@@ -7043,11 +7139,25 @@ std::vector<std::string> UIWhisperTargetDlg::collect_candidates() const
 		if (b.online)
 			push(b.name);
 
+	// 2026-12-03 加好友模式：候选=现有好友分组（去重）+默认组。
+	if (addfriend_mode)
+	{
+		names.clear();
+		auto pushg = [&names](const std::string& g) {
+			if (g.empty()) return;
+			for (const auto& x : names) if (x == g) return;
+			names.push_back(g);
+		};
+		pushg("Default Group");
+		for (const auto& b : BuddyListModel::get().data().buddies)
+			pushg(b.group);
+	}
 	return names;
 }
 
 void UIWhisperTargetDlg::open()
 {
+	addfriend_mode = false; // 2026-12-03
 	candidates = collect_candidates();
 	candidate_text.clear();
 
@@ -7058,6 +7168,23 @@ void UIWhisperTargetDlg::open()
 	hint_label.change_text(Locale::text("whisper.hint_target"));
 	list_open = false;
 	refocus_field();
+}
+
+// 2026-12-03：加好友弹窗（combo=组名、输入框=角色名）。复用密语弹窗同一套UI。
+void UIWhisperTargetDlg::open_addfriend()
+{
+	addfriend_mode = true;
+	selected_group = "Default Group";
+	candidates = collect_candidates();
+	candidate_text.clear();
+	for (const auto& n : candidates)
+		candidate_text.emplace_back(Text::Font::A12M, Text::Alignment::LEFT,
+			Color::Name::BLACK, n);
+	hint_label.change_text(Locale::text("userlist.enter_name"));
+	name_field.change_text("");
+	list_open = false;
+	refocus_field();
+	makeactive();
 }
 
 void UIWhisperTargetDlg::refocus_field()
@@ -7071,7 +7198,11 @@ void UIWhisperTargetDlg::pick_candidate(size_t row)
 	if (row >= candidates.size())
 		return;
 
-	name_field.change_text(candidates[row]);
+	// 2026-12-03：加好友模式点组名只记选中组，不覆盖角色名输入框。
+	if (addfriend_mode)
+		selected_group = candidates[row];
+	else
+		name_field.change_text(candidates[row]);
 	list_open = false;
 	// 点列表会把键盘焦点交给 AreaButton 那条路径，重新按回输入框。
 	refocus_field();
@@ -7085,6 +7216,15 @@ void UIWhisperTargetDlg::confirm()
 		name.erase(name.begin());
 	while (!name.empty() && name.back() == ' ')
 		name.pop_back();
+
+	// 2026-12-03：加好友模式发 BuddyAddPacket(角色名, 选中组)。
+	if (addfriend_mode)
+	{
+		if (!name.empty())
+			BuddyAddPacket(name, selected_group).dispatch();
+		deactivate();
+		return;
+	}
 
 	if (auto chat = UI::get().get_element<UIChatBar>())
 	{
@@ -7265,5 +7405,103 @@ Button::State UIWhisperTargetDlg::button_pressed(uint16_t buttonid)
 }
 
 UIElement::Type UIWhisperTargetDlg::get_type() const { return TYPE; }
+	// 2026-12-03：好友分组编辑窗（083 CUIFriendGroup / GroupMod 268x364）。
+	UIGroupDlg::UIGroupDlg()
+		: group_field(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			Rectangle<int16_t>(Point<int16_t>(10, 44), Point<int16_t>(258, 62)), 20)
+	{
+		dimension = Point<int16_t>(FRAME_W, FRAME_H);
+		dragarea = Point<int16_t>(FRAME_W, 20);
+		center_on_screen();
+		nl::node gm = UiAssetResolve::window("UserList")["Friend"]["GroupMod"];
+		if (nl::node bg = gm["backgrnd"])
+		{
+			backgrnd = Texture(bg);
+			Point<int16_t> o = backgrnd.get_origin();
+			if (o.x() || o.y()) backgrnd.shift(o);
+			has_assets = true;
+		}
+		if (nl::node bok = gm["BtOk"])
+			buttons[BtOk] = std::make_unique<MapleButton>(bok, Point<int16_t>(88, 330));
+		if (nl::node bc = gm["BtCancel"])
+			buttons[BtCancel] = std::make_unique<MapleButton>(bc, Point<int16_t>(160, 330));
+		group_field.set_accept_unicode(true);
+		group_field.set_text_shift(Point<int16_t>(0, -9));
+	}
+	void UIGroupDlg::open(const std::string& preset_group)
+	{
+		group_field.change_text(preset_group);
+		hovered_row = -1;
+		member_name.clear(); member_group.clear(); member_selected.clear(); member_cid.clear();
+		for (const auto& b : BuddyListModel::get().data().buddies)
+		{
+			member_cid.push_back(b.cid);
+			member_name.emplace_back(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, b.name);
+			member_group.emplace_back(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, b.group);
+			member_selected.push_back(false);
+		}
+		makeactive();
+	}
+	void UIGroupDlg::draw(float inter) const
+	{
+		if (has_assets && backgrnd) backgrnd.draw(DrawArgument(position));
+		group_field.draw(Point<int16_t>(0, 0));
+		for (size_t i = 0; i < member_name.size(); ++i)
+		{
+			const int16_t y = static_cast<int16_t>(80 + i * 20);
+			// 行底：选中=蓝，hover=浅灰
+			if (member_selected[i] || static_cast<int16_t>(i) == hovered_row)
+			{
+				ColorBox row(FRAME_W - 24, 18,
+					member_selected[i] ? Color::Name::MEDIUMBLUE : Color::Name::GALLERY, 1.0f);
+				row.draw(DrawArgument(position + Point<int16_t>(12, y)));
+			}
+			member_name[i].draw(DrawArgument(position + Point<int16_t>(20, y + 2)));
+			member_group[i].draw(DrawArgument(position + Point<int16_t>(130, y + 2)));
+		}
+		UIElement::draw_buttons(inter);
+	}
+	void UIGroupDlg::update() { group_field.update(position, Point<int16_t>(248, 18)); }
+	void UIGroupDlg::send_key(int32_t keycode, bool pressed, bool escape)
+	{
+		if (pressed && escape) { deactivate(); return; }
+	}
+	Cursor::State UIGroupDlg::send_cursor(bool clicked, Point<int16_t> cursorpos)
+	{
+		Cursor::State s = UIDragElement<PosNOTICE>::send_cursor(clicked, cursorpos);
+		hovered_row = -1;
+		for (size_t i = 0; i < member_name.size(); ++i)
+		{
+			const int16_t y = static_cast<int16_t>(80 + i * 20);
+			if (Rectangle<int16_t>(position + Point<int16_t>(12, y),
+				position + Point<int16_t>(FRAME_W - 12, y + 18)).contains(cursorpos))
+			{
+				hovered_row = static_cast<int16_t>(i);
+				if (clicked) member_selected[i] = !member_selected[i];
+				break;
+			}
+		}
+		return s;
+	}
+	void UIGroupDlg::confirm()
+	{
+		const std::string group = group_field.get_text();
+		for (size_t i = 0; i < member_selected.size(); ++i)
+		{
+			if (!member_selected[i]) continue;
+			// 取好友名（member_name 由 buddies 顺序构造，按 cid 回查更稳）。
+			for (const auto& b : BuddyListModel::get().data().buddies)
+				if (b.cid == member_cid[i]) { BuddyAddPacket(b.name, group).dispatch(); break; }
+		}
+		deactivate();
+	}
+	Button::State UIGroupDlg::button_pressed(uint16_t buttonid)
+	{
+		if (buttonid == BtOk) confirm();
+		else if (buttonid == BtCancel) deactivate();
+		return Button::State::NORMAL;
+	}
+	UIElement::Type UIGroupDlg::get_type() const { return TYPE; }
+
 }
 

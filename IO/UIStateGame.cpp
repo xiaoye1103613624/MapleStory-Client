@@ -292,7 +292,40 @@ namespace ms
 		// 来源语义仍由各窗 send_icon 自己按 icon tag（BagItemIcon 的
 		// get_inventory_tab()==NONE / 角色背包图标真实 tab）判定 WITHDRAW/DEPOSIT/MOVE，
 		// 本函数只负责"把机会给到命中窗"，不发明协议、不改来源 tag。
-		if (UIElement* front = get_front(cursor_position))
+		// 2026-12-02: a storage-bag drag-out icon (tab==NONE && itemId>0) has only
+		// three meaningful drops: back into either bag (WITHDRAW/MOVE) or onto
+		// the stage (drop_on_stage -> WITHDRAW). Any OTHER front element uses the
+		// base UIElement::send_icon which returns true and silently swallows the
+		// icon (e.g. STATUSBAR/CHATBAR full-width hit areas), so drop_on_stage
+		// was never reached -> "grabbed bag item cannot be dropped" (8-round report).
+		// Route this source strictly through the two bag windows; otherwise drop.
+		const bool from_storage_bag =
+			icon.get_inventory_tab() == InventoryType::Id::NONE && icon.get_item_id() > 0;
+		// 2026-12-03 拖拽真根因修复（第9轮，坐标契约）：拖动图标按 cursor-cursoroffset
+		// 绘制（Icon.cpp:116），玩家把"图标视觉中心"对准目标格时，原始 cursor 偏约一格
+		// （从格子底部抓起 cursoroffset.y≈30）。命中判定必须用图标视觉中心，否则
+		// is_in_range/get_front 用原始点判成窗外/命中错窗；但传给各窗 send_icon 仍用
+		// 原始 cursor——UIBagWindow::send_icon:662 与 UIItemInventory::send_icon 内部
+		// 各自会调 get_drag_drop_point 修正，传已修正的 drop 会造成二次偏移。
+		const Point<int16_t> hit = icon.get_drag() ? icon.get_drag_drop_point(cursor_position) : cursor_position;
+		if (from_storage_bag)
+		{
+			for (auto iter = elementorder.rbegin(); iter != elementorder.rend(); ++iter)
+			{
+				const UIElement::Type t = *iter;
+				if (t != UIElement::Type::BAGWINDOW && t != UIElement::Type::ITEMINVENTORY)
+					continue;
+				auto& element = elements[t];
+				if (element && element->is_active() && element->is_in_range(hit))
+				{
+					if (element->send_icon(icon, cursor_position))
+						return true;
+				}
+			}
+			icon.drop_on_stage();
+			return true;
+		}
+		if (UIElement* front = get_front(hit))
 		{
 			if (front->send_icon(icon, cursor_position))
 				return true;
@@ -304,7 +337,7 @@ namespace ms
 			if (t != UIElement::Type::BAGWINDOW && t != UIElement::Type::ITEMINVENTORY)
 				continue;
 			auto& element = elements[t];
-			if (element && element->is_active() && element->is_in_range(cursor_position))
+			if (element && element->is_active() && element->is_in_range(hit))
 			{
 				if (element->send_icon(icon, cursor_position))
 					return true;

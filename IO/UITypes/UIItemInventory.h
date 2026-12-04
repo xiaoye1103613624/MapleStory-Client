@@ -60,6 +60,13 @@ namespace ms
 
 		int16_t get_selected_slot() const { return selected_slot; }
 		InventoryType::Id get_tab() const { return tab; }
+		// 2026-12-02 two-step equip: after WITHDRAW from bag, item lands in player inventory.
+		// Let UIBagWindow::update find the real positive slot by itemId, then send
+		// EquipItemPacket(slot, EquipSlot). Read-only query; never mutates inventory.
+		int16_t find_item_slot(int32_t itemid, InventoryType::Id where) const;
+		// 2026-12-02 two-step equip: resolve the target EquipSlot for an itemId
+		// (thin wrapper over Inventory::find_equipslot). NONE means not equippable.
+		EquipSlot::Id equip_slot_for_item(int32_t itemid) const;
 
 	protected:
 		Button::State button_pressed(uint16_t buttonid) override;
