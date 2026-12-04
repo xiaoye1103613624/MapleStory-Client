@@ -90,14 +90,24 @@ namespace ms
 
 	std::vector<int32_t> SkillBook::collect_hexaskills() const
 	{
-		// 2026-11-30：6转HEXA技能=7位、尾号1500（1141500英雄/1241500圣骑…），
-		// 来自 TMS282 HexaCore connectSkill；与5转V技能(4xxxxxxx)不同段。
+		// 2026-12-04：6转HEXA技能=7位。H1尾号1500（1141500英雄/1241500圣骑…），
+		// H2= TMS282 hexa-connect-skills.tsv:55-69 的不规则尾号
+		// （1502/1503/1504/1505/1507，例：英雄1141502/圣骑1241504/黑骑1341502）。
+		// 旧条件 id%10000==1500 漏收全部 H2 → 6转页签只显示 H1。
+		// 用精确尾号集合而非 1500-1507 范围，避免误收 1141501 等非 TSV 权威技能。
+		// 与5转V技能(4xxxxxxx)不同段；仍只收已学(level>0)，零回归。
+		static const int32_t HEXA_TAILS[] = {1500, 1502, 1503, 1504, 1505, 1507};
 		std::vector<int32_t> result;
 		for (const auto& iter : skillentries)
 		{
 			const int32_t id = iter.first;
-			if (iter.second.level > 0 && id >= 1000000 && id < 10000000 && id % 10000 == 1500)
-				result.push_back(id);
+			if (id < 1000000 || id >= 10000000 || iter.second.level <= 0)
+				continue;
+			const int32_t tail = id % 10000;
+			for (int32_t t : HEXA_TAILS)
+			{
+				if (tail == t) { result.push_back(id); break; }
+			}
 		}
 		std::sort(result.begin(), result.end());
 		return result;

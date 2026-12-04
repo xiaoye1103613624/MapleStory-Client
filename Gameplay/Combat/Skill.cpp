@@ -25,6 +25,7 @@
 #include "../../Util/Randomizer.h"
 #include "../../Configuration.h"
 #include <algorithm>
+#include <cstring>   // std::strcmp：extra_nodes 循环内 screen 分支识别
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -60,19 +61,31 @@ namespace ms
 		//   - 282 1141500：hit/0/0..10 CANVAS 真PNG帧（hit 节点存在才挂）。
 		// 守卫条件严格按节点存在与否，旧技能（有 level/effect 树）完全走原分支，零回归。
 		// ====================================================================
-		// 5/6转判定必须同时满足「无经典 effect 节点」+「common 公式」，否则老技能
-		// 带 summon/hit 节点时会被误挂 VSkillUseEffect 覆盖原特效（回归风险）。
+		// 5/6转判定必须满足「无经典 level 子树」+「有 summon/hit 权威动画节点」，
+		// 否则老技能带 summon/hit 节点时会被误挂 VSkillUseEffect 覆盖原特效（回归风险）。
+		// common 公式不是必要条件：live 134.img/1341500 只有 icon/hit 无 common。
 		// 因此下面只算 vskill_anim_id，真正挂载放在 useeffect 选择的末尾兜底分支
 		// （原 NoUseEffect 位置），确保有 level/effect 树的技能完全走原逻辑。
 		const SkillData& vdata = SkillData::get(skillid);
-		bool is_vskill = vdata.has_common_formulas() && src["level"].size() == 0;
+		// 2026-12-04 6转特效不挂修复（方案①，最小侵入）：
+		// 原判定 is_vskill = has_common_formulas && level.size()==0 在 live 134.img/1341500
+		// 上失败——该技能只有 icon/hit 子树、无 common 公式（orange-wz 实证），
+		// 导致 is_vskill=false → vskill_anim_id 空 → 落 NoUseEffect → 施放无特效。
+		// 修正：5/6转的本质特征是「无经典 level/<lv> 子树」；只要有 summon/hit 权威动画
+		// 节点，即使无 common 也应按 VSkill 挂特效。has_common 仅保留给需要公式的技能。
+		// 零回归：仍要求 level.size()==0（老技能有 level 树，一律不走此分支），
+		// 且最末挂载点 :103 仍要求 !has_classic_effect（有 effect 树的技能完全走原逻辑）。
+		bool no_level_tree = src["level"].size() == 0;
 		bool has_summon = src["summon"].size() > 0;
 		bool has_vskill_hit = src["hit"].size() > 0; // 6转：hit/0/0..10 CANVAS 帧
+		// has_common 保留供他处引用（common→Stats 合成在 SkillData 内部完成，不在此决策）。
+		bool has_common = vdata.has_common_formulas();
+		bool is_vskill = no_level_tree && (has_common || has_summon || has_vskill_hit);
 		std::string vskill_anim_id;
 		if (is_vskill && has_summon)
 			vskill_anim_id = "summoned";       // 5转召唤入场帧（192 summon/summoned）
 		else if (is_vskill && has_vskill_hit)
-			vskill_anim_id = "0";              // 6转 hit 组号（282 hit/0/0..10）
+			vskill_anim_id = "0";              // 6转 hit 组号（282 hit/0/0..10，get_animation("0")→hit/0 8帧）
 
 		bool byleveleffect = src["CharLevel"]["10"]["effect"].size() > 0;
 		bool multieffect = src["effect0"].size() > 0;
@@ -250,6 +263,20 @@ namespace ms
 				nl::node extra = src[node_name];
 				if (!extra || extra.size() == 0)
 					continue;
+
+				// 5/6转 screen 节点 = 全屏场地技演出（IDA 192/282 证实，PLAN §3）。
+				// 必须在 extra["0"] 选帧之前分流：screen 的 extra["0"] 是 1×1 透明占位帧，
+				// 取它只会播空白；且原生语义是屏幕空间，不是角色脚底锚点。
+				// 传整个 LIST（48 帧）给 ScreenUseEffect → ScreenFxLayer，
+				// 其余 6 类节点维持原 ExtraNodeUseEffect 路径，一行未改，零回归面。
+				if (std::strcmp(node_name, "screen") == 0)
+				{
+					composite->add(std::make_unique<ScreenUseEffect>(extra));
+					++added;
+					LOG(LOG_INFO, "[Skill] screen -> ScreenUseEffect (fullscreen) skillid=" << skillid);
+					continue;
+				}
+
 				// tile/sub 节点是 LIST（含 0/1/2 子帧），其余取第 0 帧动画。
 				// z 由 Effect(src) 内部读 anim["z"]（默认 0）。
 				nl::node anim = extra["0"].size() > 0 ? extra["0"] : extra;
@@ -470,11 +497,15 @@ namespace ms
 		// 普通技能（有 level/<lv> 子树 / WZ 显式 lt/rb）走原分支，零回归。
 		if (skill_data.has_common_formulas() && stats.range.empty())
 		{
-			// 对齐 RegularAttack.cpp:44 与 SkillData.cpp common 合成的 body-size 兜底。
-			attack.range = Rectangle<int16_t>(-80, 80, -60, 40);
+			// 与 SkillData.cpp common 合成同一兜底盒（2026-12-04 放大）：
+			//   取同端权威 WZ 真值 400011027 lt(-690,-350)/rb(520,190) 的盒
+			//   (-690,520,-350,190)（orange-wz probe 本端+192 双证，详见 SkillData.cpp:265-286
+			//   证据注释）；原 (-80,80,-60,40) 过小使 find_closest 选不中怪
+			//   （FULL-AUDIT-20261204.md §三:24）。
+			attack.range = Rectangle<int16_t>(-690, 520, -350, 190);
 			attack.stepped_range = false;
 			LOG(LOG_INFO, "[Skill] VSkill range fallback skillid=" << skillid
-				<< " level=" << level << " body-size (-80,80,-60,40)");
+				<< " level=" << level << " WZ-authoritative (-690,520,-350,190)");
 		}
 		else if (!stats.range.empty())
 		{

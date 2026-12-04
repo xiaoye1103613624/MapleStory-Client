@@ -267,13 +267,27 @@ namespace ms
 			//     400011003 lt(-500,-150)/rb(30,30)、400011027 lt(-690,-350)/rb(520,190)、
 			//     400011047 lt(-420,-225)/rb(420,150)、400011131 lt(-500,-500)/rb(500,500)。
 			//   400011004/common 无 lt/rb（仅 maxLevel/damage/attackCount/.../w2）
-			//   → 走 body-size 兜底，对齐 RegularAttack.cpp:44。
+			//   → 走 body-size 兜底。
+			//
+			// 【2026-12-04 兜底盒放大 · 证据驱动】
+			// 根因（FULL-AUDIT-20261204.md §三:24）：range 兜底已生效，但 ±80×(-60,40)
+			//   比多数近战命中盒还小，怪稍远 find_closest 选不中 → 打不到怪（非「空 range」）。
+			// 权威值裁决（orange-wz MCP probe 2026-12-04，落盘 _xy_test_temp/
+			//   vskill-range-20261204/probe_local.py + probe_192.py，两端逐字复核）：
+			//   ① 本端 live 40001.img 与 192 Skill_019.wz 的 400011004/common
+			//      均无 lt/rb/range（节点查询均「节点路径不存在」）→ 无本技能权威真值。
+			//   ② 本端普攻兜底 RegularAttack.cpp:44 恰为 (-80,80,-60,40) 同款小盒 → 非放大依据。
+			//   ③ 同端同体系 V 技能有真实 WZ 盒：400011027 lt(-690,-350)/rb(520,190)
+			//      （本端 probe:17 + 192 probe:28-29 双证），覆盖 400011003(-500,30,-150,30)
+			//      与 400011047(-420,420,-225,150) 跨度。
+			//   → 取 400011027 权威真值盒 lt(-690,-350)/rb(520,190) 作无 lt/rb 时的兜底放大值，
+			//     属「同端权威值」非臆造；有 lt/rb 真值的技能仍走下方 :294-301 真值分支，零回归。
 			// hrange：与 Attack.h:85 默认 1.0f 对齐（Combat.cpp:271 的比例系数）。
 			//   common.range 是 STRING 公式（如 400011131 "250+10*x"），语义未经 REA/IDA
 			//   校准，遵照「禁止想象修改」不臆造，统一取 1.0f 合理默认。
 			// 零回归：仅作用于 stats.empty() && common_formulas 的 common 合成路径；
 			//   普通技能 level/<lv> 的 range 路径在 :228 原样保留，不受影响。
-			Rectangle<int16_t> vskill_range = Rectangle<int16_t>(-80, 80, -60, 40);
+			Rectangle<int16_t> vskill_range = Rectangle<int16_t>(-690, 520, -350, 190);
 			bool vskill_range_from_wz = false;
 			nl::node lt_node = common["lt"];
 			nl::node rb_node = common["rb"];

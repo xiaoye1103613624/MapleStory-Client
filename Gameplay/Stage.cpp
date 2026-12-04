@@ -20,6 +20,7 @@
 #include "../Configuration.h"
 #include "../MapleStory.h"
 #include "../Graphics/GraphicsGL.h"
+#include "../Graphics/ScreenFxLayer.h"
 #include "../Character/SkillMacros.h"
 #include "../Weather/WeatherFx.h"
 #include "../Weather/WeatherState.h"
@@ -141,6 +142,10 @@ namespace ms
 	void Stage::clear(bool keep_weather)
 	{
 		state = State::INACTIVE;
+
+		// 全屏技能演出不跨图残留：换图/退商城/退出一律清空。
+		// 与天气的 keep_weather 语义无关（天气是地图环境，screen 是技能施放演出）。
+		ScreenFxLayer::get().clear();
 
 		chars.clear();
 		npcs.clear();
@@ -344,12 +349,21 @@ namespace ms
 		// Stage.cpp:266「只压场景不压 UI」的设计意图相悖。UI 在此之后由
 		// MapleStory.cpp:236 绘制，在帧末 flush() 中提交，不受夜色影响。
 		GraphicsGL::get().flush_scene();
+
+		// 5/6转 screen 全屏演出：flush_scene() 之后入队 = 盖住场景、不被夜色 tint
+		// 压暗；UI 由 MapleStory.cpp 帧末绘制，天然盖在其上（HUD 可见）。
+		// 见 FULLSCREEN-FX-PLAN.md §5.3 / Stage.cpp:346 插入点。
+		ScreenFxLayer::get().draw(alpha);
 	}
 
 	void Stage::update()
 	{
 		if (state != State::ACTIVE)
 			return;
+
+		// 全屏演出逐帧推进（播完自动移除，见 ScreenFxLayer::update）。
+		// 放在 ACTIVE 守卫后：换图/非游戏态不推进，配合 clear() 无残留。
+		ScreenFxLayer::get().update();
 
 		// debug.gm_smoke：进图稳住 3s 后自动发一次刷怪包（仅 GM 冒烟用）。
 		// 为什么需要它：本机输入注入全部受阻（SetForegroundWindow/AttachThreadInput
@@ -714,8 +728,18 @@ namespace ms
 		if (pet_uid <= 0)
 			return;
 
-		Point<int16_t> playerpos = player.get_position();
-		MapDrops::Loot loot = drops.find_loot_at(playerpos);
+		// 2026-12-04：改用宠物位置+半径（原 find_loot_at(playerpos) 用玩家像素bounds命中+抢手动Z门，
+		// 宠物站掉落旁但玩家不在→永远捡不到）。全局功能包 126=翼靴100 / 127=望远镜200，退化30。
+		static constexpr int16_t SWEEP_KEY = 126;
+		static constexpr int16_t LONG_KEY = 127;
+		const bool has_sweep = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, SWEEP_KEY) > 0;
+		const bool has_long = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, LONG_KEY) > 0;
+		const int16_t radius = has_long ? 200 : (has_sweep ? 100 : 30);
+		const PetLook& active_pet = player.get_pet(0); // 首个已召唤宠物位置近似（三宠物共用兜底）
+		Point<int16_t> petpos = active_pet.get_itemid() > 0 ? active_pet.get_position() : player.get_position();
+		MapDrops::Loot loot = drops.find_pet_loot_at(petpos, radius);
+		if (!loot.first)
+			loot = drops.find_pet_loot_at(player.get_position(), radius); // 宠物滞后兜底
 		if (!loot.first)
 			return;
 

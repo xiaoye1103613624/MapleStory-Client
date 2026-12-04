@@ -19,6 +19,9 @@
 
 #include "../../Data/SkillData.h"
 #include "../../Util/Misc.h"
+#include "../../Configuration.h"
+#include "../../Graphics/ScreenFxLayer.h"
+#include "../../MapleStory.h"   // LOG 宏（Release 下 void(0)，零开销）
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -34,6 +37,22 @@ namespace ms
 	void ExtraNodeUseEffect::apply(Char& target) const
 	{
 		effect.apply(target);
+	}
+
+	// screen 全屏演出触发类（PLAN §5.4）：构造期只缓存节点，apply 期查画面开关
+	// 后交 ScreenFxLayer。构造函数不动 Animation（避免技能对象构造期重解码大图），
+	// 真正 plays 发生在 apply（施放瞬间），与原生 useeffect 时机一致。
+	ScreenUseEffect::ScreenUseEffect(nl::node src) : screen_node(src) {}
+
+	void ScreenUseEffect::apply(Char&) const
+	{
+		// 与 Char::show_attack_effect (Char.cpp:258-259) 同语义：
+		// 「系统设置 · 画面效果 · 技能使用时允许画面效果」关闭时不播全屏演出。
+		if (!Setting<SysOptSkillEffects>::get().load())
+			return;
+
+		LOG(LOG_INFO, "[ScreenUseEffect] apply: dispatch full screen clip");
+		ScreenFxLayer::get().play(screen_node);
 	}
 
 	void CompositeUseEffect::add(std::unique_ptr<SkillUseEffect> e)

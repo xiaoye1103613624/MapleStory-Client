@@ -181,6 +181,23 @@ namespace ms
 		Effect effect;
 	};
 
+	// 5/6转技能「screen」节点专用触发类（全屏场地技演出，非角色锚点特效）。
+	// ------------------------------------------------------------------------
+	// 权威依据见 docs/features/fifth-sixth-job-2026-11-30/FULLSCREEN-FX-PLAN.md：
+	//   IDA 192 (CSkillInfo::LoadMobSkillLevelData@0xf7fcf0) / 282 (sub_1433BA3F0
+	//   FieldSkill.img/.../screen[/repeat]) 证实 screen 是高版本独立全屏演出，
+	//   本端此前经 ExtraNodeUseEffect → Char::show_attack_effect 落角色脚底锚点是降级误接。
+	// apply 不碰 target，直接查 SysOptSkillEffects 后把整个 LIST 交给 ScreenFxLayer；
+	// 与 ExtraNodeUseEffect 并列，复用 CompositeUseEffect::apply 顺序转发，零回归面。
+	class ScreenUseEffect : public SkillUseEffect
+	{
+	public:
+		ScreenUseEffect(nl::node screen_node);
+		void apply(Char& target) const override;
+	private:
+		nl::node screen_node;
+	};
+
 	// 一次施放需要同时播多个额外节点（如 14121004 的 prepare+keydown+tile）。
 	class CompositeUseEffect : public SkillUseEffect
 	{
