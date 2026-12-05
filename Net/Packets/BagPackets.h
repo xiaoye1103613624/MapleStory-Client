@@ -36,11 +36,14 @@ namespace ms
 
 		// 2026-12-01 互拖指定数量：wire 在 slot 后追加 short quantity。
 		// 兼容契约：服务端 available()<4 时只读 slot、按整栈处理（旧客户端零回归）。
-		static BagWindowPacket withdraw(int8_t kind, int16_t bag_slot, int16_t qty = 0)
+		// 2026-12-05: withdraw追加targetInvSlot(-1=自选空槽,兼容旧2short包)。
+		static BagWindowPacket withdraw(int8_t kind, int16_t bag_slot, int16_t qty = 0,
+		                                int16_t target_inv_slot = -1)
 		{
 			BagWindowPacket p(1, kind);
 			p.write_short(bag_slot);
-			p.write_short(qty);   // 0 = 整栈（双击/未弹数量框）
+			p.write_short(qty);
+			p.write_short(target_inv_slot); // 2026-12-05 -1=firstFree
 			return p;
 		}
 
@@ -90,6 +93,15 @@ namespace ms
 		static BagWindowPacket expand(int8_t kind)
 		{
 			return BagWindowPacket(7, kind);
+		}
+
+		// 2026-12-05 action8 DROP_STAGE: 拖到UI外→从扩展背包移除并丢地图。
+		static BagWindowPacket drop_stage(int8_t kind, int16_t bag_slot, int16_t qty = 0)
+		{
+			BagWindowPacket p(8, kind);
+			p.write_short(bag_slot);
+			p.write_short(qty);
+			return p;
 		}
 
 	private:

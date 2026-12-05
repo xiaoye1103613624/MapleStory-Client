@@ -133,12 +133,12 @@ namespace ms
 
 		// 文字在 c 平铺区垂直居中；水平沿用原坐标（面板同为 266 宽）。
 		// 保留本端 OK 描边字（tip_question）与 LEFT/CENTER 对齐分支，不照搬 MinMS 缩放。
-		int16_t text_y = top.height() + (center_tiles * tile_h - height) / 2;
+		int16_t text_y = top.height() + (center_tiles * tile_h - height) / 2 - 2; // 2026-12-05 up 2
 		if (text_y < top.height())
 			text_y = top.height();
 
 		if (textfield)
-			question.draw(position + Point<int16_t>(13, text_y));
+			question.draw(position + Point<int16_t>(21, text_y)); // 2026-12-05 align white box x19+2
 		else if (type == NoticeType::OK)
 			tip_question.draw(position + Point<int16_t>(131, text_y));
 		else if (type == NoticeType::YESNO && alignment == Text::Alignment::LEFT)
@@ -160,14 +160,14 @@ namespace ms
 		// 2026-12-04 bag-ui-sticky-audit 确切坐标（orange-wz 像素实测）：
 		//   输入类(Notice4/s_line, h=84)按钮白区段内 42..77，顶边=panel_bottom()+50。
 		// 零回归分叉：本函数被三类弹窗共用，而普通类(Notice3/s, h=55)段高不同——
-		//   若照抄 +50，普通 notice 按钮落段内 50..69 → 越出 55px 段底 14px（回归）。
+		//   若照抄 +55，普通 notice 按钮落段内 55..69 → 越出 55px 段底 14px（回归）。
 		// 故仅 ENTERNUMBER 输入类用审计 +50；YESNO/OK 普通类保留原段内居中
 		//   算法（段内 18..37，稳稳落在 s 段内），杜绝普通弹窗被甩出面板。
 		constexpr int16_t BTN_H = 19;
-		if (type == NoticeType::ENTERNUMBER)
-			return static_cast<int16_t>(panel_bottom() + 50);
-		const int16_t band = bottom.height() > BTN_H ? bottom.height() : BTN_H;
-		return static_cast<int16_t>(panel_bottom() + (band - BTN_H) / 2);
+		// 2026-12-05: both dialogs share one bottom margin (buttons too high / consistent distance).
+		constexpr int16_t BTN_BOTTOM_MARGIN = 10;
+		const int16_t band = bottom.height() > 0 ? bottom.height() : BTN_H + BTN_BOTTOM_MARGIN;
+		return static_cast<int16_t>(panel_bottom() + band - BTN_H - BTN_BOTTOM_MARGIN);
 	}
 
 	int16_t UINotice::field_row_y() const
@@ -196,8 +196,9 @@ namespace ms
 		const int16_t gap = 10;
 		// 2026-12-01：对齐 UIEnterString:422-423 已修的原生语义（确定右/取消左）。
 		// 旧 ok_x 左/cancel_x 右与原生相反 → 用户「确认/取消按钮错位」。
-		const int16_t ok_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
-		const int16_t cancel_x = static_cast<int16_t>(ok_x - gap - btns_w);
+		// 2026-12-05: unify to OK-left/Cancel-right (match UIEnterNumber).
+		const int16_t cancel_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
+		const int16_t ok_x = static_cast<int16_t>(cancel_x - gap - btns_w);
 
 		// 用 live 存在的 BtOK2 / BtCancel2 替换缺失的 BtOK4 / BtCancel4。
 		buttons[Buttons::YES] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
@@ -273,11 +274,11 @@ namespace ms
 		// 2026-12-04 五项审计⑥：与按钮行共用 s 段居中基准，消除固定 +10 偏移。
 		// 2026-12-04 对齐 s_line 白框 x=19 宽 225（原 x=10 宽 240 压白框左缘）。
 		Point<int16_t> numfield_pos = Point<int16_t>(19, field_row_y());
-		Point<int16_t> numfield_dim = Point<int16_t>(225, 12);
+		Point<int16_t> numfield_dim = Point<int16_t>(226, 15); // 2026-12-05 WZ s_line white box 226x15
 
 		int16_t numfield_limit = 10;
 
-		numfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, Rectangle<int16_t>(numfield_pos, numfield_pos + numfield_dim), numfield_limit);
+		numfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, Rectangle<int16_t>(numfield_pos, numfield_pos + numfield_dim), numfield_limit); // 2026-12-05 black on white
 		numfield.set_digits_only(true);
 
 		numfield.set_enter_callback(
@@ -299,6 +300,7 @@ namespace ms
 		// 初值在 set_state(FOCUSED) 之后设置：focus_textfield 只切 IME 状态不清文本，
 		// 但放在最后确保不被任何焦点切换路径覆盖（用户「数量没显示」加固）。
 		numfield.change_text(std::to_string(quantity));
+		numfield.center_text_vertically(15); // 2026-12-05 数字在白框(高15)垂直居中
 	}
 
 	void UIEnterNumber::draw(float alpha) const
@@ -316,7 +318,7 @@ namespace ms
 
 		// 2026-12-01：每帧把 bounds 同步为绝对坐标（弹窗居中后位置会变），照 UIMapSearchPanel。
 		// 与构造函数同源表达式（field_row_y），刷新时不得漂移回旧固定偏移。
-		numfield.update(position + Point<int16_t>(19, field_row_y()), Point<int16_t>(225, 12));
+		numfield.update(position + Point<int16_t>(19, field_row_y()), Point<int16_t>(226, 15)); // 2026-12-05 dim align
 	}
 
 	Cursor::State UIEnterNumber::send_cursor(bool clicked, Point<int16_t> cursorpos)
@@ -377,7 +379,7 @@ namespace ms
 		bool has_only_digits = !numstr.empty()
 			&& (numstr.find_first_not_of("0123456789") == std::string::npos);
 
-		auto okhandler = [&](bool)
+		auto okhandler = [this](bool)
 		{
 			numfield.set_state(Textfield::State::FOCUSED);
 			buttons[Buttons::OK]->set_state(Button::State::NORMAL);
@@ -451,9 +453,9 @@ namespace ms
 		// 2026-12-04 五项审计⑥：同族 UIEnterString 一并收口，避免同类弹窗仍偏。
 		// 2026-12-04 同族收口：x=19 宽 225 高 12，与 UIEnterNumber 口径一致。
 		Point<int16_t> field_pos = Point<int16_t>(19, field_row_y());
-		Point<int16_t> field_dim = Point<int16_t>(225, 12);
+		Point<int16_t> field_dim = Point<int16_t>(226, 15); // 2026-12-05 WZ align
 
-		strfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+		strfield = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, // 2026-12-05 black on white
 			Rectangle<int16_t>(field_pos, field_pos + field_dim), maxlen);
 		if (accept_unicode)
 			strfield.set_accept_unicode(true);
@@ -472,19 +474,20 @@ namespace ms
 			}
 		);
 		strfield.set_state(Textfield::State::FOCUSED);
+		strfield.center_text_vertically(15); // 2026-12-05 输入文字在白框垂直居中
 	}
 
 	void UIEnterString::draw(float alpha) const
 	{
 		UINotice::draw(true);
 		UIElement::draw(alpha);
-		strfield.draw(position);
+		strfield.draw(Point<int16_t>(0, 0)); // 2026-12-05 same as numfield
 	}
 
 	void UIEnterString::update()
 	{
 		UIElement::update();
-		strfield.update();
+		strfield.update(position + Point<int16_t>(19, field_row_y()), Point<int16_t>(226, 15)); // 2026-12-05 re-anchor
 	}
 
 	Cursor::State UIEnterString::send_cursor(bool clicked, Point<int16_t> cursorpos)
@@ -587,7 +590,7 @@ namespace ms
 
 	UIElement::Type UIOk::get_type() const
 	{
-		return TYPE;
+		return TYPE; // 2026-12-05 NOTICE_OK
 	}
 
 	Button::State UIOk::button_pressed(uint16_t buttonid)

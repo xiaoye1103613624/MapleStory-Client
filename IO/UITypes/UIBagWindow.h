@@ -80,6 +80,9 @@ namespace ms
 
 		UIBagWindow();
 		~UIBagWindow() override;
+		// 2026-12-05 单向联动：外部(主背包关闭)请求关窗，只挂pending_close，
+		// 走update()安全remove(先清draggedicon)，禁止直接UI::remove。
+		void request_close();
 
 		void draw(float inter) const override;
 		void update() override;
@@ -197,6 +200,8 @@ namespace ms
 		// 构造期 anchor 只算一次，宿主 enable_full 改 dimension 后本窗不跟随。
 		// last_host_dim 记录上次锚定时的宿主尺寸；update() 开头检测变化即重锚。
 		// anchor_follow_enabled = !user_moved —— 用户拖过的位置是权威，禁止自动重锚。
+		// 2026-12-05 吸附跟随：宿主位置也纳入检测（拖动主背包时只改position不改dimension）。
+		Point<int16_t> last_host_pos = Point<int16_t>(0, 0);
 		Point<int16_t> last_host_dim = Point<int16_t>(0, 0);
 		bool anchor_follow_enabled = true;
 

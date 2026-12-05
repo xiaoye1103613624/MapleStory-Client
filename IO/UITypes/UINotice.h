@@ -160,6 +160,7 @@ namespace ms
 	class UIOk : public UINotice
 	{
 	public:
+		static constexpr Type TYPE = UIElement::Type::NOTICE_OK; // 2026-12-05
 		UIOk(std::string message, std::function<void(bool ok)> okhandler);
 
 		void draw(float alpha) const override;

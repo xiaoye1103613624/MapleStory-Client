@@ -315,6 +315,7 @@ namespace ms
 				anchored = true;
 				// 记录宿主尺寸基线：update() 据此检测 enable_full 展开/收缩。
 				last_host_dim = inv->get_dimension();
+				last_host_pos = inv->get_position(); // 2026-12-05 宿主位置基线
 				LOG(LOG_INFO, "[UIBagWindow] anchored right of UIItemInventory pos=("
 				    << position.x() << "," << position.y() << ") dim=("
 				    << last_host_dim.x() << "," << last_host_dim.y() << ")");
@@ -335,6 +336,15 @@ namespace ms
 	void UIBagWindow::request_open()
 	{
 		BagWindowPacket::open(static_cast<int8_t>(kind)).dispatch();
+	}
+
+	// 2026-12-05 single-way linkage: only set pending_close; remove deferred to update().
+	void UIBagWindow::request_close()
+	{
+		if (pending_close)
+			return;
+		LOG(LOG_INFO, "[UIBagWindow] request_close from host; deferring to update()");
+		pending_close = true;
 	}
 
 	void UIBagWindow::apply_snapshot(const BagWindowSnapshot& snap)
@@ -365,16 +375,71 @@ namespace ms
 		    << " items=" << snap.items.size());
 	}
 
-	// 2026-12-01 问题1「抓取丢掉」：BagItemIcon 拖到地图/背包外松手时，
-	// UIStateGame::drop_icon:283-284 的 get_front 命中不到任何 UI → 调 icon.drop_on_stage()。
-	// 原先空实现导致图标从光标消失但服务端没动（幽灵操作）。现发 WITHDRAW(action1)
-	// 整栈取出 = 从扩展背包移除（对齐原生背包"拖到地丢弃"= MoveItemPacket 到 slot 0）。
-	// const 方法内只依赖成员值 + 全局 UI/LOG，不碰 this 对象状态，无 UAF 风险。
+	// 2026-12-05 三层守卫：扩展背包「抓取丢掉」必须对齐原生角色背包
+	// UIItemInventory::ItemIcon::drop_on_stage (UIItemInventory.cpp:2396-2450)：
+	//   ① cashitem → UIOk 拒绝，不发包；
+	//   ② untradable → UIYesNo 二次确认，YES 才继续；
+	//   ③ count>1 → UIEnterNumber 数量框，确认后按 qty 发包；count<=1 直接 qty=1。
+	// 原生靠 ItemIcon 构造时传入的 cashitem/untradable/count 三个成员；扩展快照
+	// BagSlotItem 只有 cash 无 untradable（BagWindowSync.h:22-28），故 cash/untradable
+	// 改从 ItemData::get(itemId) 按 itemId 查询（Data/ItemData.h:34,40），不改 wire、零回归。
 	void UIBagWindow::BagItemIcon::drop_on_stage() const
 	{
-		BagWindowPacket::withdraw(kind, slot, 0).dispatch();
-		LOG(LOG_INFO, "[UIBagWindow] drag-to-stage DROP (withdraw) kind=" << static_cast<int>(kind)
-		    << " slot=" << slot << " itemId=" << itemId);
+		// P0 UAF 防御（同 cpp:789-793 存入数量框 / :1109-1113 EXPAND 确认框）：
+		// UIYesNo/UIEnterNumber/UIOk 回调均为延迟触发，用户可能先关窗再点确认，
+		// 捕获 this 会读到已析构对象。这里一律按值捕获标量 + 值语义 lambda，回调不碰 this。
+		const int8_t drop_kind = kind;
+		const int16_t drop_slot = slot;
+		const int32_t drop_item_id = itemId;
+		const int16_t count = quantity;
+
+		const ItemData& itemdata = ItemData::get(drop_item_id);
+		const bool is_cash = itemdata.is_cashitem();
+		const bool is_untradable = itemdata.is_untradable();
+
+		const std::string dropmessage = Locale::text("inventory.drop_quantity");
+		const std::string untradablemessage = Locale::text("inventory.drop_untradable");
+		const std::string cashmessage = Locale::text("inventory.drop_cash");
+
+		auto do_drop = [drop_kind, drop_slot, drop_item_id](int16_t qty) {
+			BagWindowPacket::drop_stage(drop_kind, drop_slot, qty).dispatch();
+			LOG(LOG_INFO, "[UIBagWindow] drag-to-stage DROP_STAGE kind=" << static_cast<int>(drop_kind)
+			    << " slot=" << drop_slot << " itemId=" << drop_item_id << " qty=" << qty);
+		};
+		auto ask_quantity = [do_drop, dropmessage](int16_t maxcount) {
+			UI::get().emplace<UIEnterNumber>(
+			    dropmessage,
+			    [do_drop](int32_t qty) { do_drop(static_cast<int16_t>(qty)); },
+			    maxcount, maxcount);
+		};
+
+		// ① 现金道具：拒绝，不发包（对齐原生 :2403-2406）
+		if (is_cash)
+		{
+			UI::get().emplace<UIOk>(cashmessage, [](bool) {});
+			return;
+		}
+
+		// ② 不可交易：二次确认，YES 才继续（对齐原生 :2409-2431）
+		auto after_untradable_confirm = [ask_quantity, do_drop, count](bool ok) {
+			if (!ok)
+				return;
+			if (count <= 1)
+				do_drop(1);
+			else
+				ask_quantity(count);
+		};
+		if (is_untradable)
+		{
+			UI::get().emplace<UIYesNo>(untradablemessage, after_untradable_confirm);
+			return;
+		}
+
+		// ③ 普通道具：count>1 数量框，count<=1 直接 qty=1（对齐原生 :2435-2447）
+		if (count <= 1)
+			do_drop(1);
+		else
+			ask_quantity(count);
 	}
 
 	void UIBagWindow::rebuild_icons()
@@ -401,7 +466,10 @@ namespace ms
 			const int cell = static_cast<int>(it.slot) - page * VISIBLE;
 			if (cell < 0 || cell >= VISIBLE)
 				continue;  // 不在本页
-			const Texture& tex = ItemData::get(it.itemId).get_icon(it.cash);
+			// 2026-12-05 扩展背包卡片图标统一口径：改走 get_display_icon（prefix228/229/238→iconRaw），
+			// 与全仓 20+ 处及原生背包 UIItemInventory.cpp:657 一致，替换原 get_icon(it.cash)。
+			// 注：现金道具图标按项目统一口径变化（get_display_icon 仅按 prefix判定，非卡现金道具 iconRaw→icon），符合项目口径。
+			const Texture& tex = ItemData::get_display_icon(it.itemId);
 			// 2026-12-01/12-02 数量显示口径：kind==0 装备或 quantity<=0 → -1 隐藏数量，
 			// 其它分类传真实数量。BagItemIcon 保留 it.quantity 原值，拆栈/发包零回归。
 			const int16_t display_count = (kind == 0 || it.quantity <= 0) ? -1 : it.quantity;
@@ -618,10 +686,12 @@ namespace ms
 		{
 			if (auto inv = UI::get().get_element<UIItemInventory>())
 			{
+				const Point<int16_t> hostpos = inv->get_position(); // 2026-12-05 位置也检测
 				const Point<int16_t> hostdim = inv->get_dimension();
-				if (hostdim != last_host_dim)
+				if (hostpos != last_host_pos || hostdim != last_host_dim) // 2026-12-05 拖动/展开任一变化即重锚
 				{
-					anchor_right_of_box(inv->get_position(), hostdim);
+					anchor_right_of_box(hostpos, hostdim);
+					last_host_pos = hostpos; // 2026-12-05
 					last_host_dim = hostdim;
 					clamp_drag_position();
 					LOG(LOG_INFO, "[UIBagWindow] re-anchored on host dim change dim=("
