@@ -365,6 +365,12 @@ namespace ms
 	void Skill::apply_stats(const Char& user, Attack& attack) const
 	{
 		int32_t level = user.get_skilllevel(skillid);
+		// [TMS282 2026-12-06 功能修复 #3] V核心加成可能把有效等级抬到 30，
+		// 但 SkillData 只按 common/maxLevel(25) 合成 1..25 的 Stats，get_stats(30) 返回全 0
+		// → damage=0/attackcount=0 → 怪不掉血。钳到 WZ 上限，保证取到最高一级的真实数值。
+		const int32_t wz_master = SkillData::get(skillid).get_masterlevel();
+		if (wz_master > 0 && level > wz_master)
+			level = wz_master;
 		const SkillData::Stats stats = SkillData::get(skillid).get_stats(level);
 
 		// 被动增幅族（MinMS Skill.cpp:551-575）：命中技能被对应被动升级时，
@@ -630,10 +636,11 @@ namespace ms
 			return FBR_MPCOST;
 
 		const bool is_atk = SkillData::get(skillid).is_attack();
-		Weapon::Type reqweapon = SkillData::get(skillid).get_required_weapon();
 
 		// 攻击技仍校验武器；瞬移/二段跳等非攻击技允许脚本跨职持有后直接用。
-		if (is_atk && weapon != reqweapon && reqweapon != Weapon::NONE)
+		// [TMS282 2026-12-06] 用 accepts_weapon 支持高版本 V 技能 weapon..weapon9 多武器
+		// （原只认单一 reqweapon，持 weapon2 的玩家被误拒 FBR_WEAPONTYPE 打不到怪）。
+		if (is_atk && !SkillData::get(skillid).accepts_weapon(weapon))
 			return FBR_WEAPONTYPE;
 
 		// 非攻击位移技不耗飞镖；旧逻辑对 CLAW 一律查子弹会误拒二段跳。

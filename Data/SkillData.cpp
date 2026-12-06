@@ -337,6 +337,19 @@ namespace ms
 		else
 			reqweapon = Weapon::by_value(100 + (int32_t)src["weapon"]);
 
+		// [TMS282 2026-12-06 功能修复 #2] 收集 weapon..weapon9 全部可用武器。
+		// 高版本 V 技能(400011004 等) WZ 有 weapon=43/weapon2=44/weapon3=40...，
+		// 原 can_use 只认 reqweapon(43 矛)，持枪(44)等被 FBR_WEAPONTYPE 静默拦下打不到怪。
+		// 0 表示未配置，跳过；NONE 不加入（表示无武器限制）。
+		for (int w = 0; w <= 9; ++w) {
+			std::string wname = (w == 0) ? "weapon" : ("weapon" + std::to_string(w + 1));
+			int32_t wv = src[wname].get_integer(0);
+			if (wv <= 0) continue;
+			Weapon::Type wt = Weapon::by_value(100 + wv);
+			if (wt != Weapon::NONE)
+				reqweapons.push_back(wt);
+		}
+
 		masterlevel = static_cast<int32_t>(stats.size());
 		passive = (id % 10000) / 1000 == 0;
 
@@ -351,6 +364,17 @@ namespace ms
 
 		if (src["hit"].size() > 0 || src["ball"].size() > 0)
 			inferred = ATTACK;
+
+		// [TMS282 2026-12-06 功能修复 #1] 高版本 V 技能(如 400011054 黑暗灵气)有完整
+		// common 伤害公式(damage/attackCount/mobCount)，但受击表现走 effect 节点而非 hit/ball，
+		// 上面推断落 NONE → is_attack()=false → 只发 UseSkillPacket 不发攻击包 → 打不到怪。
+		// 补：有 common/damage 且 attackCount>0 的也判为攻击（与服务端 isBuff 取反口径对齐）。
+		if (inferred == NONE && common_formulas && stats.size() > 0)
+		{
+			// stats[0] 是 1 级合成值；damage>0 && attackcount>0 即视为主动攻击。
+			if (stats[0].damage > 0.0f && stats[0].attackcount > 0)
+				inferred = ATTACK;
+		}
 
 		// 三端原生对齐（MinMS SkillData.cpp:422-455，live WZ 实证）：
 		// skill/<攻击技>/finalAttack/<FA技能id>/<i>=武器类型（30/40/31…），
@@ -523,6 +547,18 @@ namespace ms
 	Weapon::Type SkillData::get_required_weapon() const
 	{
 		return reqweapon;
+	}
+
+	bool SkillData::accepts_weapon(Weapon::Type w) const
+	{
+		if (reqweapon == Weapon::NONE)
+			return true;  // 无武器限制
+		if (!reqweapons.empty()) {
+			for (Weapon::Type allowed : reqweapons)
+				if (allowed == w) return true;
+			return false;
+		}
+		return w == reqweapon;  // 空=旧行为（单一武器）
 	}
 
 	const SkillData::Stats& SkillData::get_stats(int32_t level) const

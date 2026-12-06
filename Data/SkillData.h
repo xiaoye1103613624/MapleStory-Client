@@ -107,6 +107,9 @@ namespace ms
 		int32_t get_masterlevel() const;
 		// Return the required weapon
 		Weapon::Type get_required_weapon() const;
+		// [TMS282 2026-12-06] 高版本 V 技能有多把可用武器(WZ weapon..weapon9)，
+		// 单一 reqweapon 只取 weapon 会误拒持 weapon2/3 的玩家。命中任一即通过。
+		bool accepts_weapon(Weapon::Type w) const;
 		// Return the stats of one level
 		// If there are no stats for that level, a default object is returned.
 		// 技改覆盖：若该等级有服务端下发的覆盖字段，返回叠加后的 overlay 副本，否则回退 Skill.nx 原值。
@@ -177,6 +180,7 @@ namespace ms
 		std::unordered_map<int32_t, Stats> overlay_stats;
 		std::string element;
 		Weapon::Type reqweapon;
+		std::vector<Weapon::Type> reqweapons;  // weapon..weapon9 全部可用武器（空=回退单一 reqweapon）
 		int32_t masterlevel;
 		int32_t flags;
 		int32_t skill_type = 0; // WZ skill/<id>/skillType（3=终极攻击被动）
