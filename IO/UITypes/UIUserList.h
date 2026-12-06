@@ -93,6 +93,7 @@ namespace ms
 		int32_t union_row_at(Point<int16_t> cursorpos) const;
 		// r3：数据驱动按钮态（Angel CTabFriend::OnClick 行级规则 / 空态整组灰）
 		void set_page_buttons(uint8_t page);
+		void sync_show_toggle(); // 2026-12-02 在线可见/全部可见互斥
 		void update_friend_button_states();
 		void update_party_button_states();
 		void update_union_button_states();

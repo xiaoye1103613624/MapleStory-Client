@@ -63,6 +63,9 @@ namespace ms
 
 		void draw(Point<int16_t> position) const;
 		void set_selected(bool selected);
+		// Q1 可选战力第二行（默认关闭）：名字下方居中，字号小于名字。
+		// <=0 表示无数据，不绘制。角色选择界面当前不设置，行为与改动前一致。
+		void set_combat_power(int64_t combat_power);
 
 		bool has_frame() const;
 		// label width + left cap + right cap

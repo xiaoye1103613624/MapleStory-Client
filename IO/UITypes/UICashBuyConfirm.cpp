@@ -60,12 +60,19 @@ namespace ms
 		warn_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
 			Locale::text("cashshop.buy_warn"));
 
-		if (maple_points >= price && maple_points > 0)
+		// 2026-12-03：默认选首个能付得起的行（行0抵用券/行1信用卡/行2点卷）。
+		// 2026-12-04 真机纠错：点卷=NX_CREDIT(1)、信用卡=MAPLE_POINT(2)、抵用券=NX_PREPAID(4)。
+		// 行0抵用券→prepaid_cash、行1信用卡→maple_points、行2点卷→nx_cash。
+		if (prepaid_cash >= price && prepaid_cash > 0)
 			selected = OPT_MAPLE;
-		else if (nx_cash > 0 || prepaid_cash > 0)
+		else if (maple_points >= price && maple_points > 0)
+			selected = OPT_CREDIT;
+		else if (nx_cash >= price && nx_cash > 0)
 			selected = OPT_NX;
-		else if (maple_points > 0)
+		else if (prepaid_cash > 0)
 			selected = OPT_MAPLE;
+		else if (maple_points > 0)
+			selected = OPT_CREDIT;
 		else
 			selected = OPT_NX;
 
@@ -119,18 +126,20 @@ namespace ms
 		}
 	}
 
+	// 2026-12-03 扣费映射纠错（钱相关，铁证）：
+	// WZ CSNotice/4/4 三行自上而下 = 用抵用券(y105)/用信用卡(y119)/用点卷(y133)，
+	// 对应按钮 i=0/1/2 = OPT_MAPLE/OPT_CREDIT/OPT_NX（枚举名是历史遗留，与行语义错位）。
+	// 服务端 CashShop.java:69-71 NX_CREDIT=1/MAPLE_POINT=2/NX_PREPAID=4。
+	// 2026-12-04 真机纠错：点卷=NX_CREDIT(1)、信用卡=MAPLE_POINT(2)、抵用券=NX_PREPAID(4)。
+	// 12-03 版把信用卡/点卷对调（勾点卷扣信用卡、勾信用卡扣点卷）——本版按真机现象修正。
 	bool UICashBuyConfirm::opt_available(PayOpt opt) const
 	{
 		switch (opt)
 		{
-		case OPT_MAPLE:
-			return maple_points > 0;
-		case OPT_CREDIT:
-			return false;
-		case OPT_NX:
-			return nx_cash > 0 || prepaid_cash > 0;
-		default:
-			return false;
+		case OPT_MAPLE:  return prepaid_cash > 0; // 行0 抵用券 → NX_PREPAID
+		case OPT_CREDIT: return maple_points > 0; // 行1 信用卡 → MAPLE_POINT
+		case OPT_NX:     return nx_cash > 0;      // 行2 点卷 → NX_CREDIT
+		default:         return false;
 		}
 	}
 
@@ -143,11 +152,13 @@ namespace ms
 
 	int32_t UICashBuyConfirm::selected_use_nx() const
 	{
-		if (selected == OPT_MAPLE)
-			return MAPLE_POINT;
-		if (nx_cash > 0)
-			return NX_CREDIT;
-		return NX_PREPAID;
+		switch (selected)
+		{
+		case OPT_MAPLE:  return NX_PREPAID;  // 抵用券=4
+		case OPT_CREDIT: return MAPLE_POINT; // 信用卡=2 (真机纠错)
+		case OPT_NX:     return NX_CREDIT;   // 点卷=1 (真机纠错)
+		default:         return NX_PREPAID;
+		}
 	}
 
 	void UICashBuyConfirm::draw(float) const

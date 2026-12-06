@@ -41,6 +41,14 @@
 - 服务端：mvn compile EXITCODE=0；新类/枚举/方法 class 产出确认。
 - 未做：真机点测、抓包、服务端 jar 打包/重启（用户执行）。
 
+## 2026-12-01 功能扩展决策（用户拍板）
+- 入口按钮：非自绘，try_maple_btn 加载 Bag.img/Bag/BtOreBag 四态真贴图（UIItemInventory.cpp:333/345）。
+- AUTO 按钮：按当前激活标签自动把角色背包对应类型道具移入扩展背包同标签；执行一次后置灰，重开UI恢复（类似角色背包按类型整理）。
+- 自动整理：补 SORT/MERGE 按钮派发（原为死按钮）。
+- 槽位上限语义：**独立每类，默认 5 格（一排5格），每次扩一排(+5)**；与主背包 slotLimit 解耦（原 BagWindowHandler.java:46 继承主背包——废弃此口径）。
+- 扩充按钮：弹窗"是否扩展背包？1000点券5格槽位"，确认扣1000点券+扩5格+DB持久化；达上限后置灰。用户已授权 DML(INSERT/UPDATE)。
+- 数据一致性：P0 并发实例覆盖（StorageBag.load() 每次new独立锁）必须修——按 charId+kind 共享锁；WITHDRAW 失败放回用 restore(slot,item) 不漂移槽位；存入取出保留全部前置校验。
+
 ## 回滚
 - 客户端备份 `_backup_bagwindow_20261130_122757\`（含 exe + zh-CN/en-US.ini）；商城阶段备份 `_backup_cashshop_20261130_114840\`。
 - 服务端源码改动集中在 6 文件 + 2 新类，未动运行 jar；如需回滚按 git diff 还原。

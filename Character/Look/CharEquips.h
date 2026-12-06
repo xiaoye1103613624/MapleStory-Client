@@ -42,6 +42,8 @@ namespace ms
 		void draw(EquipSlot::Id slot, Stance::Id stance, Clothing::Layer layer, uint8_t frame, const DrawArgument& args) const;
 		// Add an equip, if not in cache, the equip is created from the files.
 		void add_equip(int32_t itemid, const BodyDrawInfo& drawinfo);
+		// 2026-12-06 多戒指：按指定戒位落位（仅RING族用，避免多戒指塌进RING1）。
+		void add_equip_at(int32_t itemid, EquipSlot::Id slot, const BodyDrawInfo& drawinfo);
 		// Remove an equip
 		void remove_equip(EquipSlot::Id slot);
 

@@ -479,6 +479,10 @@ namespace ms
 		center_if_position_unset(dimension);
 		clear_new();
 		load_icons();
+		// 2026-12-05 single-way linkage: first open pulls up extended bag.
+		if (is_active() && !UI::get().get_element<UIBagWindow>())
+			UI::get().emplace<UIBagWindow>();
+
 	}
 
 	void UIItemInventory::draw(float alpha) const
@@ -872,7 +876,7 @@ namespace ms
 				{
 					if (bag->is_active())
 					{
-						UI::get().remove(UIElement::Type::BAGWINDOW);
+						bag->request_close(); // 2026-12-05 P0 UAF safe path
 						return Button::State::NORMAL;
 					}
 				}
@@ -993,8 +997,16 @@ namespace ms
 					// 原生是拖放语义，双击开壳作为入口补充，不改包结构。
 					// 覆盖普及型/强化型/特殊型全部 id（含 2590014/2590018 变体）。
 					if (item_id >= 2590004 && item_id <= 2590018) {
+						// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+						if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+							if (existing->get_action() == 20 && existing->get_family() == 10
+								&& existing->get_node_override() == "" && existing->is_active()) {
+								existing->makeactive();
+								break;
+							}
+						}
 						UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-						UI::get().emplace<UIEnchantUnified>(20);
+						UI::get().emplace<UIEnchantUnified>(20, 10, "");
 						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-stone) id=" << item_id << " slot=" << slot);
 						break;
 					}
@@ -1008,8 +1020,16 @@ namespace ms
 						// 必须抢在通用 204 砸卷分支之前精确拦截，否则会被误开 UIEnchantSkill。
 						if (item_id / 1000 == 2048 && item_id / 10000 == 204) {
 							uint8_t act = (item_id == 2048403) ? 17 : 16;  // 2048403=卷轴协同,其余=协同机
+							// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+							if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+								if (existing->get_action() == act && existing->get_family() == 13
+									&& existing->get_node_override() == "" && existing->is_active()) {
+									existing->makeactive();
+									break;
+								}
+							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(act);
+							UI::get().emplace<UIEnchantUnified>(act, 13, "");
 							LOG(LOG_DEBUG, "[DBG-ENH] open synergy action=" << static_cast<int>(act)
 								<< " id=" << item_id << " slot=" << slot);
 							break;
@@ -1089,13 +1109,29 @@ namespace ms
 						// 注：服务端 ITEM_POT(18) 仅实现喝药回血，扩容容量字段 s9 预留（EnhanceHandler:505），
 						// 双击只开窗不发协议，材料/容量由壳内交互决定，不臆造逻辑。
 						if (item_id == 5820000 || item_id == 5820001) {
+							// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+							if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+								if (existing->get_action() == 18 && existing->get_family() == 13
+									&& existing->get_node_override() == "" && existing->is_active()) {
+									existing->makeactive();
+									break;
+								}
+							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(18);
+							UI::get().emplace<UIEnchantUnified>(18, 13, "");
 							break;
 						}
 						if (item_id == 5821000) {
+							// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+							if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+								if (existing->get_action() == 18 && existing->get_family() == 13
+									&& existing->get_node_override() == "PotEmbiggener" && existing->is_active()) {
+									existing->makeactive();
+									break;
+								}
+							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(18, "PotEmbiggener");
+							UI::get().emplace<UIEnchantUnified>(18, 13, "PotEmbiggener");
 							LOG(LOG_DEBUG, "[DBG-ENH] open pot-expand action=18 id=5821000 node=PotEmbiggener");
 							break;
 						}
@@ -1110,12 +1146,21 @@ namespace ms
 						const bool soul_cash = (item_id == 5062001 || item_id == 5062002 || item_id == 5062003
 							|| item_id == 5062101 || item_id == 5062102 || item_id == 5062103);
 						if (soul_cash) {
+							// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+							if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+								if (existing->get_action() == 20 && existing->get_family() == 10
+									&& existing->get_node_override() == "" && existing->is_active()) {
+									existing->makeactive();
+									break;
+								}
+							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(20);
+							UI::get().emplace<UIEnchantUnified>(20, 10, "");
 							LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 id=" << item_id << " slot=" << slot);
 							break;
 						}
 						uint8_t enh_action = 0;
+						uint8_t enh_family = 13;  // [G2] default: none / empty-state
 						// 192 变体面板节点覆盖（零协议：复用既有 action，仅换 UIWindow2Enh.img 面板）。
 						// 道具 ID 来自 tools/_192txt/Cash.u8.txt 一手证据；证据不足的变体（Memorial/
 						// NewYear/InGame 系列/LunchMaker/ABsoulRecharge）不臆造映射，保持族默认节点。
@@ -1127,28 +1172,28 @@ namespace ms
 							case 5821000: enh_node = "PotEmbiggener";    break; // 罐子扩容器
 							default: break;
 						}
-						if (item_id == 5062006 || item_id == 5062005) enh_action = 3;       // 白金/惊人魔方
-						else if (item_id == 5062010 || item_id == 5062090) enh_action = 2;    // 黑/记忆魔方(Before/After)
-						else if (item_id == 5062503) enh_action = 5;                          // 白附加魔方
-						else if (item_id == 5062500 || item_id == 5062501) enh_action = 4;    // 附加魔方
-						else if (item_id == 5530111 || item_id == 5530124 || item_id == 5530341) enh_action = 12; // 潜能印章
-						else if (item_id == 5530268 || item_id == 5530269 || item_id == 5530342) enh_action = 13; // 附加印章
-						else if (item_id == 5062400) enh_action = 19;                         // 神奇铁砧/大师作品
-						else if (item_id == 5060023) enh_action = 14;                         // 混沌净化石(石净化)
-						else if (item_id == 5064501 || item_id == 5064502) enh_action = 22;   // 涅槃火焰/火花(197)
-						else if (item_id / 1000 == 5062) enh_action = 6;                      // 其余 5062xxx → 通用神奇魔方
+						if (item_id == 5062006 || item_id == 5062005) { enh_action = 3; enh_family = 5; }       // 白金/惊人魔方
+						else if (item_id == 5062010 || item_id == 5062090) { enh_action = 2; enh_family = 5; }    // 黑/记忆魔方(Before/After)
+						else if (item_id == 5062503) { enh_action = 5; enh_family = 6; }                          // 白附加魔方
+						else if (item_id == 5062500 || item_id == 5062501) { enh_action = 4; enh_family = 6; }    // 附加魔方
+						else if (item_id == 5530111 || item_id == 5530124 || item_id == 5530341) { enh_action = 12; enh_family = 5; } // 潜能印章
+						else if (item_id == 5530268 || item_id == 5530269 || item_id == 5530342) { enh_action = 13; enh_family = 6; } // 附加印章
+						else if (item_id == 5062400) { enh_action = 19; enh_family = 13; }                         // 神奇铁砧/大师作品
+						else if (item_id == 5060023) { enh_action = 14; enh_family = 13; }                         // 混沌净化石(石净化)
+						else if (item_id == 5064501 || item_id == 5064502) { enh_action = 22; enh_family = 13; }   // 涅槃火焰/火花(197)
+						else if (item_id / 1000 == 5062) { enh_action = 6; enh_family = 5; }                      // 其余 5062xxx → 通用神奇魔方
 						if (enh_action != 0) {
 							// 单例 TYPE 只能一个实例：换族/换变体面板先 remove 再 emplace。
 							// 同 action 不同变体（如 8th vs 9th 魔方）也要重开，否则节点不刷新。
 							if (auto old = UI::get().get_element<UIEnchantUnified>()) {
-								if (old->get_action() == enh_action && old->is_active()
+								if (old->get_action() == enh_action && old->get_family() == enh_family && old->is_active()
 									&& old->get_node_override() == enh_node) {
 									old->makeactive();
 									break;
 								}
 							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(enh_action, enh_node);
+							UI::get().emplace<UIEnchantUnified>(enh_action, enh_family, enh_node);
 							LOG(LOG_DEBUG, "[DBG-ENH] open action=" << static_cast<int>(enh_action)
 								<< " id=" << item_id << " slot=" << slot);
 							break;
@@ -1167,7 +1212,11 @@ namespace ms
 						} else if (item_id == 5451000) {
 							open_window_gated<UIRemoteGachapon>("RemoteGachapon", "RemoteGachapon");
 						} else if (prefix == 557) {
-							open_window_gated<UIViciousHammer>("ViciousHammer", "ViciousHammer");
+							// [G7] gate false no longer skips: fallback to unified hammer panel empty-state
+							if (!open_window_gated<UIViciousHammer>("ViciousHammer", "ViciousHammer")) {
+								UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
+								UI::get().emplace<UIEnchantUnified>(10, 8);  // action10 gold hammer, family8 hammer
+							}
 						} else if (prefix == 561) {
 							open_window_gated<UIVegaSpell>("VegaSpell", "VegaSpell");
 						} else if (prefix == 559) {
@@ -1262,8 +1311,16 @@ namespace ms
 					// 双击开 SoulCollector 通用壳，与服务端族20碎片兑换路径衔接。
 					if (item_id == 4001536 || item_id == 4036444
 						|| (item_id >= 4001603 && item_id <= 4001612)) {
+						// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+						if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+							if (existing->get_action() == 20 && existing->get_family() == 10
+								&& existing->get_node_override() == "" && existing->is_active()) {
+								existing->makeactive();
+								break;
+							}
+						}
 						UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-						UI::get().emplace<UIEnchantUnified>(20);
+						UI::get().emplace<UIEnchantUnified>(20, 10, "");
 						LOG(LOG_DEBUG, "[DBG-ENH] open soul action=20 (soul-shard) id=" << item_id << " slot=" << slot);
 						break;
 					}
@@ -1324,8 +1381,16 @@ namespace ms
 						// 双击星星 → 开通用强化壳 action=21，服务端走 197 星之力算法闭环。
 						// 192 原生走 MapStarForceUI/NPC，本端用通用壳（诚实标注差异）。
 						if (item_id == 4001839) {
+							// [G2/G5] dual action/family fields + idempotent (keep equip_slot)
+							if (auto existing = UI::get().get_element<UIEnchantUnified>()) {
+								if (existing->get_action() == 21 && existing->get_family() == 2
+									&& existing->get_node_override() == "" && existing->is_active()) {
+									existing->makeactive();
+									break;
+								}
+							}
 							UI::get().remove(UIElement::Type::ENCHANTUNIFIED);
-							UI::get().emplace<UIEnchantUnified>(21);
+							UI::get().emplace<UIEnchantUnified>(21, 2, "");
 							LOG(LOG_DEBUG, "[DBG-ENH] open star force id=" << item_id << " slot=" << slot);
 							break;
 						}
@@ -1364,8 +1429,10 @@ namespace ms
 				// quantity: stacked >1 pops native UIEnterNumber (same as :2267).
 				// P0 UAF: callback deferred -> capture by value, never capture this.
 				const int16_t qty = icon.get_count();
-				auto do_withdraw = [bagSlot, bagKind](int32_t amount) {
-					BagWindowPacket::withdraw(bagKind, bagSlot, static_cast<int16_t>(amount)).dispatch();
+				// 2026-12-05: 目标槽=鼠标所在角色背包格（服务端同类型则swap）。
+				const int16_t targetInvSlot = slot_by_position(cursorpos - position);
+				auto do_withdraw = [bagSlot, bagKind, targetInvSlot](int32_t amount) {
+					BagWindowPacket::withdraw(bagKind, bagSlot, static_cast<int16_t>(amount), targetInvSlot).dispatch(); // 2026-12-05 target
 					LOG(LOG_INFO, "UIItemInventory: drag-out FROM bag kind=" << static_cast<int>(bagKind)
 					    << " slot=" << bagSlot << " amount=" << amount);
 				};
@@ -1625,16 +1692,22 @@ namespace ms
 			else if (keycode == 'E' || keycode == 'e')
 			{
 				if (selected_slot > 0 && tab == InventoryType::Id::EQUIP
-					&& inventory.get_item_id(tab, selected_slot) > 0 && can_wear_equip(selected_slot)) {
+					&& inventory.get_item_id(tab, selected_slot) > 0) {
 					int16_t slot = selected_slot;
 					int32_t itemid = inventory.get_item_id(tab, slot);
-					EquipSlot::Id dest = inventory.find_equipslot(itemid);
-					if (dest != EquipSlot::Id::NONE) {
-						EquipItemPacket(slot, dest, EquipData::get(itemid).is_cash()).dispatch();
-						LOG(LOG_DEBUG, "UIItemInventory: Equip selected slot=" << slot);
+					// 2026-12-04 pet equip 180-183: skip can_wear_equip, use slot_for_item BP.
+					const int32_t pfx = itemid / 10000;
+					if (pfx >= 180 && pfx <= 183) {
+						const int16_t bp = PetBodyPart::slot_for_item(itemid);
+						if (bp != 0)
+							EquipPetItemPacket(slot, bp, EquipData::get(itemid).is_cash()).dispatch();
+					} else if (can_wear_equip(selected_slot)) {
+						EquipSlot::Id dest = inventory.find_equipslot(itemid);
+						if (dest != EquipSlot::Id::NONE) {
+							EquipItemPacket(slot, dest, EquipData::get(itemid).is_cash()).dispatch();
+							LOG(LOG_DEBUG, "UIItemInventory: Equip selected slot=" << slot);
+						}
 					}
-				} else {
-					
 				}
 			}
 			else if (keycode == 'C' || keycode == 'c')
@@ -1880,6 +1953,23 @@ namespace ms
 		{
 			clear_new();
 			clear_tooltip();
+		}
+	}
+
+	// 2026-12-05 single-way linkage: open->ensure bag; close->bag.request_close().
+	void UIItemInventory::makeactive()
+	{
+		UIElement::makeactive();
+		if (active && !UI::get().get_element<UIBagWindow>())
+			UI::get().emplace<UIBagWindow>();
+	}
+	void UIItemInventory::deactivate()
+	{
+		UIElement::deactivate();
+		if (!active)
+		{
+			if (auto bag = UI::get().get_element<UIBagWindow>())
+				bag->request_close();
 		}
 	}
 
@@ -2365,9 +2455,12 @@ namespace ms
 		{
 			case InventoryType::Id::EQUIP:
 			{
-				if (eqsource == eqslot)
-					if (parent.can_wear_equip(source))
-						EquipItemPacket(source, eqslot, cashitem).dispatch();
+				// 2026-12-06 戒指拖到指定戒位：RING1..4 允许任意目标空戒位，
+				// 不再被find_equipslot的固定首空位锁死（eqsource!=eqslot也放行）。
+				const bool ring_target = eqslot >= EquipSlot::Id::RING1 && eqslot <= EquipSlot::Id::RING4;
+				if ((eqsource == eqslot || ring_target)
+					&& parent.can_wear_equip(source))
+					EquipItemPacket(source, eqslot, cashitem).dispatch();
 
 				Sound(Sound::Name::DRAGEND).play();
 				break;

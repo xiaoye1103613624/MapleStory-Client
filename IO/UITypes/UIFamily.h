@@ -52,6 +52,9 @@ namespace ms
 
 		bool has_assets;
 		Texture backgrnd;
+		// 2026-12-02 A9：Family/RightIcon 特权图标 5 帧（WZ origin 自带定位）
+		Texture right_icon[5];
+		bool has_right_icon = false;
 		FamilyInfoData info;
 		// 原生：标题/横幅名是白字（蓝底上）；数值右对齐黑字。
 		Text banner_label;		// 学院名 / (还没有冒险学院)

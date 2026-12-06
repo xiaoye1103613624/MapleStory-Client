@@ -18,6 +18,7 @@
 #pragma once
 
 #include "../OutPacket.h"
+#include "../../Audio/Audio.h" // 2026-12-02：并行会话 Sound(itemid) 依赖
 
 #include "../../Character/Inventory/Inventory.h"
 #include "../../Data/ItemData.h"
@@ -86,9 +87,11 @@ namespace ms
 	class UnequipItemPacket : public MoveItemPacket
 	{
 	public:
-		UnequipItemPacket(EquipSlot::Id src, int16_t dest)
+		// 2026-11-30 P0：现金装穿戴发镜像槽 -(BP+100)、服务端 EQUIPPED 容器 key=-107；
+		// 卸载必须对称发 -(BP+100)，否则发 -7 查不到 -107 → 静默失败（双击/拖拽卸不下）。
+		UnequipItemPacket(EquipSlot::Id src, int16_t dest, bool cash = false)
 			: MoveItemPacket(InventoryType::Id::EQUIPPED,
-				-static_cast<int16_t>(EquipSlot::wire_bodypart(src)), dest, 1) {}
+				-static_cast<int16_t>(EquipSlot::wire_bodypart(src) + (cash ? 100 : 0)), dest, 1) {}
 	};
 
 	// 宠物装备穿戴：目标为官方 BodyPart 绝对值（21..48），wire 发负槽。
@@ -107,8 +110,8 @@ namespace ms
 	class UnequipPetItemPacket : public MoveItemPacket
 	{
 	public:
-		UnequipPetItemPacket(int16_t bodypart, int16_t dest_equip_slot)
-			: MoveItemPacket(InventoryType::Id::EQUIPPED, -bodypart,
+		UnequipPetItemPacket(int16_t bodypart, int16_t dest_equip_slot, bool cash = false)
+			: MoveItemPacket(InventoryType::Id::EQUIPPED, -(bodypart + (cash ? 100 : 0)),
 				dest_equip_slot, 1) {}
 	};
 

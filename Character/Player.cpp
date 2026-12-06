@@ -353,7 +353,13 @@ namespace ms
 		{
 			if (int32_t cash_itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot + 100))
 			{
-				look.add_equip(visual_item_id(static_cast<int16_t>(slot + 100), cash_itemid));
+				const int32_t visual = visual_item_id(static_cast<int16_t>(slot + 100), cash_itemid);
+				// 2026-12-06: cash戒指按slot落位（与普通戒指对称），避免多枚塌进RING1。
+				const EquipSlot::Id eslot = EquipSlot::by_id(slot);
+				if (eslot >= EquipSlot::Id::RING1 && eslot <= EquipSlot::Id::RING4)
+					look.add_equip_at(visual, eslot);
+				else
+					look.add_equip(visual);
 				return;
 			}
 		}

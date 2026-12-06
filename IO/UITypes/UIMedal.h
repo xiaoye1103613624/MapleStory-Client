@@ -51,7 +51,9 @@ namespace ms
 	private:
 		enum Buttons : uint16_t
 		{
-			BtClose
+			BtClose,
+			BtOK,       // 2026-12-03：细节页"进行挑战"钮（Title/BtOK）
+			BtGiveup    // 2026-12-03：细节页"取消/放弃"钮（Title/BtGiveup）
 		};
 
 		// ctor @0x840170 CreateWnd nWidth:260 nHeight:374（截帧 255x372 为裁切）
@@ -135,6 +137,7 @@ namespace ms
 		int32_t selected = -1;		// view_rows 下标（原生 *(this+370)）
 		int32_t obtained_total = 0;
 		bool detail_open = false;
+		int16_t detail_qid = 0; // 2026-12-03：当前详情勋章任务id
 
 		std::vector<MedalEntry> catalog;
 		std::vector<size_t> view_rows;
@@ -167,6 +170,13 @@ namespace ms
 		bool has_detail_frame = false;
 		Texture title_frame;			// Title/backgrnd 260x374
 		Texture detail_tex;				// Title/backgrnd3 305x373
+		// 2026-12-02 A7：Title 其余真材节点（原只用4类，backgrnd2/4/icon1/2/BtOK 未用）
+		Texture count_bar_tex;			// Title/backgrnd2 254x46 计数条
+		Texture row_bar_tex;			// Title/backgrnd4 227x46 行底背景
+		Texture icon1_tex;				// Title/icon1 36x36
+		Texture icon2_tex;				// Title/icon2
+		bool has_count_bar = false;
+		bool has_row_bar = false;
 		std::vector<Texture> tab_on;	// Title/Tab/enabled/0..4
 		std::vector<Texture> tab_off;	// Title/Tab/disabled/0..4
 

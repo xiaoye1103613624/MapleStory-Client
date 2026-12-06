@@ -41,6 +41,9 @@ namespace ms
 		void doubleclick(Point<int16_t> position) override;
 		bool send_icon(const Icon& icon, Point<int16_t> position) override;
 		void toggle_active() override;
+		// 2026-12-05 单向联动：主背包开→扩展开、关→扩展关。
+		void makeactive() override;
+		void deactivate() override;
 		void remove_cursor() override;
 		Cursor::State send_cursor(bool pressed, Point<int16_t> position) override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;

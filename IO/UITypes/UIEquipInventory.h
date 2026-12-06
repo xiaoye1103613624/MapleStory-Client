@@ -88,7 +88,7 @@ namespace ms
 		class EquipIcon : public Icon::Type
 		{
 		public:
-			EquipIcon(EquipSlot::Id source);
+			EquipIcon(EquipSlot::Id source, bool cash = false);
 
 			void drop_on_stage() const override;
 			void drop_on_equips(EquipSlot::Id slot) const override;
@@ -99,6 +99,7 @@ namespace ms
 
 		private:
 			EquipSlot::Id source;
+			bool cash;  // 2026-11-30：现金装卸载需发镜像 wire -(BP+100)
 		};
 
 		// 宠物装备图标：卸下走 UnequipPetItemPacket（原始负槽）。

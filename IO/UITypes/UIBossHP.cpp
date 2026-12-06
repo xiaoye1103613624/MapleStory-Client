@@ -184,9 +184,10 @@ namespace ms
 			// 2026-12-02 红字信息行：画在血条正下方、整条水平居中。
 			if (!e.info.empty())
 			{
+				// 2026-12-06: info行从bh-2(越出43高底板、多段时被下一条盖住)移入板内bh-16。
 				Point<int16_t> info_pos = pos + Point<int16_t>(
 					backgrnd ? static_cast<int16_t>(backgrnd.width() / 2) : 340,
-					backgrnd ? static_cast<int16_t>(bh - 2) : 40);
+					backgrnd ? static_cast<int16_t>(bh - 16) : 28);
 				e.info.draw(info_pos);
 			}
 

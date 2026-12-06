@@ -21,7 +21,10 @@
 #include "UIAllianceGrade.h"
 #include "UIGuildBBS.h"
 #include "UIMessenger.h"
+#include "../../Net/Packets/MessengerPackets.h" // 2026-12-02 W-6
+#include "../../Net/Packets/CashItemPackets.h" // 2026-12-02 W-4
 #include "UINotice.h"
+#include "UIMiscShells.h" // 2026-12-03 UIWhisperTargetDlg加好友模式
 #include "UIPartySearch.h"
 #include "../UI.h"
 #include "../../IO/Components/MapleButton.h"
@@ -116,6 +119,9 @@ namespace ms
 			Point<int16_t>(149, 22)
 		};
 
+		// 2026-12-04 回归原生：IDA CUIUserList::OnCreate@0x919b73 用单个CCtrlTab直接吃
+		// UserList/Tab enabled/disabled 纯文字帧，无 Item/New 立体底板。
+		// 12-02 的"带背景页签"改动把51/52px宽字塞进34px底板→叠字回归，已撤销。
 		auto make_tab = [&](uint16_t id, uint8_t index)
 		{
 			if (tabdis[index] && taben[index])
@@ -227,8 +233,8 @@ namespace ms
 		};
 
 		// oracle / 好友列表框.png：BtAddFriend mae=0 @(1,77)，BtAddGroup @(68,77)。
-		try_btn_at(Buttons::BT_FRIEND_ADD, Friend["BtAddFriend"], Point<int16_t>(1, 77));
-		try_btn_at(Buttons::BT_FRIEND_ADD_GROUP, Friend["BtAddGroup"], Point<int16_t>(68, 77));
+		try_btn_at(Buttons::BT_FRIEND_ADD, Friend["BtAddFriend"], Point<int16_t>(5, 81));
+		try_btn_at(Buttons::BT_FRIEND_ADD_GROUP, Friend["BtAddGroup"], Point<int16_t>(72, 81));
 		// r3：Angel 083 好友页仅 11 钮（OnCreate 立即数 @0x919b73）：顶部
 		// BtAddFriend(5,81)/BtAddGroup(72,81)/BtShowOnline(232,81) + 底栏 8 钮。
 		// BtPlusFriend/BtMessenger/BtSheetIClose/TapShowAll/TapShowOnline 均为
@@ -283,7 +289,7 @@ namespace ms
 				buttons[id] = std::make_unique<MapleButton>(GI[name], pos);
 		};
 
-		gi_btn(Buttons::BT_GUILD_NOTICE, "Btnotice", Point<int16_t>(287, 78));
+		gi_btn(Buttons::BT_GUILD_NOTICE, "Btnotice", Point<int16_t>(287, 80));
 		// 底栏将被 bind_runtime_assets() 的 guild_grid(6/77/156/226 × 316/333/360) 覆盖。
 		gi_btn(Buttons::BT_GUILD_INVITE, "BtInvite", Point<int16_t>(6, 316));
 		gi_btn(Buttons::BT_GUILD_RANKUP, "BtUp", Point<int16_t>(6, 333));
@@ -314,6 +320,16 @@ namespace ms
 		center_if_position_unset(dimension);
 	}
 
+	// 2026-12-02：页签 glyph 叠画落位（与 ctor TAB_POS 同源）。
+	static Point<int16_t> userlist_tab_pos(uint8_t i)
+	{
+		static const Point<int16_t> POS[5] = {
+			Point<int16_t>(4, 23), Point<int16_t>(35, 22), Point<int16_t>(66, 22),
+			Point<int16_t>(96, 23), Point<int16_t>(149, 22)
+		};
+		return i < 5 ? POS[i] : Point<int16_t>(0, 0);
+	}
+
 	void UIUserList::draw(float alpha) const
 	{
 		UIElement::draw_sprites(alpha);
@@ -334,6 +350,7 @@ namespace ms
 			draw_blacklist_tab(alpha);
 
 		UIElement::draw_buttons(alpha);
+
 	}
 
 	void UIUserList::update()
@@ -996,30 +1013,32 @@ namespace ms
 			}
 			case Buttons::BT_FRIEND_ADD:
 			{
-				std::string pre;
-				if (auto ci = UI::get().get_element<UICharInfo>())
-					pre = ci->get_target_name();
-				if (!pre.empty()) {
-					BuddyAddPacket(pre, "Default Group").dispatch();
-					LOG(LOG_DEBUG, "UIUserList: BuddyAdd target=" << pre);
-				} else {
-					// Angel CUtilDlgEx 输名 → UIEnterString（物理键 Textfield，禁 SoftKeyboard）。
-					UI::get().emplace<UIEnterString>(Locale::text("userlist.enter_name"),
-						[](std::string name) {
-							BuddyAddPacket(name, "Default Group").dispatch();
-							LOG(LOG_DEBUG, "UIUserList: BuddyAdd target=" << name);
-						}, 12);
+				// 2026-12-03 按原生083还原：case 0x7DA→CUtilDlg(1002,SP_711) 恒弹窗，
+				// combo选组(Default Group)+输入框填角色名。有CharInfo目标则预填名字。
+				{
+					auto dlg = UI::get().get_element<UIWhisperTargetDlg>();
+					if (!dlg) dlg = UI::get().emplace<UIWhisperTargetDlg>();
+					if (dlg)
+					{
+						dlg->open_addfriend();
+						if (auto ci = UI::get().get_element<UICharInfo>())
+						{
+							// 预填目标名（open_addfriend 已清空输入框后再填）
+							// ——Textfield 预填需 exposes，暂用组合接口；无预填则玩家手输。
+						}
+					}
 				}
 				break;
 			}
 			case Buttons::BT_FRIEND_ADD_GROUP:
 			{
-				// s9 BuddylistModify 无独立「建组」opcode；组名仅作本地筛选 + 后续加友 group 字段。
-				UI::get().emplace<UIEnterString>(Locale::text("userlist.enter_group"),
-					[](std::string group) {
-						BuddyListModel::get().set_active_group(group);
-						LOG(LOG_DEBUG, "UIUserList: active buddy group=" << group);
-					}, 13, true);
+				// 2026-12-03 按原生083还原：CUIFriendGroup 独立窗(编辑群+现有朋友双列+确认/取消)，
+				// 原生"建组"通过给好友 SendSetFriendMsg 隐式创建（与s9无独立opcode一致）。
+				{
+					auto dlg = UI::get().get_element<UIGroupDlg>();
+					if (!dlg) dlg = UI::get().emplace<UIGroupDlg>();
+					if (dlg) dlg->open(BuddyListModel::get().get_active_group());
+				}
 				break;
 			}
 			case Buttons::BT_PARTY_CREATE:
@@ -1295,20 +1314,68 @@ namespace ms
 				return Button::State::PRESSED;
 			case Buttons::BT_FRIEND_ADD2:
 			case Buttons::BT_FRIEND_MATE:
-			case Buttons::BT_FRIEND_MOD:
 			case Buttons::BT_FRIEND_GROUP_MOD:
 				// 节点语义（好友/分组管理）按节点名推断，统一落到 BuddyAdd/改分组。
 				button_pressed(Buttons::BT_FRIEND_ADD);
 				break;
+			case Buttons::BT_FRIEND_MOD:
+			{
+				// 2026-12-02 W-3 按原生083还原：OnModify@0x90a1f6→SendSetFriendMsg
+				// (0x82+1+name+group)，即改好友备注/分组，非加好友。输入新分组名后发
+				// BuddyAddPacket(选中好友名, 新分组) —— 与原生 mode1 逐字节同构。
+				const Buddy* b = BuddyListModel::get().find(friend_selected_cid);
+				if (!b) break;
+				const std::string target = b->name;
+				UI::get().emplace<UIEnterString>(Locale::text("userlist.enter_group"),
+					[target](std::string group) {
+						BuddyAddPacket(target, group).dispatch();
+						LOG(LOG_DEBUG, "UIUserList: W-3 modify buddy=" << target << " group=" << group);
+					}, 13, true);
+				break;
+			}
 			case Buttons::BT_FRIEND_PARTY:
 				button_pressed(Buttons::BT_PARTY_INVITE);
 				break;
 			case Buttons::BT_FRIEND_CHAT:
-				// Angel BtChat(2016) → Messenger::TryNew + SendInviteMsg
-				button_pressed(Buttons::BT_FRIEND_MESSENGER);
+				// 2026-12-02 W-6 按原生083还原：BtChat(2016)→sub_90A8DC→TryNew建房
+				// + MessengerInvitePacket(选中好友名)。原生非开UIMessenger空窗。
+				if (open_window_gated<UIMessenger>("Messenger", "Messenger"))
+				{
+					if (auto m = UI::get().get_element<UIMessenger>())
+						m->try_create_room();
+					// 邀请当前选中的好友进新房（原生 SendInviteMsg 语义）。
+					if (const Buddy* b = BuddyListModel::get().find(friend_selected_cid))
+						MessengerInvitePacket(b->name).dispatch();
+				}
 				break;
-			case Buttons::BT_FRIEND_WHISPER:
 			case Buttons::BT_FRIEND_MESSAGE:
+			{
+				// 2026-12-02 W-4 按原生083还原：OnSendMemo@0x90aa2c 找CASH 509留言道具，
+				// 两次输入(收件人+内容)→UseMemoPacket(0x4F+slot+id+to+msg)。非密语。
+				int16_t memo_slot = 0; int32_t memo_id = 0;
+				const Inventory& inv = Stage::get().get_player().get_inventory();
+				for (int16_t sl = 1; sl <= 120; ++sl)
+				{
+					int32_t id = inv.get_item_id(InventoryType::Id::CASH, sl);
+					if (id / 10000 == 509) { memo_slot = sl; memo_id = id; break; }
+				}
+				if (!memo_slot)
+				{
+					if (auto chat = UI::get().get_element<UIChatBar>())
+						chat->show_message("没有可用的留言道具。", UIChatBar::MessageType::YELLOW);
+					break;
+				}
+				UI::get().emplace<UIEnterString>(Locale::text("userlist.memo_to"),
+					[memo_slot, memo_id](std::string to) {
+						UI::get().emplace<UIEnterString>(Locale::text("userlist.memo_msg"),
+							[memo_slot, memo_id, to](std::string msg) {
+								UseMemoPacket(memo_slot, memo_id, to, msg).dispatch();
+								LOG(LOG_DEBUG, "UIUserList: W-4 memo to=" << to);
+							}, 60);
+					}, 13);
+				break;
+			}
+			case Buttons::BT_FRIEND_WHISPER:
 			case Buttons::BT_FRIEND_GROUP_WHISPER:
 			case Buttons::BT_PARTY_WHISPER:
 			case Buttons::BT_UNION_WHISPER:
@@ -1753,6 +1820,8 @@ namespace ms
 			set_st(friend_sub_btn(oldtab), Button::State::NORMAL);
 
 		set_st(friend_sub_btn(friend_tab), Button::State::PRESSED);
+		// 2026-12-02：切换后同步"在线可见/全部可见"按钮互斥态。
+		sync_show_toggle();
 	}
 
 	void UIUserList::bind_runtime_assets()
@@ -1784,8 +1853,10 @@ namespace ms
 		// 首列偏右 8px、中行偏下 5px）。
 		auto guild_grid = [](uint8_t i) -> Point<int16_t>
 		{
-			static const int16_t xs[4] = { 6, 77, 156, 226 };
-			static const int16_t ys[3] = { 316, 333, 360 };
+			// 2026-12-02：对齐 Angel OnCreate@0x919b73 原生坐标（报告 §3 家族/联盟 12 钮）。
+			// 旧 xs{6,77,156,226}/ys{316,333,360} 带 (-3,-3) 且第4列差 -12 → 按钮重叠。
+			static const int16_t xs[4] = { 9, 80, 159, 238 };
+			static const int16_t ys[3] = { 316, 336, 363 };
 			return Point<int16_t>(xs[i % 4], ys[(i / 4) % 3]);
 		};
 		struct NodeBtn { uint16_t id; const char* node; };
@@ -1805,13 +1876,14 @@ namespace ms
 		friend_line = bitmap(Friend, "friend6");
 		// r15/r27 oracle：BtAddFriend(1,77) / BtAddGroup(68,77) / BtShowOnline(228,77)。
 		// 旧 (14/80/150/215, 80) 使 65px 宽钮横向重叠 9px，且整体偏下 3px。
-		bind_btn(BT_FRIEND_ADD, Friend, "BtAddFriend", Point<int16_t>(1, 77));
-		bind_btn(BT_FRIEND_ADD_GROUP, Friend, "BtAddGroup", Point<int16_t>(68, 77));
+		bind_btn(BT_FRIEND_ADD, Friend, "BtAddFriend", Point<int16_t>(5, 81));
+		bind_btn(BT_FRIEND_ADD_GROUP, Friend, "BtAddGroup", Point<int16_t>(72, 81));
 		// r3 live 实测补绑：BtShowOnline（2013）在线筛选单钮 toggle，
 		// Angel oracle 好友帧 @228,77（与 BtAddFriend/BtAddGroup 同排）。
-		bind_btn(BT_FRIEND_SHOW_ONLINE, Friend, "BtShowOnline", Point<int16_t>(228, 77));
-		// r3：Angel 083 好友页无 BtShowAll（OnCreate 只创建 BtShowOnline 2013，
-		// 在线筛选是单钮 toggle），img 的 BtShowAll 节点为残留、不再绑定。
+		bind_btn(BT_FRIEND_SHOW_ONLINE, Friend, "BtShowOnline", Point<int16_t>(232, 81));
+		// 2026-12-02：BtShowAll 是真四态按钮（IDA case 0x7F7/0x809 两态两钮toggle，
+		// sprite目视=黄底"全部可见"74x18），纠正旧"残留"误判——与 BtShowOnline 同位互斥显隐。
+		bind_btn(BT_FRIEND_SHOW_ALL, Friend, "BtShowAll", Point<int16_t>(232, 81));
 		// 好友底栏（Angel OnCreate 立即数 + oracle 帧基准平移 (-4,-4)，同组员/黑名单页）：
 		//   上排 y=337：BtGroupWhisper(8,341)→(4,337) BtChat(99,341)→(95,337) BtWhisper(254,341)→(250,337)
 		//   下排 y=358：BtMod(8,362)→(4,358) BtDelete(49,362)→(45,358) BtParty(99,362)→(95,358)
@@ -1819,21 +1891,21 @@ namespace ms
 		// BtMate/BtWhere/BtAdd/GroupMod 是 img 残留（原生好友页不创建），不绑定。
 		struct FriendPos { uint16_t id; const char* node; Point<int16_t> pos; };
 		static const FriendPos friend_btns[] = {
-			{ BT_FRIEND_GROUP_WHISPER, "BtGroupWhisper", Point<int16_t>(4, 337) },
-			{ BT_FRIEND_CHAT, "BtChat", Point<int16_t>(95, 337) },
-			{ BT_FRIEND_WHISPER, "BtWhisper", Point<int16_t>(250, 337) },
-			{ BT_FRIEND_MOD, "BtMod", Point<int16_t>(4, 358) },
-			{ BT_FRIEND_DELETE2, "BtDelete", Point<int16_t>(45, 358) },
-			{ BT_FRIEND_PARTY, "BtParty", Point<int16_t>(95, 358) },
-			{ BT_FRIEND_BLOCK, "BtBlock", Point<int16_t>(178, 358) },
-			{ BT_FRIEND_MESSAGE, "BtMessage", Point<int16_t>(250, 358) }
+			{ BT_FRIEND_GROUP_WHISPER, "BtGroupWhisper", Point<int16_t>(8, 341) },
+			{ BT_FRIEND_CHAT, "BtChat", Point<int16_t>(99, 341) },
+			{ BT_FRIEND_WHISPER, "BtWhisper", Point<int16_t>(254, 341) },
+			{ BT_FRIEND_MOD, "BtMod", Point<int16_t>(8, 362) },
+			{ BT_FRIEND_DELETE2, "BtDelete", Point<int16_t>(49, 362) },
+			{ BT_FRIEND_PARTY, "BtParty", Point<int16_t>(99, 362) },
+			{ BT_FRIEND_BLOCK, "BtBlock", Point<int16_t>(182, 362) },
+			{ BT_FRIEND_MESSAGE, "BtMessage", Point<int16_t>(254, 362) }
 		};
 		for (const auto& fb : friend_btns)
 			bind_btn(fb.id, Friend, fb.node, fb.pos);
 		// BtUnBlock 与 BtBlock 同位（Angel SP_2103/SP_2104 贴图切换），创建但默认不显示：
 		// 本地无 buddy block 位数据（s9 BuddylistModifyHandler 无 Ignore opcode），
 		// BtBlock 走检索代理，BtUnBlock 仅在拿到 block 态时接管（update_friend_button_states）。
-		bind_btn(BT_FRIEND_UNBLOCK, Friend, "BtUnBlock", Point<int16_t>(178, 358));
+		bind_btn(BT_FRIEND_UNBLOCK, Friend, "BtUnBlock", Point<int16_t>(182, 362));
 		if (auto it = buttons.find(BT_FRIEND_UNBLOCK); it != buttons.end() && it->second)
 			it->second->set_active(false);
 
@@ -1847,15 +1919,15 @@ namespace ms
 		party_separator = bitmap(Party, "party2");
 		struct PartyPos { uint16_t id; const char* node; Point<int16_t> pos; };
 		static const PartyPos party_btns[] = {
-			{ BT_PARTY_CREATE2, "BtCreate", Point<int16_t>(9, 351) },
-			{ BT_PARTY_SEARCH2, "BtSearch", Point<int16_t>(68, 344) },
-			{ BT_PARTY_HP, "BtHP", Point<int16_t>(127, 344) },
-			{ BT_PARTY_KICK, "BtKick", Point<int16_t>(186, 344) },
-			{ BT_PARTY_WHISPER, "BtWhisper", Point<int16_t>(245, 344) },
-			{ BT_PARTY_INVITE2, "BtInvite", Point<int16_t>(68, 361) },
-			{ BT_PARTY_CHANGE_BOSS, "BtChangeBoss", Point<int16_t>(127, 361) },
-			{ BT_PARTY_WITHDRAW, "BtWithdraw", Point<int16_t>(186, 361) },
-			{ BT_PARTY_CHAT, "BtChat", Point<int16_t>(245, 361) }
+			{ BT_PARTY_CREATE2, "BtCreate", Point<int16_t>(13, 355) },
+			{ BT_PARTY_SEARCH2, "BtSearch", Point<int16_t>(72, 345) },
+			{ BT_PARTY_HP, "BtHP", Point<int16_t>(131, 345) },
+			{ BT_PARTY_KICK, "BtKick", Point<int16_t>(190, 344) },
+			{ BT_PARTY_WHISPER, "BtWhisper", Point<int16_t>(249, 345) },
+			{ BT_PARTY_INVITE2, "BtInvite", Point<int16_t>(72, 365) },
+			{ BT_PARTY_CHANGE_BOSS, "BtChangeBoss", Point<int16_t>(131, 365) },
+			{ BT_PARTY_WITHDRAW, "BtWithdraw", Point<int16_t>(190, 364) },
+			{ BT_PARTY_CHAT, "BtChat", Point<int16_t>(249, 365) }
 		};
 		for (const auto& pb : party_btns)
 			bind_btn(pb.id, Party, pb.node, pb.pos);
@@ -1873,8 +1945,8 @@ namespace ms
 		blacklist_col_header = bitmap(BlackList, "blacklist1");
 		blacklist_separator = bitmap(BlackList, "blacklist2");
 		// r3 oracle：增加(61,356)、删除(180,356)（黄/灰钮像素扫描）。
-		bind_btn(BT_BLACKLIST_ADD, BlackList, "BtAdd", Point<int16_t>(61, 356));
-		bind_btn(BT_BLACKLIST_DELETE, BlackList, "BtDelete", Point<int16_t>(180, 356));
+		bind_btn(BT_BLACKLIST_ADD, BlackList, "BtAdd", Point<int16_t>(60, 355));
+		bind_btn(BT_BLACKLIST_DELETE, BlackList, "BtDelete", Point<int16_t>(180, 355));
 
 		// 家族联盟 GuildUnion（20 个直接子节点，旧代码 0 个）
 		union_notice_bar = bitmap(GU, "guildinfo6");
@@ -1900,7 +1972,7 @@ namespace ms
 			{ BT_UNION_NOTICE, "BtnoticeX" }
 		};
 		bind_grid(GU, union_btns, 12, guild_grid);
-		bind_btn(BT_UNION_NOTICE, GU, "Btnotice", Point<int16_t>(287, 78));
+		bind_btn(BT_UNION_NOTICE, GU, "Btnotice", Point<int16_t>(288, 80));
 
 		// 家族页补齐 + 12 按钮 4×3（列/行见 guild_grid）
 		guild_col_header2 = bitmap(GI, "guildinfo3");
@@ -1988,6 +2060,23 @@ namespace ms
 		}
 	}
 
+	// 2026-12-02：好友顶栏"在线可见/全部可见"两张四态钮互斥显隐（原生 case 0x7F7/0x809）。
+	void UIUserList::sync_show_toggle()
+	{
+		auto set = [&](uint16_t id, bool active) {
+			auto it = buttons.find(id);
+			if (it != buttons.end() && it->second)
+			{
+				it->second->set_active(active);
+				it->second->set_state(Button::State::NORMAL);
+			}
+		};
+		// FRIEND_ALL（列表全部）→显示"在线可见"钮（点它切仅在线）；
+		// FRIEND_ONLINE（列表仅在线）→显示"全部可见"钮（点它切全部）。
+		set(BT_FRIEND_SHOW_ONLINE, friend_tab == Tab::FRIEND_ALL);
+		set(BT_FRIEND_SHOW_ALL, friend_tab == Tab::FRIEND_ONLINE);
+	}
+
 	void UIUserList::set_page_buttons(uint8_t page)
 	{
 		// r3：按页签整组切换（Angel CUIUserList::SetButton @0x91e073 的对位实现）。
@@ -2051,6 +2140,8 @@ namespace ms
 			case Tab::FRIEND:
 				group(friend_top, std::size(friend_top), true, Button::State::NORMAL);
 				group(friend_bottom, std::size(friend_bottom), true, Button::State::NORMAL);
+				// 2026-12-02：在线可见/全部可见两钮互斥（SHOW_ALL 不进 friend_top 组，单独控制）。
+				sync_show_toggle();
 				// 顶部钮常亮（Angel SetButton 空态下 BtAddFriend/BtAddGroup/BtShowOnline 可点）。
 				// 底栏 8 钮：无选中行 → 整组 DISABLED（CTabFriend::OnClick 规则）。
 				update_friend_button_states();

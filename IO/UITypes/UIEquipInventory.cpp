@@ -396,13 +396,16 @@ namespace ms
 		{
 			size_t n = 0;
 			const int16_t* parts = PetBodyPart::tab_parts(current_pet_tab_index(), n);
-			for (size_t i = 0; parts && i < n && i < PetBodyPart::CELL_COUNT; i++)
+			// 2026-12-05 按BP固定格位（原生sub_8011FA），不再用CELLS[i]序号。
+			for (size_t i = 0; parts && i < n; i++)
 			{
-				auto it = pet_icons.find(parts[i]);
+				const int16_t bp = parts[i];
+				auto it = pet_icons.find(bp);
 				if (it == pet_icons.end() || !it->second)
 					continue;
-				Point<int16_t> cell = pet_panel_pos
-					+ Point<int16_t>(PetBodyPart::CELLS[i].x, PetBodyPart::CELLS[i].y);
+				const PetBodyPart::Cell* c = PetBodyPart::cell_for(bp);
+				if (!c) continue;
+				Point<int16_t> cell = pet_panel_pos + Point<int16_t>(c->x, c->y);
 				it->second->set_cell(cell);
 				it->second->draw_at(android_panel_open ? android_panel_pos : position);
 			}
@@ -647,7 +650,12 @@ namespace ms
 			if (pbp != 0 && pet_equipped_itemid(pbp) > 0)
 			{
 				if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-					UnequipPetItemPacket(pbp, freeslot).dispatch();
+				{
+					// 2026-12-05: cash宠装发镜像槽-(bp+100),卸下必须同口径否则服务端找不到槽。
+					const bool cash = inventory.get_item_id(InventoryType::Id::EQUIPPED,
+						PetBodyPart::cash_mirror(pbp)) != 0;
+					UnequipPetItemPacket(pbp, freeslot, cash).dispatch();
+				}
 				return;
 			}
 		}
@@ -969,7 +977,7 @@ namespace ms
 	bool UIEquipInventory::pet_slot_available() const
 	{
 		// Angel 083：CUIPetEquip::OnMouseMove 用 GetItem(...,-100-v6) 取宠物装备、
-		// dword_BED5A0+960/+964 判宠物数量；本端等价数据 = Player→Char::get_pet(tab)
+		// 原生Draw按this[360]当前页逐只判装备格空(IDA sub_801474);+960/+964是HP/MP药道具ID非宠物数量;本端等价=Player→Char::get_pet(tab)
 		// 的 itemid（0 = 该页未召唤）。当前页没有宠物 → 该页所有宠物格不可用转粉。
 		// pet_tab 为 0xFFFF（从未点过页签）时，若角色一只宠物都没有也视为不可用态。
 		const auto& player = Stage::get().get_player();
@@ -1025,7 +1033,20 @@ namespace ms
 		{
 			uint16_t tab = pet_tab;
 			if (tab < Buttons::BT_PET_TAB0 || tab >= Buttons::BT_PET_TABE)
+			{
+				// 2026-12-05: 首开自动切到第一只已召唤宠物的页签，避免召唤宠物2却停宠物1空页。
+				const auto& pl = Stage::get().get_player();
 				tab = Buttons::BT_PET_TAB0;
+				for (uint8_t i = 0; i < 3; ++i)
+				{
+					if (pl.get_pet(i).get_itemid() > 0)
+					{
+						tab = static_cast<uint16_t>(Buttons::BT_PET_TAB0 + i);
+						break;
+					}
+				}
+			}
+			// 2026-12-06: 恢复被误删的首开load——change_pet_tab内部会load_pet_icons()。
 			change_pet_tab(tab);
 		}
 		else
@@ -1147,14 +1168,16 @@ namespace ms
 
 		// 2026-11-26：命中区与绘制同源 —— 机器人栏展开时宠物挂在机器人 UI 上。
 		const Point<int16_t> host = android_panel_open ? android_panel_pos : position;
-		for (size_t i = 0; i < n && i < PetBodyPart::CELL_COUNT; i++)
+		for (size_t i = 0; i < n; i++)
 		{
-			Point<int16_t> cell = pet_panel_pos
-				+ Point<int16_t>(PetBodyPart::CELLS[i].x, PetBodyPart::CELLS[i].y);
+			const int16_t bp = parts[i];
+			const PetBodyPart::Cell* c = PetBodyPart::cell_for(bp);
+			if (!c) continue;
+			Point<int16_t> cell = pet_panel_pos + Point<int16_t>(c->x, c->y);
 			Rectangle<int16_t> rect(host + cell,
 				host + cell + Point<int16_t>(Icon::cell_width, Icon::cell_height));
 			if (rect.contains(cursorpos))
-				return parts[i];
+				return bp;
 		}
 		return 0;
 	}
@@ -1242,7 +1265,12 @@ namespace ms
 		}
 
 		if (slot > 0)
-			UnequipPetItemPacket(bodypart, slot).dispatch();
+		{
+			// 2026-12-05 cash镜像槽卸下同口径。
+			// PetEquipIcon嵌套类无外层inventory，用Stage权威数据判断cash镜像槽。
+			const bool cash = Stage::get().get_player().get_inventory().get_item_id(InventoryType::Id::EQUIPPED, PetBodyPart::cash_mirror(bodypart)) != 0;
+			UnequipPetItemPacket(bodypart, slot, cash).dispatch();
+		}
 		return true;
 	}
 }

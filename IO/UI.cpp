@@ -122,9 +122,7 @@ namespace ms
 		}
 		else if (id == State::CASHSHOP)
 		{
-			// 与 SetCashShopHandler::transition 双保险：任何入口切到全屏商城都落 800×600。
-			ResolutionTiers::apply_viewsize(
-				ResolutionTiers::CASHSHOP_W, ResolutionTiers::CASHSHOP_H);
+			// 2026-12-04：不改分辨率——商城作为浮层居中于当前视口（对齐参考端/原生）。
 		}
 
 		switch (id)
@@ -336,8 +334,15 @@ namespace ms
 
 				// Android soft-keyboard: chars arrive via TEXT_INPUT; skip KEY TEXT
 				// to avoid double-insert. Desktop uses KEY_DOWN ASCII (IME disabled).
-				if (mapping.type == KeyType::Id::TEXT && Window::get().text_input_active())
+				// 2026-12-03 真机修复：ENTER(RETURN)即使开了 IME(text_input_active)也必须
+				// 送到 Textfield 的 onreturn——否则预览发言/聊天输入回车无法提交
+				// （get_text_mapping 把 ENTER 映射成 TEXT，被下面的跳过吞掉）。
+				const bool is_return = (mapping.action == KeyAction::Id::RETURN);
+				if (mapping.type == KeyType::Id::TEXT && Window::get().text_input_active() && !is_return)
 					;
+				else if (is_return)
+					// 强制走 ACTION/RETURN，Textfield 的 onreturn 只在该分支处理。
+					focusedtextfield->send_key(KeyType::Id::ACTION, KeyAction::Id::RETURN, pressed);
 				else
 					focusedtextfield->send_key(mapping.type, mapping.action, pressed);
 			}
@@ -491,6 +496,7 @@ namespace ms
 					types.emplace_back(UIElement::Type::CONTEXTMENU);
 					types.emplace_back(UIElement::Type::REPORT);
 					types.emplace_back(UIElement::Type::NOTICE);
+					types.emplace_back(UIElement::Type::NOTICE_OK); // 2026-12-05
 					types.emplace_back(UIElement::Type::QUICKSLOTCONFIG);
 					types.emplace_back(UIElement::Type::KEYCONFIG);
 					types.emplace_back(UIElement::Type::CHAT);
@@ -541,6 +547,9 @@ namespace ms
 				types.emplace_back(UIElement::Type::SCROLLQUALITY);
 				// 2026-11-26 装备继承窗：Esc 交由 UIInheritance::send_key 关闭。
 				types.emplace_back(UIElement::Type::INHERITANCE);
+				// 【G3】2026-12-04 统一强化面板：Esc 交由 UIEnchantUnified::send_key 关闭，
+				// 此前漏登记导致 Esc 落到全局兜底开目录（FULL-AUDIT.md:19）。
+				types.emplace_back(UIElement::Type::ENCHANTUNIFIED);
 				}
 				else if (enter)
 				{
@@ -549,6 +558,7 @@ namespace ms
 
 					// Game
 					types.emplace_back(UIElement::Type::NOTICE);
+					types.emplace_back(UIElement::Type::NOTICE_OK); // 2026-12-05
 				}
 				else if (tab)
 				{
@@ -675,7 +685,12 @@ namespace ms
 			// 文本输入，改走 KEY_DOWN ASCII 通路；需要中文 IME 的字段仍保留
 			// StartTextInput，由 send_text() 送 UTF-8。
 			if (focusedtextfield->accepts_unicode())
-				Window::get().begin_ascii_text_input();
+			{
+				const auto b = focusedtextfield->get_bounds();
+				Window::get().begin_ascii_text_input(
+					static_cast<int16_t>(b.left()), static_cast<int16_t>(b.top()),
+					static_cast<int16_t>(b.width()), static_cast<int16_t>(b.height()));
+			}
 			else
 				Window::get().end_ascii_text_input();
 		}

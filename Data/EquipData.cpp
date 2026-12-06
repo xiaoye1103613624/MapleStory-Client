@@ -304,6 +304,8 @@ namespace ms
 			// çš„ type_name(WEAPON)ï¼Œä¸è¦†ç›–æˆ CASH/NONEã€‚
 			if (const char* hi = high_version_weapon_type(id))
 				type = hi;
+			else
+				type = "WEAPON"; // 2026-12-06 ¸ß°æ±¾Òì³£¶ÎÖĞĞÔ¶µµ×,²»ÔÙÎóµ¼³Éµ¥ÊÖ½£
 		}
 		else
 		{

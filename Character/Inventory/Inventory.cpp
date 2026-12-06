@@ -113,20 +113,20 @@ namespace ms
 		slotmaxima[type] = slotmax;
 	}
 
-	void Inventory::add_item(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, uint16_t count, const std::string& owner, int16_t flags)
+	void Inventory::add_item(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, uint16_t count, const std::string& owner, int16_t flags, int64_t cash_id)
 	{
 		items.emplace(
 			std::piecewise_construct,
-			std::forward_as_tuple(add_slot(invtype, slot, item_id, count, cash)),
+			std::forward_as_tuple(add_slot(invtype, slot, item_id, count, cash, cash_id)),
 			std::forward_as_tuple(item_id, expire, owner, flags)
 			);
 	}
 
-	void Inventory::add_pet(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, const std::string& name, int8_t level, int16_t closeness, int8_t fullness, int64_t unique_id, uint16_t attribute)
+	void Inventory::add_pet(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, const std::string& name, int8_t level, int16_t closeness, int8_t fullness, int64_t unique_id, uint16_t attribute, int64_t cash_id)
 	{
 		pets.emplace(
 			std::piecewise_construct,
-			std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash)),
+			std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash, cash_id)),
 			std::forward_as_tuple(item_id, expire, name, level, closeness, fullness, unique_id, attribute)
 			);
 	}
@@ -144,11 +144,11 @@ namespace ms
 		return {};
 	}
 
-	void Inventory::add_equip(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, const std::string& owner, int16_t flag, uint8_t ilevel, uint16_t iexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id, int16_t soul_id, uint8_t star_force, int16_t bp3, uint8_t pot_state, uint8_t add_state, int64_t limit_break, int64_t add_limit_point, int32_t add_limit_num, uint8_t flame_marker, int16_t nstr, int16_t ndex, int16_t nint, int16_t nluk, int16_t nhp, int16_t nmp, int16_t nwatk, int16_t nmatk, int16_t nwdef, int16_t nmdef, int16_t nacc, int16_t navoid, int16_t nhands, int16_t nspeed, int16_t njump, int16_t nbossdamage, int16_t nignorepdr, int16_t ntotaldamage, int16_t nallstat, int32_t anvil_item_id)
+	void Inventory::add_equip(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, const std::string& owner, int16_t flag, uint8_t ilevel, uint16_t iexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id, int16_t soul_id, uint8_t star_force, int16_t bp3, uint8_t pot_state, uint8_t add_state, int64_t limit_break, int64_t add_limit_point, int32_t add_limit_num, uint8_t flame_marker, int16_t nstr, int16_t ndex, int16_t nint, int16_t nluk, int16_t nhp, int16_t nmp, int16_t nwatk, int16_t nmatk, int16_t nwdef, int16_t nmdef, int16_t nacc, int16_t navoid, int16_t nhands, int16_t nspeed, int16_t njump, int16_t nbossdamage, int16_t nignorepdr, int16_t ntotaldamage, int16_t nallstat, int32_t anvil_item_id, int64_t cash_id)
 	{
 		equips.emplace(
 			std::piecewise_construct,
-			std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash)),
+			std::forward_as_tuple(add_slot(invtype, slot, item_id, 1, cash, cash_id)),
 			std::forward_as_tuple(item_id, expire, owner, flag, slots, level, stats, ilevel, iexp, vicious, p1, p2, p3, bp1, bp2, spark_id, soul_id, star_force, bp3, pot_state, add_state, limit_break, add_limit_point, add_limit_num, flame_marker, nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef, nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat, anvil_item_id)
 			);
 	}
@@ -192,10 +192,10 @@ namespace ms
 			remove(secondtype, secondslot);
 	}
 
-	int32_t Inventory::add_slot(InventoryType::Id type, int16_t slot, int32_t item_id, int16_t count, bool cash)
+	int32_t Inventory::add_slot(InventoryType::Id type, int16_t slot, int32_t item_id, int16_t count, bool cash, int64_t cash_id)
 	{
 		running_uid++;
-		inventories[type][slot] = { running_uid, item_id, count, cash };
+		inventories[type][slot] = { running_uid, item_id, count, cash, cash_id };
 
 		return running_uid;
 	}
@@ -435,6 +435,12 @@ namespace ms
 			return iter->second.item_id;
 		else
 			return 0;
+	}
+
+	int64_t Inventory::get_cash_id(InventoryType::Id type, int16_t slot) const
+	{
+		auto iter = inventories[type].find(slot);
+		return iter != inventories[type].end() ? iter->second.cash_id : 0;
 	}
 
 	Optional<const Equip> Inventory::get_equip(InventoryType::Id type, int16_t slot) const

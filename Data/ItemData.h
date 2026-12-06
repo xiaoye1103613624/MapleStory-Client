@@ -38,6 +38,8 @@ namespace ms
 		bool is_unsellable() const;
 		// Returns whether the item is a cash item or not
 		bool is_cashitem() const;
+		// 2026-12-03：WZ noMoveToLocker（SP_2038）——不可放入现金储物箱（原生SP_2507）。
+		bool is_no_move_to_locker() const;
 		// Returns whether the item was loaded correctly
 		explicit operator bool() const;
 
@@ -96,6 +98,7 @@ namespace ms
 		bool unique;
 		bool unsellable;
 		bool cashitem;
+		bool no_move_to_locker = false; // 2026-12-03
 		// Wave 2a：Item info 节点存在 mob 子表 = 召唤袋（构造期解析一次）。
 		bool summonbag;
 		bool scripted = false;

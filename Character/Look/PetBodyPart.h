@@ -37,6 +37,24 @@ namespace ms
 
 		inline constexpr size_t CELL_COUNT = sizeof(CELLS) / sizeof(CELLS[0]);
 
+		// 2026-12-05 原生sub_8011FA格位映射（IDA dword_BE2260实读）：每个BP有固定格坐标，
+		// 三页共用9格物理布局；不是"tab内第几个BP"→CELLS[i]（那是错位的根因）。
+		struct BPCell { int16_t bp; Cell cell; };
+		inline constexpr BPCell BP_CELLS[] = {
+			{14,{112,77}}, {21,{79,110}}, {29,{112,110}}, {22,{13,44}}, {23,{46,44}},
+			{26,{79,77}},  {27,{13,110}}, {28,{46,77}},   {46,{13,77}},
+			{30,{112,77}}, {31,{79,110}}, {32,{112,110}}, {33,{13,44}}, {34,{46,44}},
+			{35,{79,77}},  {36,{13,110}}, {37,{46,77}},   {47,{13,77}},
+			{38,{112,77}}, {39,{79,110}}, {40,{112,110}}, {41,{13,44}}, {42,{46,44}},
+			{43,{79,77}},  {44,{13,110}}, {45,{46,77}},   {48,{13,77}},
+		};
+		inline const Cell* cell_for(int16_t bp)
+		{
+			for (const auto& e : BP_CELLS)
+				if (e.bp == bp) return &e.cell;
+			return nullptr; // BP24/25等原生无命中格位
+		}
+
 		inline bool is_pet_bodypart(int16_t bp)
 		{
 			// 133 = cash 2 号宠拾取袋（S10）；勿与角色口袋 BP33 混淆。
@@ -74,6 +92,44 @@ namespace ms
 			if (!parts || index >= n)
 				return 0;
 			return parts[index];
+		}
+
+		// 2026-12-04 IDA Angel is_correct_bodypart@0x460358 的180-183号段表复刻。
+		// 只取落在本端TAB集合内的值（跳过14/30不在集合、33本端=角色口袋）。
+		inline int16_t select_in_table(const int16_t* vals, size_t n)
+		{
+			for (size_t i = 0; i < n; ++i)
+				if (vals[i] != 33 && is_pet_bodypart(vals[i]))
+					return vals[i];
+			return 0;
+		}
+		inline int16_t slot_for_item(int32_t itemid)
+		{
+			const int32_t prefix = itemid / 10000;
+			switch (prefix)
+			{
+			case 180:
+				if (itemid == 1802100) { static const int16_t v[] = {21,31,39}; return select_in_table(v, 3); }
+				{ static const int16_t v[] = {14,30,38}; return select_in_table(v, 3); }
+			case 182:
+				{ static const int16_t v[] = {21,31,39}; return select_in_table(v, 3); }
+			case 183:
+				{ static const int16_t v[] = {29,32,40}; return select_in_table(v, 3); }
+			case 181:
+				switch (itemid)
+				{
+				case 1812000: { static const int16_t v[] = {23,34,42}; return select_in_table(v, 3); }
+				case 1812001: { static const int16_t v[] = {22,33,41}; return select_in_table(v, 3); }
+				case 1812002: return 24;
+				case 1812003: return 25;
+				case 1812004: { static const int16_t v[] = {26,35,43}; return select_in_table(v, 3); }
+				case 1812005: { static const int16_t v[] = {27,36,44}; return select_in_table(v, 3); }
+				case 1812006: { static const int16_t v[] = {28,37,45}; return select_in_table(v, 3); }
+				case 1812007: { static const int16_t v[] = {46,47,48}; return select_in_table(v, 3); }
+				default: return 0;
+				}
+			default: return 0;
+			}
 		}
 	}
 }

@@ -132,6 +132,15 @@ namespace ms
 	{
 		iconbase_box.draw(pos);
 
+		// 2026-12-06: 现金道具右下角标。
+		const ItemData& tip_idata = ItemData::get(itemid);
+		if (tip_idata && tip_idata.is_cashitem())
+		{
+			static const Texture cashmark = nl::nx::UI["CashShop.img"]["CashItem"]["0"];
+			if (cashmark.is_valid())
+				cashmark.draw(pos + Point<int16_t>(ICON_BOX_SIZE, ICON_BOX_SIZE));
+		}
+
 		if (!itemicon.is_valid())
 			return;
 
@@ -153,6 +162,7 @@ namespace ms
 		);
 
 		itemicon.draw(DrawArgument(iconpos, s, s));
+
 	}
 
 	void ItemTooltip::draw(Point<int16_t> pos) const

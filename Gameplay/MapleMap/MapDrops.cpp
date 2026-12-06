@@ -199,4 +199,28 @@ namespace ms
 
 		return { 0, {} };
 	}
+
+	// 2026-12-04 宠物拾取：独立通道，不读 lootenabled，按位置+半径取最近。
+	MapDrops::Loot MapDrops::find_pet_loot_at(Point<int16_t> pos, int16_t radius)
+	{
+		const int32_t r = radius > 0 ? radius : 30;
+		const int32_t radius_sq = r * r;
+		int32_t best_sq = 2147483647;
+		Loot best = { 0, {} };
+		for (auto& mmo : drops)
+		{
+			Optional<const Drop> drop = mmo.second.get();
+			if (!drop || !drop->is_pickable())
+				continue;
+			Point<int16_t> dpos = drop->get_position();
+			const int32_t dx = static_cast<int32_t>(dpos.x() + 16) - pos.x(); // MinMS 几何中心+16
+			const int32_t dy = static_cast<int32_t>(dpos.y() + 16) - pos.y();
+			const int32_t d2 = dx * dx + dy * dy;
+			if (d2 > radius_sq || d2 >= best_sq)
+				continue;
+			best_sq = d2;
+			best = { mmo.first, dpos };
+		}
+		return best;
+	}
 }

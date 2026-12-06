@@ -38,15 +38,17 @@ namespace ms
 
 		enum class Mode : uint8_t
 		{
-			Text,  // 自由文本（默认）：明文/最短 1/允许键盘输入。普通热键软键盘一律走此模式。
-			Pic    // 二级密码：密文掩码/最短 6/check_pic/仅鼠标点键。所有 PIC 调用方须显式传此值。
+			Text,          // 自由文本（默认）：明文/最短 1/允许键盘输入。普通热键软键盘一律走此模式。
+			TextNoPanel,   // 2026-11-30：仅输入框+关闭钮，不画键帽面板（纯物理键盘输入，喇叭等用）。
+			Pic            // 二级密码：密文掩码/最短 6/check_pic/仅鼠标点键。所有 PIC 调用方须显式传此值。
 		};
 
 		static constexpr Type TYPE = UIElement::Type::SOFTKEYBOARD;
 		static constexpr bool FOCUSED = true;
 		static constexpr bool TOGGLED = false;
 
-		UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text, Point<int16_t> tooltip_pos, Mode mode = Mode::Text);
+		// 2026-11-30：普通文本输入默认不画键帽面板（TextNoPanel）；PIC 调用点显式传 Mode::Pic。
+		UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text, Point<int16_t> tooltip_pos, Mode mode = Mode::TextNoPanel);
 		UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text, Mode mode);
 		UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text);
 		UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback);

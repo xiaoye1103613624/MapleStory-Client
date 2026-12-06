@@ -53,6 +53,24 @@ namespace ms
 		clothes[slot] = &cloth;
 	}
 
+	// 2026-12-06 多戒指落位：复用cloth_cache，但落位用传入slot而非cloth.get_eqslot()。
+	// 只对RING族调用；其它装备维持add_equip原逻辑（wire槽号==get_eqslot，无回归）。
+	void CharEquips::add_equip_at(int32_t itemid, EquipSlot::Id slot, const BodyDrawInfo& drawinfo)
+	{
+		if (itemid <= 0)
+			return;
+		auto iter = cloth_cache.find(itemid);
+		if (iter == cloth_cache.end())
+		{
+			iter = cloth_cache.emplace(
+				std::piecewise_construct,
+				std::forward_as_tuple(itemid),
+				std::forward_as_tuple(itemid, drawinfo)
+				).first;
+		}
+		clothes[slot] = &(iter->second);
+	}
+
 	void CharEquips::remove_equip(EquipSlot::Id slot)
 	{
 		clothes[slot] = nullptr;

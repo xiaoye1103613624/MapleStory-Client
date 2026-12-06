@@ -712,6 +712,7 @@ namespace ms
 		static constexpr int16_t MESO_MAGNET_KEY[3] = { 123, 134, 142 };
 
 		int32_t pet_uid = 0;
+		uint8_t loot_pet_index = 0; // 2026-12-06 装袋宠物index
 		for (uint8_t i = 0; i < 3; ++i)
 		{
 			const PetLook& pet = player.get_pet(i);
@@ -723,6 +724,7 @@ namespace ms
 			if (!has_pouch && !has_magnet)
 				continue; // 未装任何拾取袋 → 服务端必拒，不发包
 			pet_uid = static_cast<int32_t>(pet.get_uniqueid());
+			loot_pet_index = i; // 2026-12-06
 			break;
 		}
 		if (pet_uid <= 0)
@@ -735,7 +737,7 @@ namespace ms
 		const bool has_sweep = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, SWEEP_KEY) > 0;
 		const bool has_long = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, LONG_KEY) > 0;
 		const int16_t radius = has_long ? 200 : (has_sweep ? 100 : 30);
-		const PetLook& active_pet = player.get_pet(0); // 首个已召唤宠物位置近似（三宠物共用兜底）
+		PetLook& active_pet = player.get_pet(loot_pet_index); // 2026-12-06 装袋的那只
 		Point<int16_t> petpos = active_pet.get_itemid() > 0 ? active_pet.get_position() : player.get_position();
 		MapDrops::Loot loot = drops.find_pet_loot_at(petpos, radius);
 		if (!loot.first)
@@ -743,6 +745,17 @@ namespace ms
 		if (!loot.first)
 			return;
 
+		// 2026-12-06: 192原生"宠物靠近掉落物"——先设目标让宠物走过去，
+		// 到位才发PetLootPacket；宠物phobj位移由Player.cpp自动MovePet上报。
+		const Point<int16_t> drop_pos = loot.second; // Loot=<oid, 掉落物坐标>
+		const Point<int16_t> pp = active_pet.get_position();
+		if (std::abs(pp.x() - drop_pos.x()) > 20 || std::abs(pp.y() - drop_pos.y()) > 40)
+		{
+			active_pet.set_loot_target(drop_pos); // 走过去，本帧不发包
+			pet_loot_cd_ = 50; // 较快再检查到位
+			return;
+		}
+		active_pet.clear_loot_target();
 		PetLootPacket(pet_uid, loot.first).dispatch();
 		pet_loot_cd_ = 100; // 与 MinMS PICKUP_INTERVAL_MS=100 对齐，防刷包
 	}

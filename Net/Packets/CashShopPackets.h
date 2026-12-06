@@ -67,6 +67,35 @@ namespace ms
 			write_string(name);
 			write_string(msg);
 		}
+		// 2026-12-04 心愿送礼三档（IDA GiftWishItem@0x472c67）：
+		// 11120xx情侣戒→0x1D(29)、11128xx(后缀0/1/2)好友戒→0x23(35)、910xxxx礼包→0x1F(31)、其余→0x04。
+		// 29/35 多写一个 int 支付钱包标志(4=NX_PREPAID，s9读toCharge/payment)。
+		static int8_t action_for_sn(int32_t sn)
+		{
+			const int32_t div100 = sn / 100, mod10 = sn % 10;
+			if (div100 == 11128 && mod10 <= 2) return 35;
+			if (div100 == 11120 && sn != 1112000) return 29;
+			if (sn / 10000 == 910) return 31;
+			return 4;
+		}
+		static CashShopGiftPacket gift_for_sn(int32_t birthday, int32_t sn,
+		                                      const std::string& name, const std::string& msg)
+		{
+			return CashShopGiftPacket(birthday, sn, name, msg, action_for_sn(sn));
+		}
+	private:
+		CashShopGiftPacket(int32_t birthday, int32_t sn, const std::string& name,
+		                   const std::string& msg, int8_t action)
+			: OutPacket(OutPacket::Opcode::CASHSHOP_OPERATION)
+		{
+			write_byte(static_cast<uint8_t>(action));
+			write_int(birthday);
+			if (action == 29 || action == 35)
+				write_int(4); // NX_PREPAID 支付标志
+			write_int(sn);
+			write_string(name);
+			write_string(msg);
+		}
 	};
 
 	// 从现金栏取出：action 0x0D — cashId
@@ -187,6 +216,53 @@ namespace ms
 		{
 			write_byte(0x40);
 			write_short(slot);
+		}
+	};
+
+	// 2026-12-04 改名/转服请求包（IDA：sub_4733CA/sub_47359C/sub_47342F + s9对接）
+	// 改名券购买：op16(NAME_TRANSFER) — int cid + int token
+	class CashShopNameTransferPacket : public OutPacket
+	{
+	public:
+		CashShopNameTransferPacket(int32_t cid, int32_t token) : OutPacket(16)
+		{
+			write_int(cid);
+			write_int(token);
+		}
+	};
+	// 转服券购买：op18(WORLD_TRANSFER) — int cid + int token
+	class CashShopWorldTransferPacket : public OutPacket
+	{
+	public:
+		CashShopWorldTransferPacket(int32_t cid, int32_t token) : OutPacket(18)
+		{
+			write_int(cid);
+			write_int(token);
+		}
+	};
+	// 改名确认：op229 action0x2E — int SN + string checkedName + string inputName
+	class CashShopChangeNamePacket : public OutPacket
+	{
+	public:
+		CashShopChangeNamePacket(int32_t sn, const std::string& checked, const std::string& input)
+			: OutPacket(OutPacket::Opcode::CASHSHOP_OPERATION)
+		{
+			write_byte(0x2E);
+			write_int(sn);
+			write_string(checked);
+			write_string(input);
+		}
+	};
+	// 转服确认：op229 action0x31 — int SN + int worldId
+	class CashShopTransferWorldConfirmPacket : public OutPacket
+	{
+	public:
+		CashShopTransferWorldConfirmPacket(int32_t sn, int32_t worldId)
+			: OutPacket(OutPacket::Opcode::CASHSHOP_OPERATION)
+		{
+			write_byte(0x31);
+			write_int(sn);
+			write_int(worldId);
 		}
 	};
 }

@@ -27,7 +27,7 @@
 
 namespace ms
 {
-	ChatBalloon::ChatBalloon(int8_t type)
+	ChatBalloon::ChatBalloon(int8_t type) : current_type(type)
 	{
 		std::string typestr;
 
@@ -56,6 +56,24 @@ namespace ms
 	}
 
 	ChatBalloon::ChatBalloon() : ChatBalloon(0) {}
+
+	// 2026-12-05：聊天戒指换气泡样式。戒指气泡帧在ChatBalloon.img/pet/<type>（WZ实证），
+	// 同款短路避免speak每次重查node；缺帧保底旧样式（pet/44、pet/45当前img缺失）。
+	void ChatBalloon::set_type(int8_t type)
+	{
+		if (current_type == type)
+			return;
+		current_type = type;
+		if (type < 0)
+			return; // dead等负型不在此切换
+		nl::node src = nl::nx::UI["ChatBalloon.img"]["pet"][std::to_string(type)];
+		if (src)
+		{
+			// 与原构造:48-51同源：直接赋值，缺帧退化为对应空资源。
+			arrow = src["arrow"];
+			frame = src;
+		}
+	}
 
 	void ChatBalloon::change_text(const std::string& text)
 	{

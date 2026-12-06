@@ -676,15 +676,20 @@ namespace ms
 				// 时首行墨迹顶落在 band_top 之上被误删，首行选项直接点不到。
 				const int16_t vline = static_cast<int16_t>(text_draw_y + c.pos.y() - scroll);
 				const int16_t y = static_cast<int16_t>(vline - bt);  // 墨迹顶 = 命中框上沿
-				const int16_t y2 = static_cast<int16_t>(y + ls);
+				// 2026-12-05：命中框高度用标签真实高度c.size.y()（layout_simple_choices:1274量出），
+				// 跨行标签(#L...\r\n...#l)下半截此前y2=y+ls写死一行→点不到。取max兼容单行。
+				const int16_t hit_h = static_cast<int16_t>(std::max<int16_t>(ls, c.size.y()));
+				const int16_t y2 = static_cast<int16_t>(y + hit_h);
 
-				// 滚出可视带的选项不可点（绘制也被裁掉了）。
-				if (show_slider && (vline < band_top || vline + ls > band_bottom))
+				// 滚出可视带的选项不可点（绘制也被裁掉了）。用实际高度判。
+				if (show_slider && (vline < band_top || vline + hit_h > band_bottom))
 					continue;
 
+				// 2026-12-05：X右界+8padding对齐原生CUtilDlgEx::CheckMousePoint@0x9ABF46
+				//（原生this[32]+elem[8]+8），修选项最右几个像素点不到。
 				Rectangle<int16_t> box(
 					TEXT_X + c.pos.x(),
-					TEXT_X + c.pos.x() + c.size.x(),
+					TEXT_X + c.pos.x() + c.size.x() + 8,
 					y,
 					y2);
 				if (box.contains(cursor_relative))

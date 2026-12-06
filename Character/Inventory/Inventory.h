@@ -68,15 +68,15 @@ namespace ms
 		// Modify the inventory with info from a packet
 		void modify(InventoryType::Id type, int16_t pos, int8_t mode, int16_t arg, Movement movement);
 		// Add a general item
-		void add_item(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, uint16_t count, const std::string& owner, int16_t flag);
+		void add_item(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, uint16_t count, const std::string& owner, int16_t flag, int64_t cash_id = 0);
 		// Add a pet item（unique_id：现金宠包内 64 位；非现金可为 0）
-		void add_pet(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, const std::string& name, int8_t level, int16_t closeness, int8_t fullness, int64_t unique_id = 0, uint16_t attribute = 0);
+		void add_pet(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, const std::string& name, int8_t level, int16_t closeness, int8_t fullness, int64_t unique_id = 0, uint16_t attribute = 0, int64_t cash_id = 0);
 		// 按服务端 uniqueId 反查现金宠（AskPet dlgType=6）
 		Optional<const Pet> find_pet_by_unique_id(int64_t unique_id) const;
 		// Add an equip item
 		// ⑦ 095 强化（Round 15）：末尾 3 个参数带默认值，旧服务端不下发时全 0。
 		// 2026-11-25 19维火花属性下发协议：末尾追加 flame_marker + 19×int16（默认 0，透传给 Equip）。
-		void add_equip(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, const std::string& owner, int16_t flag, uint8_t itemlevel, uint16_t itemexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id = 0, int16_t soul_id = 0, uint8_t star_force = 0, int16_t bp3 = 0, uint8_t pot_state = 0, uint8_t add_state = 0, int64_t limit_break = 0, int64_t add_limit_point = 0, int32_t add_limit_num = 0, uint8_t flame_marker = 0, int16_t nstr = 0, int16_t ndex = 0, int16_t nint = 0, int16_t nluk = 0, int16_t nhp = 0, int16_t nmp = 0, int16_t nwatk = 0, int16_t nmatk = 0, int16_t nwdef = 0, int16_t nmdef = 0, int16_t nacc = 0, int16_t navoid = 0, int16_t nhands = 0, int16_t nspeed = 0, int16_t njump = 0, int16_t nbossdamage = 0, int16_t nignorepdr = 0, int16_t ntotaldamage = 0, int16_t nallstat = 0, int32_t anvil_item_id = 0);
+		void add_equip(InventoryType::Id type, int16_t slot, int32_t itemid, bool cash, int64_t expire, uint8_t slots, uint8_t level, const EnumMap<EquipStat::Id, uint16_t>& stats, const std::string& owner, int16_t flag, uint8_t itemlevel, uint16_t itemexp, int32_t vicious, int16_t p1, int16_t p2, int16_t p3, int16_t bp1, int16_t bp2, int16_t spark_id = 0, int16_t soul_id = 0, uint8_t star_force = 0, int16_t bp3 = 0, uint8_t pot_state = 0, uint8_t add_state = 0, int64_t limit_break = 0, int64_t add_limit_point = 0, int32_t add_limit_num = 0, uint8_t flame_marker = 0, int16_t nstr = 0, int16_t ndex = 0, int16_t nint = 0, int16_t nluk = 0, int16_t nhp = 0, int16_t nmp = 0, int16_t nwatk = 0, int16_t nmatk = 0, int16_t nwdef = 0, int16_t nmdef = 0, int16_t nacc = 0, int16_t navoid = 0, int16_t nhands = 0, int16_t nspeed = 0, int16_t njump = 0, int16_t nbossdamage = 0, int16_t nignorepdr = 0, int16_t ntotaldamage = 0, int16_t nallstat = 0, int32_t anvil_item_id = 0, int64_t cash_id = 0);
 
 		// ⑤ 套装系统：当前已穿戴装备的 itemid 列表（供 SetItemData::count_equipped 统计件数）。
 		// 与 recalc_stats() 遍历同一份 EQUIPPED 容器，不新增状态。
@@ -113,13 +113,14 @@ namespace ms
 		// Return the id of an item
 		// Returns zero if the slot is empty
 		int32_t get_item_id(InventoryType::Id type, int16_t slot) const;
+		int64_t get_cash_id(InventoryType::Id type, int16_t slot) const; // 2026-12-04 C1
 
 		// Return a pointer to an equip
 		Optional<const Equip> get_equip(InventoryType::Id type, int16_t slot) const;
 
 	private:
 		// Add an inventory slot and return the unique_id
-		int32_t add_slot(InventoryType::Id type, int16_t slot, int32_t item_id, int16_t count, bool cash);
+		int32_t add_slot(InventoryType::Id type, int16_t slot, int32_t item_id, int16_t count, bool cash, int64_t cash_id = 0);
 		// Change the quantity of an item
 		void change_count(InventoryType::Id type, int16_t slot, int16_t count);
 		// Swap two items
@@ -133,6 +134,7 @@ namespace ms
 			int32_t item_id;
 			int16_t count;
 			bool cash;
+			int64_t cash_id = 0; // 2026-12-04 C1: 现金道具唯一ID
 		};
 
 		EnumMap<InventoryType::Id, std::map<int16_t, Slot>> inventories;

@@ -29,8 +29,10 @@
 #include "../Gameplay/Combat/DamageNumber.h"
 #include "../Gameplay/MapleMap/MapObject.h"
 #include "../IO/Components/ChatBalloon.h"
+#include "../IO/Components/NameTag.h"
 
 #include <map>
+#include <memory>
 
 namespace ms
 {
@@ -182,6 +184,7 @@ namespace ms
 		bool has_pet() const;
 		// Active pet look at index 0..2（无则 itemid==0）
 		const PetLook& get_pet(uint8_t index) const;
+		PetLook& get_pet(uint8_t index); // 2026-12-06 非const:宠物拾取目标点
 
 		// Initialize character effects
 		static void init();
@@ -204,6 +207,8 @@ namespace ms
 
 	private:
 		Text namelabel;
+		// 2026-12-05 名片戒指：有名片样式时用它替代namelabel画名牌(自带底板+名字)。
+		std::unique_ptr<NameTag> nameringtag;
 		// Q1 战力行：名字下方居中，字号 A11M（小于名字的 A13M）。
 		Text combatpowerlabel;
 		int64_t combat_power = 0;

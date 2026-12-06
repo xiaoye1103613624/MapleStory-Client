@@ -33,8 +33,31 @@ namespace ms
 		add_equip(Clothing::TOP_DEFAULT_ID);
 		add_equip(Clothing::BOTTOM_DEFAULT_ID);
 
+		// 2026-12-06: maskedequips=普通装, equips=cash装(真机抓包+WZ cash字段实证)。
+		// 先落普通装, 再落cash装覆盖 —— 与热穿change_equip的"cash覆盖普通"语义一致。
+		// 旧顺序(equips先masked后)导致进场时普通眼饰覆盖cash护目镜(真机EYEACC_final=普通1022195)。
+		// 2026-12-06: cash外观容器maskedequips此前全库零消费→所有现金外观(披风/帽/武器等)
+		// 被解析后丢弃。按wire槽号归一(clash镜像-109→CAPE/-111→WEAPON)，cash覆盖普通外观。
+		for (auto&masked : entry.maskedequips)
+		{
+			const EquipSlot::Id slot = EquipSlot::from_wire_bodypart(static_cast<int16_t>(masked.first));
+			if (slot == EquipSlot::Id::NONE) continue;
+			// 2026-12-06: cash多戒指也按wire槽号落位（与普通戒指对称），避免塌进RING1。
+			if (slot >= EquipSlot::Id::RING1 && slot <= EquipSlot::Id::RING4)
+				add_equip_at(masked.second, slot);
+			else
+				add_equip(masked.second);
+		}
+		// 2026-12-06：按wire槽号落位，多戒指各归RING1..4，
+		// 不再全部塌进RING1互相覆盖（char_ring_style需遍历多戒位）。
 		for (auto& equip : entry.equips)
-			add_equip(equip.second);
+		{
+			const EquipSlot::Id slot = EquipSlot::from_wire_bodypart(static_cast<int16_t>(equip.first));
+			if (slot >= EquipSlot::Id::RING1 && slot <= EquipSlot::Id::RING4)
+				add_equip_at(equip.second, slot);
+			else
+				add_equip(equip.second);
+		}
 	}
 
 	CharLook::CharLook()
@@ -405,6 +428,11 @@ namespace ms
 	{
 		equips.add_equip(itemid, drawinfo);
 		updatetwohanded();
+	}
+
+	void CharLook::add_equip_at(int32_t equipid, EquipSlot::Id slot)
+	{
+		equips.add_equip_at(equipid, slot, drawinfo);
 	}
 
 	void CharLook::remove_equip(EquipSlot::Id slot)

@@ -66,6 +66,21 @@ namespace ms
 				src = nl::nx::Item["Etc"][strprefix + ".img"][strid]["info"];
 				strsrc = nl::nx::String["Etc.img"]["Etc"][std::to_string(itemid)];
 				break;
+			case 9:
+				// 2026-12-03：礼包/特殊道具（9102065 等 9xxxxxx，get_prefix==9）真资源在
+				// Item/Special/0910.img/<id>/icon（icon/name 直接挂 id 节点，非 info 子节点）。
+				// 旧 switch 无 case 9 → src 空 → 礼包商品白格无图标。src 指向 id 节点本身，
+				// 使下方 src["icon"] 能取到；strsrc 走 String/Special.img（存在则读）。
+				{
+					// 2026-12-03 真机修复：WZ 节点名是 7 位无前导0（"9102065"），
+					// 而 strid="0"+id="09102065"（8位）会找错节点→空图标。用 to_string(itemid)。
+					category = "Special";
+					src = nl::nx::Item["Special"][strprefix + ".img"][std::to_string(itemid)];
+					// 2026-12-03：live 无 String/Special.img，礼包名称真值在 src["name"]（如 "Pink Scooter"）。
+					// strsrc 指向 src 使下方 name=src["name"] 取到，避免名称空白。
+					strsrc = src;
+				}
+				break;
 			case 5:
 				// 2026-11-29：宠物（5000000+，get_item_prefix==500）真资源在
 				// Item/Pet/<7位id>.img + String/Pet.img，旧逻辑一律当 Cash 读
@@ -93,6 +108,7 @@ namespace ms
 			price = src["price"];
 			untradable = src["tradeBlock"].get_bool();
 			unique = src["only"].get_bool();
+			no_move_to_locker = src["noMoveToLocker"].get_bool(); // 2026-12-03 原生SP_2038
 			unsellable = src["notSale"].get_bool();
 			cashitem = src["cash"].get_bool();
 			// Wave 2a 召唤袋判定：与 s9 ItemInformationProvider.getSummonMobs
@@ -197,6 +213,11 @@ namespace ms
 		case 91:
 		case 99:
 			return probe_eqcategory(id, { "TamingMob" });
+		case 80:	// 2026-12-03：180xxxx-183xxxx 宠物装备（287个商品），index=80..83
+		case 81:	// 旧 switch 未覆盖→ :225 return ""→ Character[""] 空→图标/名称空白。
+		case 82:	// live 真图标在 Character/PetEquip/0180xxxx.img/info/icon（32x30）；
+		case 83:	// Ring/Shield 有同 id 散落，按候选顺序以 PetEquip 为权威。
+			return probe_eqcategory(id, { "PetEquip", "Ring", "Shield" });
 		default:
 			break;
 		}
@@ -255,6 +276,7 @@ namespace ms
 	{
 		return cashitem;
 	}
+	bool ItemData::is_no_move_to_locker() const { return no_move_to_locker; } // 2026-12-03
 
 	bool ItemData::is_summon_bag() const
 	{

@@ -459,11 +459,12 @@ namespace ms
 		// 世界列表到达后由 draw_world() 按实际条目创建。
 		// [192 整链] 空牌源：083 用 BtWorld/e；192 无 e，用 release/button:0 作占位。
 		nl::node world_empty = skin192 ? worldsrc["button:0"] : worldsrc["e"];
+		// 2026-12-04：空牌必须取 ["0"] 帧（ws_frame 在083模式不下探，传父canvas画不出）。
 		for (uint8_t i = 0; i < WS_MAX_WORLDS; i++)
 		{
 			buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-				ws_frame(world_empty["normal"]),
-				ws_frame(world_empty["mouseOver"]),
+				ws_frame(world_empty["normal"]["0"]),
+				ws_frame(world_empty["mouseOver"]["0"]),
 				worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 			);
 			buttons[Buttons::BtWorld0 + i]->set_active(false);
@@ -1220,8 +1221,8 @@ namespace ms
 			for (uint8_t i = 0; i < WS_MAX_WORLDS; i++)
 			{
 				buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-					ws_frame(empty_src["normal"]),
-					ws_frame(empty_src["mouseOver"]),
+					ws_frame(empty_src["normal"]["0"]),
+					ws_frame(empty_src["mouseOver"]["0"]),
 					worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 				);
 				buttons[Buttons::BtWorld0 + i]->set_active(true);
@@ -1294,8 +1295,8 @@ namespace ms
 		for (uint8_t i = filled; i < WS_MAX_WORLDS; i++)
 		{
 			buttons[Buttons::BtWorld0 + i] = std::make_unique<TwoSpriteButton>(
-				ws_frame(fill_empty["normal"]),
-				ws_frame(fill_empty["mouseOver"]),
+				ws_frame(fill_empty["normal"]["0"]),
+				ws_frame(fill_empty["mouseOver"]["0"]),
 				worldsrc_pos + Point<int16_t>(static_cast<int16_t>(WS_SLOT_STEP_X * i), 0)
 			);
 			buttons[Buttons::BtWorld0 + i]->set_active(true);

@@ -90,7 +90,7 @@ namespace ms
 		/// Desktop ASCII textfields: disable system IME so physical keys reach
 		/// KEY_DOWN (Chinese IME would otherwise swallow letters / commit UTF-8).
 		/// Android: SDL_StartTextInput for the soft keyboard.
-		void begin_ascii_text_input();
+		void begin_ascii_text_input(int16_t rect_x = 0, int16_t rect_y = 0, int16_t rect_w = 0, int16_t rect_h = 0);
 		void end_ascii_text_input();
 		bool text_input_active() const;
 

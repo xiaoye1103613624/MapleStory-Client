@@ -956,10 +956,17 @@ namespace ms
 		UI::get().send_focus(last_focused);
 	}
 
-	void Window::begin_ascii_text_input()
+	void Window::begin_ascii_text_input(int16_t rect_x, int16_t rect_y, int16_t rect_w, int16_t rect_h)
 	{
 		if (!glwnd)
 			return;
+		// 2026-12-02 IME 全局修复：告诉 SDL 输入区域屏幕坐标，中文候选框才会浮在
+		// 输入框附近而不是被全屏 OpenGL 窗口遮挡/错位。focus_textfield 传入绝对 bounds。
+		if (rect_w > 0 && rect_h > 0)
+		{
+			SDL_Rect r{ rect_x, rect_y, rect_w, rect_h };
+			SDL_SetTextInputArea(glwnd, &r, 0);
+		}
 
 #ifdef __ANDROID__
 		// Soft keyboard / composed text on mobile.

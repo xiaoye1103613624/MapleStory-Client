@@ -44,6 +44,8 @@ namespace ms
 		void set_body(int32_t skinid);
 		void set_face(int32_t faceid);
 		void add_equip(int32_t equipid);
+		// 2026-12-06 多戒指：按指定戒位落位。
+		void add_equip_at(int32_t equipid, EquipSlot::Id slot);
 		void remove_equip(EquipSlot::Id slot);
 
 		void attack(bool degenerate);

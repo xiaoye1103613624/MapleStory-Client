@@ -140,6 +140,17 @@ namespace ms
 		}
 	};
 
+	// s9 CashShopSurpriseHandler：readLong cashId（现金扭蛋道具的 cashId）。
+	class CashShopSurprisePacket : public OutPacket
+	{
+	public:
+		explicit CashShopSurprisePacket(int64_t cashId)
+			: OutPacket(OutPacket::Opcode::CASHSHOP_SURPRISE)
+		{
+			write_long(cashId);
+		}
+	};
+
 	// s9 UseMapleLifeHandler：string proposedName
 	class UseMapleLifePacket : public OutPacket
 	{
@@ -195,6 +206,22 @@ namespace ms
 		{
 			write_short(cash_slot);
 			write_int(cash_itemid);
+		}
+	};
+
+	// 2026-12-02 W-4：509 离线留言道具（s9 UseCashItemHandler itemType509）。
+	// 原生 SendConsumeCashItemUseRequest@0xa0a63f：0x4F + short slot + int itemid + str to + str msg。
+	class UseMemoPacket : public OutPacket
+	{
+	public:
+		UseMemoPacket(int16_t cash_slot, int32_t cash_itemid,
+			const std::string& to, const std::string& msg)
+			: OutPacket(OutPacket::Opcode::USE_CASH_ITEM)
+		{
+			write_short(cash_slot);
+			write_int(cash_itemid);
+			write_string(to);
+			write_string(msg);
 		}
 	};
 
@@ -263,6 +290,51 @@ namespace ms
 	};
 
 	// 539* 情景喇叭：4 行 string + whisper byte
+	// 5075xxx MapleTV：对齐服务端 UseCashItemHandler case5（:308-336）。
+	// tvType=itemid%10；按 tvType 写前置字段 + 5×string + int。
+	class UseMapleTVPacket : public OutPacket
+	{
+	public:
+		UseMapleTVPacket(int16_t cash_slot, int32_t cash_itemid,
+			const std::string& receiver, const std::string* lines5, bool ear = false)
+			: OutPacket(OutPacket::Opcode::USE_CASH_ITEM)
+		{
+			int tvType = cash_itemid % 10;
+			write_short(cash_slot);
+			write_int(cash_itemid);
+			if (tvType != 1) {
+				if (tvType >= 3) {
+					if (tvType == 3) write_byte(0);
+					write_byte(ear ? 1 : 0);
+				} else if (tvType != 2) {
+					write_byte(0);
+				}
+				if (tvType != 4) write_string(receiver);
+			}
+			for (int i = 0; i < 5; ++i) write_string(lines5[i]);
+			write_int(0);
+		}
+	};
+
+	// 5077xxx 三行喇叭：byte lines + lines×string + byte whisper
+	// 对齐服务端 UseCashItemHandler case7（:363-375）。
+	class UseTripleMegaphonePacket : public OutPacket
+	{
+	public:
+		UseTripleMegaphonePacket(int16_t cash_slot, int32_t cash_itemid,
+			const std::string& l1, const std::string& l2, const std::string& l3, bool whisper = false)
+			: OutPacket(OutPacket::Opcode::USE_CASH_ITEM)
+		{
+			write_short(cash_slot);
+			write_int(cash_itemid);
+			write_byte(3);
+			write_string(l1);
+			write_string(l2);
+			write_string(l3);
+			write_byte(whisper ? 1 : 0);
+		}
+	};
+
 	class UseAvatarMegaphonePacket : public OutPacket
 	{
 	public:

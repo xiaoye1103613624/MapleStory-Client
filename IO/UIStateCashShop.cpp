@@ -32,7 +32,15 @@ namespace ms
 	std::array<int32_t, 10> UIStateCashShop::cash_wishlist{};
 	int16_t UIStateCashShop::cash_storage_slots = 0;
 	int16_t UIStateCashShop::cash_char_slots = 0;
-	std::vector<int32_t> UIStateCashShop::local_cart_sns;
+	// 2026-12-04：全屏商城态转发滚轮到UICashShop（原空override=死代码）。
+void UIStateCashShop::send_scroll(double yoffset)
+{
+	// 2026-12-04：全屏商城态转发滚轮到UICashShop（原空override=死代码）。
+	if (auto cs = get(UIElement::Type::CASHSHOP))
+		cs->send_scroll(yoffset);
+}
+
+std::vector<int32_t> UIStateCashShop::local_cart_sns;
 
 	UIStateCashShop::UIStateCashShop()
 	{

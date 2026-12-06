@@ -184,8 +184,8 @@ namespace ms
 		// s9 `PacketCreator.addCharStats`（hasSPTable 分支）写的是同一形态：
 		//   `writeByte(effectiveLength)` + 每项 `writeByte(i + 1) + writeByte(remainingSp[i])`。
 		// 旧实现无条件 `read_short()` 只吃 2 字节，Evan 角色会少读 2*count 字节，把后面的
-		// exp / fame / gachaexp / mapid 整体前移 —— 与「按 8 字节 exp 解析 s9 包」同族，
-		// 只是这次错位发生在 SP 段。
+		// exp / fame / gachaexp / mapid 整体前移 —— 与「exp 宽度读错导致字段平移」同族，
+		// 只是这次错位发生在 SP 段（当前 s9 exp 已是 8B，见下方 parse_stats 注释）。
 		// SP 语义：083 对 Evan 把 SP 槽置 0（逐职业 SP 只在表内），当前端技能窗也只有
 		// 单一 SP 槽，故同样置 0；表内数值只消费不落库，不发明多职业 SP 模型。
 		if (has_sp_table(job))
@@ -204,15 +204,19 @@ namespace ms
 		{
 			statsentry.stats[MapleStat::Id::SP] = recv.read_short();
 		}
-		// exp 宽度必须按当前对接服务端的 PacketCreator.addCharStats 对齐：
-		//  - s9（BeiDou-Server_s9，本客户端目标）：writeInt(exp)=4 字节，末尾另补 writeInt(0)=4 字节
-		//    布局 exp4 / fame2 / gacha4 / map4 / spawn1 / tail4
-		//  - S10 与主线版本：writeLong(exp)=8 字节，末尾无 tail
-		//    布局 exp8 / fame2 / gacha4 / map4 / portal1
-		// 两者从 exp 到 charLook 都是 19 字节，所以「读错 exp 宽度」不会抛 PacketError，
-		// 只会把中间字段整体平移 4 字节：旧代码按 8 字节 exp 解析 s9 的包时，
-		// skip(4)//gachaexp 恰好吞掉真实 mapId(00 e1 f5 05 = 100000000 射手村)，
-		// 再从 spawnpoint 槽读出 16 当 mapid → Stage::load 抛 map data missing → 进图白屏。
+		// exp 宽度按当前对接服务端的 PacketCreator.addCharStats 对齐（2026-12-02 校正）：
+		//  - 现行 s9（BeiDou-Server_s9，本端目标）、S10 与主线：writeLong(exp)=8 字节。
+		//    s9 由提交 3d5ccc6f8e(#limit-break-exp-bigint, 2026-11-06) 改为 8B；
+		//    本端 read_long() 由提交 206f008b(#s9-protocol-align, 2026-11-09) 对齐。
+		//    布局 exp8 / fame2 / gacha4 / map4 / portal1 / tail4。
+		//  - BeiDou-Server-original(分支 rust/v0.0.1) 仍是老协议：writeInt(exp)=4B
+		//    + level writeByte 1B + 四维/HP/MP writeShort 2B，与本端布局不兼容。
+		//    切到它必须整套回退协议，否则字段平移 4B 复现进图白屏。
+		// 历史教训：2026-11-05 的「s9=4B read_int+skip4」定案已被上述提交取代。
+		// 「读错 exp 宽度」不抛 PacketError（总长仍 19B），只把字段整体平移 4B：
+		// 按 4B 解析现行 8B s9 包时，skip(4)//gachaexp 会吞掉真实 mapId
+		// (00 e1 f5 05 = 100000000 射手村)，再从 spawnpoint 槽读出 16 当 mapid →
+		// Stage::load 抛 map data missing → 进图白屏 + 小地图 MIN 条。
 		// 实机字节：CHARLIST(0x0b) mapId=100000000 @88、spawnpoint=16 @92、charLook @97。
 		statsentry.exp = recv.read_long();
 		statsentry.stats[MapleStat::Id::FAME] = recv.read_short();
@@ -222,9 +226,9 @@ namespace ms
 		statsentry.mapid = recv.read_int();
 		statsentry.portal = recv.read_byte();
 
-		// s9 addCharStats 在 spawnpoint 之后固定补一个 int(0)；跳过它 parse_look
-		// 才会落在 charLook 起点（stats+89）。旧文档的「无尾部 timestamp」只适用于
-		// S10/主线的 8 字节 exp 布局，对 s9 已失效。
+		// spawnpoint 之后固定补一个 int(0)（s9 现行 8B exp 布局与主线一致都有此 tail；
+		// 仅 BeiDou-Server-original 的 4B 老布局需另行核对）。跳过它 parse_look
+		// 才会落在 charLook 起点（stats+89）。旧文档「s9 无尾部 timestamp」已失效。
 		recv.skip(4);
 		return statsentry;
 	}

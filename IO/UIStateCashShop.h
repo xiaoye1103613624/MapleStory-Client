@@ -79,7 +79,7 @@ namespace ms
 		void rightclick(Point<int16_t>) override {}
 		void send_key(KeyType::Id type, int32_t action, bool pressed, bool escape) override;
 		Cursor::State send_cursor(Point<int16_t> cursor_position, Cursor::State cursor_state) override;
-		void send_scroll(double yoffset) override {}
+		void send_scroll(double yoffset) override; // 2026-12-04 转发给商城元素（滚轮翻页）
 		void send_close() override;
 
 		void drag_icon(Icon*) override {}

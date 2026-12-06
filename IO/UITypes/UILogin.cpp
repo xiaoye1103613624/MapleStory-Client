@@ -26,6 +26,7 @@
 
 #include "../UI.h"
 #include "../Window.h"
+#include "../../Graphics/GraphicsGL.h" // 2026-12-03 登录页UV竞态修复
 #include "../KeyAction.h"
 
 #include "../LoginBackground.h"
@@ -79,6 +80,10 @@ namespace ms
 		// 同步到 Constants viewsize（192=1024x768 / 083=1280x720）。
 		// 构造期 cwd 未就绪导致 Window 最初按默认 1280x720 建，这里补偿。
 		Window::get().sync_viewsize();
+		// 2026-12-03 登录页红黑乱码修复：sync_viewsize→reinit→clearinternal 因
+		// "quads非空且未locked"延后清理，旧UV配新fontregion→贴图UV落字体区被
+		// shader 当字体用GL_RED采样→红黑斜纹。登录页构造期显式全量重传图集。
+		GraphicsGL::get().unload_atlas();
 
 		// Login-skin facade: 192 mode resolves Login192.img (aliased), with automatic
 		// 083 fallback. Title_new/Title node fallback below already handles both versions.

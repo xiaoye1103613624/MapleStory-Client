@@ -20,6 +20,7 @@
 
 #include "../../Configuration.h"
 #include "../../Data/EquipData.h"
+#include "../../Data/ItemData.h"
 #include "../../Data/WeaponData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Graphics/EquipStarPixels.h"
@@ -777,6 +778,8 @@ namespace ms
 
 					itemicon_preview = itemdata.get_icon(false);
 
+				cash_icon_preview = itemdata && itemdata.is_cashitem(); // 2026-12-06
+
 					for (auto& ms : requirements)
 					{
 						canequip_preview[ms] = stats.get_stat(ms) >= equipdata.get_reqstat(ms);
@@ -1211,6 +1214,8 @@ namespace ms
 		height = HEIGHT_BASE + (req_shift - REQ_SHIFT_LEGACY);
 
 		itemicon = itemdata.get_icon(false);
+
+		cash_icon = itemdata && itemdata.is_cashitem(); // 2026-12-06 真实cash标志
 
 		for (auto& ms : requirements)
 		{
@@ -1705,7 +1710,7 @@ namespace ms
 		}
 	}
 
-	void EquipTooltip::draw_item_icon(Point<int16_t> pos, const Texture& icon) const
+	void EquipTooltip::draw_item_icon(Point<int16_t> pos, const Texture& icon, bool is_cash) const
 	{
 		// 底板锚点：名称之后 (16,0)，32x32 再 2x，与需求首行同起点（079/Angel）。
 		const Point<int16_t> boxpos = pos + Point<int16_t>(ICON_BOX_X, ICON_BOX_Y);
@@ -1731,6 +1736,20 @@ namespace ms
 			);
 
 			icon.draw(DrawArgument(iconpos, ICON_BOX_SCALE, ICON_BOX_SCALE));
+		}
+
+		// 2026-12-06: 现金(时装)道具右下角标 CashItem/0。用调用方传入的真实cash标志
+		// （itemid_cache在游戏内装备槽路径被set_equip清零,不能再用它判）。
+		if (is_cash)
+		{
+			static const Texture cashmark = nl::nx::UI["CashShop.img"]["CashItem"]["0"];
+			if (cashmark.is_valid())
+			{
+				const Point<int16_t> corner = boxpos + Point<int16_t>(
+					static_cast<int16_t>(ICON_BOX_SIZE * ICON_BOX_SCALE),
+					static_cast<int16_t>(ICON_BOX_SIZE * ICON_BOX_SCALE));
+				cashmark.draw(corner);
+			}
 		}
 	}
 
@@ -2016,8 +2035,9 @@ namespace ms
 		// 改为上下各 12px 内边距（见命名空间常量 TOOLTIP_VPAD），
 		// 让最上/最下的星与词条都与边框留白，符合原生 tooltip 呼吸感。
 		const int16_t content_extent = static_cast<int16_t>(measure.y() - base_pos.y());
+		drawn_height = content_extent + TOOLTIP_VPAD * 2; // 2026-12-06 真实背板高度供双件堆叠
 		backdrop.draw_equip(base_pos + Point<int16_t>(-6, -TOOLTIP_VPAD),
-			FRAME_WIDTH + 12, content_extent + TOOLTIP_VPAD * 2);
+			FRAME_WIDTH + 12, drawn_height);
 
 		// 095 星之力：名称上方一整排星（黄=激活/灰=未激活），画在背板顶沿。
 		draw_stars(pos + Point<int16_t>(0, STAR_TOP), starforce);
@@ -2060,7 +2080,7 @@ namespace ms
 		// 无词条/单词条 sub_y≤42 仍走 HEADER_SHIFT，视觉零变化。
 		pos.shift_y((sub_y > HEADER_SHIFT) ? sub_y : HEADER_SHIFT);
 
-		draw_item_icon(pos, itemicon);
+		draw_item_icon(pos, itemicon, cash_icon);
 		draw_grade_badge(pos, prank);
 
 		// 需求块：单列 12px，6 条固定需求 + 可选成长 2 行（图标右侧前置区，Can/Cannot 色保留）。
@@ -2467,7 +2487,7 @@ namespace ms
 
 		// 2026-11-11：攻击力增加行（equip.label_atkinc）属历史误接，原生 tip 无此行，
 		// 已整段移除。图标与主窗体共用 draw_item_icon（IconBase 位图底板 2x + 中心对齐）。
-		draw_item_icon(pos, itemicon_preview);
+		draw_item_icon(pos, itemicon_preview, cash_icon_preview);
 		draw_grade_badge(pos, prank_preview);
 
 		for (MapleStat::Id ms : requirements)

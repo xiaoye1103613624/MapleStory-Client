@@ -59,6 +59,10 @@ namespace ms
 
 		nl::node UserInfo = UiAssetResolve::window("UserInfo");
 		nl::node character = UserInfo["character"] ? UserInfo["character"] : UserInfo;
+		// 2026-12-02：Marry 结婚图标 + BOSS宠物皇冠（WZ实证存在，原生SP_2577/2578/4682）。
+		if (nl::node mm = character["Marry"]["married"]["0"]) marry_married = Texture(mm);
+		if (nl::node mu = character["Marry"]["unmarried"]["0"]) marry_unmarried = Texture(mu);
+		if (nl::node crown = character["bossPetCrown"]) boss_pet_crown = Texture(crown);
 		nl::node backgrnd = character["backgrnd"] ? character["backgrnd"] : UserInfo["backgrnd"];
 
 		if (!UiAssetResolve::usable(UserInfo) || !backgrnd)
@@ -93,8 +97,8 @@ namespace ms
 		try_btn(Buttons::BtTrad, character["BtTrade"] ? character["BtTrade"] : UserInfo["BtTrade"], Point<int16_t>(148, 44));
 		try_btn(Buttons::BtWish, character["BtWish"] ? character["BtWish"] : UserInfo["BtWish"], Point<int16_t>(209, 44));
 		// 底部按钮区：骑宠(47x17) / 宠物(49x17) / 收藏(49x17) / 排除道具(71x17)
-		try_btn(Buttons::BtRide, character["BtTamingShow"] ? character["BtTamingShow"] : UserInfo["BtTamingShow"], Point<int16_t>(5, 173));
-		try_btn(Buttons::BtPet, character["BtPetShow"] ? character["BtPetShow"] : UserInfo["BtPetShow"], Point<int16_t>(93, 173));
+		try_btn(Buttons::BtRide, character["BtTamingShow"] ? character["BtTamingShow"] : UserInfo["BtTamingShow"], Point<int16_t>(5, 177)); // 2026-12-03 IDA原生
+		try_btn(Buttons::BtPet, character["BtPetShow"] ? character["BtPetShow"] : UserInfo["BtPetShow"], Point<int16_t>(93, 177)); // 2026-12-03 IDA原生
 		// 2026-11-30：宠物 tab（原生 UserInfo/BtPet1/2/3，30x27 origin 15,13）。
 		// 锚点 = MinMS 槽位原点(168+34i,179) + 按钮 origin(15,13) = (183+34i,192)，
 		// 贴图覆盖 x=168..266/y=179..206，全在 backgrnd2(275x399) 内。
@@ -103,10 +107,10 @@ namespace ms
 			std::string btnname = "BtPet" + std::to_string(i + 1);
 			nl::node src = character[btnname] ? character[btnname] : UserInfo[btnname];
 			try_btn(static_cast<uint16_t>(Buttons::BtPetTab1 + i), src,
-				Point<int16_t>(static_cast<int16_t>(183 + i * 34), 192));
+				Point<int16_t>(static_cast<int16_t>(183 + i * 34), 190)); // 2026-12-03 原生槽177+origin13
 		}
-		try_btn(Buttons::BtCollect, character["BtCollectionShow"] ? character["BtCollectionShow"] : UserInfo["BtCollectionShow"], Point<int16_t>(147, 173));
-		try_btn(Buttons::BtException, character["BtExceptionShow"] ? character["BtExceptionShow"] : UserInfo["BtExceptionShow"], Point<int16_t>(198, 173));
+		try_btn(Buttons::BtCollect, character["BtCollectionShow"] ? character["BtCollectionShow"] : UserInfo["BtCollectionShow"], Point<int16_t>(145, 177)); // 2026-12-03 IDA原生
+		try_btn(Buttons::BtException, character["BtExceptionShow"] ? character["BtExceptionShow"] : UserInfo["BtExceptionShow"], Point<int16_t>(199, 177)); // 2026-12-03 IDA原生
 		// 兼容保留：旧子窗/调试按钮（运行时扁平 UserInfo 多不存在，try_btn guard 跳过），不给定坐标。
 		try_btn(Buttons::BtDamage, character["BtDamage"]);
 		try_btn(Buttons::BtPersonality, character["BtPersonality"]);
@@ -284,9 +288,12 @@ namespace ms
 		// 2026-11-30：宠物 tab 按钮（追加枚举 > BtArrayGet，需显式绘制）；仅宠物子窗展开时显示。
 		if (active_panel == SubPanel::PET)
 		{
-			for (uint16_t id : { static_cast<uint16_t>(Buttons::BtPetTab1),
-				static_cast<uint16_t>(Buttons::BtPetTab2), static_cast<uint16_t>(Buttons::BtPetTab3) })
+			for (uint8_t t = 0; t < 3; ++t)
 			{
+				// 2026-12-02：只画实际拥有的宠物tab（原生只enable this+446非空槽）。
+				if (t >= full_data.pets.size() || full_data.pets[t].itemid == 0)
+					continue;
+				uint16_t id = static_cast<uint16_t>(Buttons::BtPetTab1) + t;
 				auto it = buttons.find(id);
 				if (it != buttons.end() && it->second)
 					it->second->draw(position);
@@ -303,6 +310,9 @@ namespace ms
 		// 目标可能已离图：禁止裸解引用（双击开窗后角色瞬移会空指针崩绘）。
 		if (target_character)
 			target_character->draw_preview(position + Point<int16_t>(63, 129), inter);
+		// 2026-12-02：BOSS宠物皇冠叠加（原生 SP_4682，角色头像上方）。
+		if (boss_pet_crown.width() > 0)
+			boss_pet_crown.draw(DrawArgument(position + Point<int16_t>(63, 118)));
 
 		// 名字条：正确端 y=147..162，居中文字基线取 y=150（旧值 131 偏上约16px）。
 		name.draw(position + Point<int16_t>(59, 150));
@@ -311,6 +321,12 @@ namespace ms
 		fame.draw(text_pos + Point<int16_t>(0, row_height * 2));
 		guild.draw(text_pos + Point<int16_t>(0, row_height * 3));
 		alliance.draw(text_pos + Point<int16_t>(0, row_height * 4));
+		// 2026-12-02：结婚状态图标（原生按 SP_2577/2578 切已婚/未婚，数据 full_data.married）。
+		{
+			const Texture& mtex = full_data.married ? marry_married : marry_unmarried;
+			if (mtex.width() > 0)
+				mtex.draw(DrawArgument(position + Point<int16_t>(212, 150)));
+		}
 
 		/// Farm（v83 扁平面常无 farm 节点；invalid Texture 跳过）
 		Point<int16_t> farm_pos = position + farm_adj;
@@ -478,6 +494,9 @@ namespace ms
 			case Buttons::BtPetTab1:
 			case Buttons::BtPetTab2:
 			case Buttons::BtPetTab3:
+				// 2026-12-02：无该宠物时忽略点击（原生只enable实际槽）。
+				if (static_cast<uint8_t>(buttonid - Buttons::BtPetTab1) >= full_data.pets.size())
+					break;
 			{
 				pet_tab_index = static_cast<uint8_t>(buttonid - Buttons::BtPetTab1);
 				if (active_panel != SubPanel::PET)
@@ -1004,6 +1023,10 @@ namespace ms
 					v.name = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, std::to_string(itemid));
 				}
 			}
+		else
+		{
+			v.name = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-"); // 2026-12-06
+		}
 			// 命中矩形：图标框 x≈5..45、整行 y=top..top+40（相对面板左上角）
 			v.hit = Rectangle<int16_t>(left, static_cast<int16_t>(left + 230),
 				top, static_cast<int16_t>(top + 40));
@@ -1040,6 +1063,28 @@ namespace ms
 			else
 				medal_quest_texts[i].change_text("");
 		}
+
+		// 2026-12-02 按原生083还原（SetMultiPetInfo@0x903ce7 末尾 SetState(this,1)）：
+		// 收到宠物数据且有宠 → 默认展开宠物子窗（仅首次/当前无子窗时，不覆盖玩家手动切换）。
+		const bool has_pet = !data.pets.empty() && data.pets[0].itemid != 0;
+		if (has_pet && active_panel == SubPanel::NONE)
+			active_panel = SubPanel::PET;
+
+		// 2026-12-02：宠物/坐骑按钮按"有无"置灰（WZ四态帧齐备，原生sub_8FFE3B判据）。
+		auto set_btn_state = [&](uint16_t id, Button::State st) {
+			auto it = buttons.find(id);
+			if (it != buttons.end() && it->second) it->second->set_state(st);
+		};
+		const Button::State pet_st = has_pet ? Button::State::NORMAL : Button::State::DISABLED;
+		const Button::State ride_st = (data.mount.id != 0) ? Button::State::NORMAL : Button::State::DISABLED;
+		set_btn_state(Buttons::BtPet, pet_st);
+		set_btn_state(Buttons::BtRide, ride_st);
+
+		// 2026-12-02：道具子窗与宠物子窗并存（原生 OnCreate@0x8ff1ae 用独立CUIWnd子对象）。
+		// show_right_window(:953) 定义了从未调用→item_enabled恒false→道具浮层永不显示。
+		// 道具数据到位即显示（右侧浮层，与 active_panel 独立，不互斥）。
+		if (!data.equips.empty())
+			item_enabled = true;
 	}
 
 	void UICharInfo::show_subpanel(SubPanel panel)
@@ -1069,6 +1114,16 @@ namespace ms
 				Texture picon = pdata.get_icon(false);
 				if (picon.width() > 0)
 					picon.draw(DrawArgument(position + Point<int16_t>(40, 210)));
+			}
+			// 2026-12-02：宠物装备图标（数据 full_data.pets[i].equipItemid 已解析，
+			// 原生 CUIUserInfo SetPetInfo 有渲染，本端此前仅用本体icon）。叠在本体右下。
+			const int32_t equip = full_data.pets[i].equipItemid;
+			if (equip > 0)
+			{
+				const ItemData& edata = ItemData::get(equip);
+				Texture eicon = edata.get_icon(false);
+				if (eicon.width() > 0)
+					eicon.draw(DrawArgument(position + Point<int16_t>(62, 232)));
 			}
 		}
 		else
@@ -1116,11 +1171,8 @@ namespace ms
 		{
 			const ItemSlotView& v = wish_views[i];
 			int16_t y = static_cast<int16_t>(24 + i * 44);
-			if (v.itemid)
-			{
-				if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
-				v.name.draw(org + Point<int16_t>(52, y + 2));
-			}
+			if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
+			v.name.draw(org + Point<int16_t>(52, y + 2));
 		}
 	}
 
@@ -1133,11 +1185,8 @@ namespace ms
 		{
 			const ItemSlotView& v = item_views[i];
 			int16_t y = static_cast<int16_t>(24 + i * 44);
-			if (v.itemid)
-			{
-				if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
-				v.name.draw(org + Point<int16_t>(52, y + 2));
-			}
+			if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
+			v.name.draw(org + Point<int16_t>(52, y + 2));
 		}
 	}
 

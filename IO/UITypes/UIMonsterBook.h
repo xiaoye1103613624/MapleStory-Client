@@ -53,6 +53,7 @@ namespace ms
 
 		UIMonsterBook();
 
+		bool is_stats_mode() const; // 2026-12-03：默认统计页（无搜索框）
 		void draw(float inter) const override;
 		void update() override;
 		Button::State button_pressed(uint16_t buttonid) override;

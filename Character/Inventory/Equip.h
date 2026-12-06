@@ -49,7 +49,11 @@ namespace ms
 			int16_t nstr = 0, int16_t ndex = 0, int16_t nint = 0, int16_t nluk = 0, int16_t nhp = 0,
 			int16_t nmp = 0, int16_t nwatk = 0, int16_t nmatk = 0, int16_t nwdef = 0, int16_t nmdef = 0,
 			int16_t nacc = 0, int16_t navoid = 0, int16_t nhands = 0, int16_t nspeed = 0, int16_t njump = 0,
-			int16_t nbossdamage = 0, int16_t nignorepdr = 0, int16_t ntotaldamage = 0, int16_t nallstat = 0);
+			int16_t nbossdamage = 0, int16_t nignorepdr = 0, int16_t ntotaldamage = 0, int16_t nallstat = 0,
+			// 融合外观（Fusion Anvil，契约 fusionanvil-contract.md:69-98）：服务端在 equip 包尾追加
+			// int anvilItemId（0=无），表示「base 穿 skin 外观」的视觉模板 id。带默认值 0，
+			// 旧服务端/旧存档不下发时保持原行为（与 spark/soul/star_force 同款追加策略）。
+			int32_t anvil_item_id = 0);
 
 		int32_t get_item_id() const;
 		int64_t get_expiration() const;
@@ -112,6 +116,10 @@ namespace ms
 		int16_t get_ntotalDamage() const;
 		int16_t get_nallStat() const;
 
+		// 融合外观模板 id：0=无；非 0 时角色渲染用此 id 代替真实 item_id（属性不变）。
+		// 依据契约 §1.2/§4（fusionanvil-contract.md:87-95,195-202）。
+		int32_t get_anvil_item_id() const;
+
 	private:
 		EnumMap<EquipStat::Id, uint16_t> stats;
 		int32_t item_id;
@@ -143,6 +151,8 @@ namespace ms
 		uint8_t flameMarker;
 		int16_t nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef;
 		int16_t nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat;
+		// 融合外观视觉模板（服务端 PacketCreator.addEquip 包尾 int，0=无）。
+		int32_t anvilItemId;
 		Potential potrank;
 		EquipQuality::Id quality;
 	};

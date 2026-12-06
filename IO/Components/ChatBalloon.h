@@ -29,6 +29,9 @@ namespace ms
 		ChatBalloon(int8_t type);
 		ChatBalloon();
 
+		// 2026-12-05 聊天戒指：运行时切换ChatBalloon.img/pet/<type>底板。
+		void set_type(int8_t type);
+
 		void draw(Point<int16_t> position) const;
 		void update();
 
@@ -43,6 +46,7 @@ namespace ms
 		Text textlabel;
 		Texture arrow;
 		int16_t duration;
+		int8_t current_type = 0; // 2026-12-05 当前气泡样式
 	};
 
 	class ChatBalloonHorizontal

@@ -15,7 +15,8 @@
 //	You should have received a copy of the GNU Affero General Public License	//
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
-#include "Slider.h"
+#include "Slider.h"
+#include <algorithm>
 
 #include "../../Util/UiAssetResolve.h"
 
@@ -116,8 +117,10 @@ namespace ms
 	void Slider::setrows(int16_t nr, int16_t ur, int16_t rm)
 	{
 		rowmax = rm - ur;
+		if (rowmax < 0) rowmax = 0;
 		recalc_rowheight();
-		row = nr;
+		// 2026-12-06 P0: row钳制到[0,rowmax]，杜绝越界row进入thumb/draw算术。
+		row = std::clamp<int16_t>(nr, 0, rowmax);
 	}
 
 	void Slider::recalc_rowheight()
@@ -337,6 +340,7 @@ namespace ms
 			if (pressed)
 			{
 				auto yoffset = static_cast<double>(relative.y() - buttonheight * 2);
+				if (rowheight <= 0) return Cursor::State::VSCROLLIDLE; // 2026-12-06 P0除零守卫
 				auto cursorrow = static_cast<int16_t>(std::round(yoffset / rowheight));
 
 				if (cursorrow < 0)

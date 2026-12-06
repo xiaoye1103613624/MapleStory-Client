@@ -30,6 +30,7 @@
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
+#include <fstream>  // 2026-11-30 诊断 ui_input_trace.log
 #endif
 
 namespace ms
@@ -65,7 +66,7 @@ namespace ms
 		  caps_lock(false),
 		  shift_pending(false),
 		  mode(mode),
-		  min_text_len(mode == Mode::Pic ? PIC_MIN_TEXT_LEN : TEXT_MIN_TEXT_LEN),
+		  min_text_len(mode == Mode::Pic ? PIC_MIN_TEXT_LEN : TEXT_MIN_TEXT_LEN), // TextNoPanel 同 Text
 		  ok_callback(ok_callback),
 		  cancel_callback(cancel_callback),
 		  tooltip_pos(tooltip_pos)
@@ -87,7 +88,10 @@ namespace ms
 		if (title)
 			sprites.emplace_back(title, DrawArgument(Texture(title).get_origin()));
 
-		if (tray)
+		// 2026-11-30：TextNoPanel 模式不画键区托盘/键帽/功能键——只留标题栏+关闭钮+输入框，
+		// 走纯物理键盘输入（喇叭等输入框用，避免"输入框弹窗+软键盘面板"两个 UI 观感）。
+		const bool no_panel = (mode == Mode::TextNoPanel);
+		if (tray && !no_panel)
 			sprites.emplace_back(tray, DrawArgument(Texture(tray).get_origin() + Point<int16_t>(18, 30)));
 
 		// 标题栏右上关闭钮（皮肤 1，14×14）。
@@ -96,20 +100,26 @@ namespace ms
 		// 功能键 top-left = _preview_layout.py 的 FUNC_TL + TRAY_TL(18,30)。
 		nl::node funckey = SoftKey["funckey"];
 
-		try_maple_btn(buttons, Buttons::BtBackspace, funckey["backspace"], Point<int16_t>(274, 36), "softkey backspace");
-		try_maple_btn(buttons, Buttons::BtEnter, funckey["enter"], Point<int16_t>(263, 83), "softkey enter");
-		try_maple_btn(buttons, Buttons::BtCapsLock, funckey["capslock"], Point<int16_t>(20, 83), "softkey capslock");
-		try_maple_btn(buttons, Buttons::BtLShift, funckey["lshift"], Point<int16_t>(20, 106), "softkey lshift");
-		try_maple_btn(buttons, Buttons::BtRShift, funckey["rshift"], Point<int16_t>(249, 106), "softkey rshift");
+		if (!no_panel)
+		{
+			try_maple_btn(buttons, Buttons::BtBackspace, funckey["backspace"], Point<int16_t>(274, 36), "softkey backspace");
+			try_maple_btn(buttons, Buttons::BtEnter, funckey["enter"], Point<int16_t>(263, 83), "softkey enter");
+			try_maple_btn(buttons, Buttons::BtCapsLock, funckey["capslock"], Point<int16_t>(20, 83), "softkey capslock");
+			try_maple_btn(buttons, Buttons::BtLShift, funckey["lshift"], Point<int16_t>(20, 106), "softkey lshift");
+			try_maple_btn(buttons, Buttons::BtRShift, funckey["rshift"], Point<int16_t>(249, 106), "softkey rshift");
+		}
 
 		// 37 键：编号→字符映射与逐键 origin 网格来自 UI.nx 位图实证。
 		// try_maple_btn 的 position 语义是期望 top-left，内部自洽抵消 sanitized
 		// origin，故键帽恒落在 KEY_X/KEY_Y，键帽 21×22 全装进 315×127 底板。
 		nl::node keys = SoftKey["key"];
 
-		for (uint16_t n = 0; n < KEY_COUNT; n++)
-			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtKey0 + n), keys[std::to_string(n)],
-				Point<int16_t>(KEY_X[n], KEY_Y[n]), "softkey key");
+		if (!no_panel)
+		{
+			for (uint16_t n = 0; n < KEY_COUNT; n++)
+				try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtKey0 + n), keys[std::to_string(n)],
+					Point<int16_t>(KEY_X[n], KEY_Y[n]), "softkey key");
+		}
 
 		// 2026-11-30 布局修复：旧输入条 y=130、h=18 → 底 148 越过 frame 高 127，
 		// 溢出 21px（所有依赖 UISoftKey 的壳输入都错位/框外）；且 LEFT 未居中。
@@ -125,6 +135,13 @@ namespace ms
 		textfield.center_text_vertically(tf_dim.y());
 		// 软键盘输入框支持中文（含"角色名"等需中文的入口）；Pic 密文场景仍按 set_cryptchar 掩码。
 		textfield.set_accept_unicode(true);
+
+		// 2026-12-01 P0：Text/TextNoPanel 在构造期聚焦一次（显示光标+注册全局 focusedtextfield）。
+		// update 已改为只有 Pic 每帧抢焦点；若构造期也不聚焦，普通文本输入框
+		// 永远拿不到焦点 → 白框无光标、物理键盘打不进字（喇叭弹窗实测）。
+		// 原生 CUIAvatarMegaphone::OnCreate 末尾 SetFocusChild(m_pEditInput) 同义。
+		if (mode != Mode::Pic)
+			textfield.set_state(Textfield::State::FOCUSED);
 
 		// Pic：二级密码密文 + 拦截物理键盘字母数字（原生「只能用鼠标」）。
 		// Text：明文 + 不设 text_callback，物理键盘可直接写入 Textfield。
@@ -157,7 +174,7 @@ namespace ms
 		}
 
 		// Text tip 禁止 formatted：# 色码会吞邀请提示明文（联调误判 SoftKey 文案缺失）。
-		if (mode == Mode::Text)
+		if (mode != Mode::Pic) // Text / TextNoPanel 都是文本模式
 			show_text(tooltip_text, 0, false, 0);
 		else
 			show_text(tooltip_text);
@@ -171,7 +188,7 @@ namespace ms
 	UISoftKey::UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text, Mode mode)
 		: UISoftKey(ok_callback, cancel_callback, tooltip_text, Point<int16_t>(0, 0), mode) {}
 	UISoftKey::UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback, std::string tooltip_text)
-		: UISoftKey(ok_callback, cancel_callback, tooltip_text, Point<int16_t>(0, 0), Mode::Text) {}
+		: UISoftKey(ok_callback, cancel_callback, tooltip_text, Point<int16_t>(0, 0), Mode::TextNoPanel) {}
 	UISoftKey::UISoftKey(OkCallback ok_callback, CancelCallback cancel_callback)
 		: UISoftKey(ok_callback, cancel_callback, "") {}
 	UISoftKey::UISoftKey(OkCallback ok_callback)
@@ -193,15 +210,15 @@ namespace ms
 		UIElement::update();
 
 		textfield.update();
-		textfield.set_state(Textfield::State::FOCUSED);
+		// 2026-11-30 P0：只有 Pic（二级密码）才每帧强制聚焦+关 IME。
+		// Text/TextNoPanel 若每帧 set_state(FOCUSED) 会经 Textfield::set_state
+		// (Textfield.cpp:156-159) 抢走全局 focusedtextfield，并 end_ascii_text_input
+		// 关掉 IME —— 导致与它同时打开的 NPC 输入框（AskBoxText 需 IME）打不进字。
+		// 普通文本输入框在构造期聚焦一次即可，update 不再抢。
+		if (mode == Mode::Pic)
+			textfield.set_state(Textfield::State::FOCUSED);
 
-		// Text 模式：邀请名 / Admin 命令等为 ASCII。
-		// focus_textfield → begin_ascii_text_input 后 UI::send_key 会在
-		// text_input_active 时跳过 KeyType::TEXT，只等 SDL_EVENT_TEXT_INPUT。
-		// 自动化扫码与部分宿主不产 TEXT_INPUT ⇒ SoftKey 框永远空、邀请发不出，
-		// 联调会误判「Messenger/协议坏了」。Text 关掉 StopTextInput，走 KEY TEXT。
-		// Pic（二级密码）保持 StartTextInput + 仅鼠标点键，行为不变。
-		if (mode == Mode::Text)
+		if (mode == Mode::Pic)
 			Window::get().end_ascii_text_input();
 
 		if (tooltip)
@@ -276,8 +293,8 @@ namespace ms
 		{
 			if (size >= min_text_len)
 			{
-				// Text 模式跳过 PIC 重复字符等门禁；Pic 仍走 check_pic。
-				if (mode == Mode::Text || check_pic())
+				// Text / TextNoPanel 跳过 PIC 门禁；Pic 仍走 check_pic。
+				if (mode != Mode::Pic || check_pic())
 				{
 					deactivate();
 

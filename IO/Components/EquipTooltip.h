@@ -47,7 +47,8 @@ namespace ms
 		void draw(Point<int16_t> position) const override;
 		void draw_preview(Point<int16_t> position) const;
 		// 2026-12-02：双件 tooltip 堆叠用——返回本件高度供下件 Y 偏移。
-		int16_t get_height() const { return height; }
+		// 2026-12-06 双件堆叠:返回draw期真实背板高度(旧height是set_equi启发式,差~300px)。
+		int16_t get_height() const { return drawn_height > 0 ? drawn_height : height; }
 		// 2026-12-02：精确槽位模式（跳过 set_equip 内部 cash +100 兜底）。
 		// 双件 tooltip 的下件传普通槽时必须开，否则会被内部兜底覆盖成 cash。
 		void set_exact_slot_mode(bool on) { exact_slot_mode = on; }
@@ -55,7 +56,7 @@ namespace ms
 	private:
 		// 道具图标 + 原生 IconBase/0 底板（同为 2x，底板先画、图标叠上去）。
 		// pos = 分隔线原点，与原生 tip 的 (16,80)/(2,2) 偏移一致。
-		void draw_item_icon(Point<int16_t> pos, const Texture& icon) const;
+		void draw_item_icon(Point<int16_t> pos, const Texture& icon, bool is_cash = false) const; // 2026-12-06 cash角标用真实标志
 		// 095/192 品级角标：按潜能等级画在图标框右上角（EquipGradePixels.h）。
 		void draw_grade_badge(Point<int16_t> pos, Equip::Potential rank) const;
 		// 079/Angel：6 张职业名恒画，逐职业 Can(白)/Cannot(红)。
@@ -135,8 +136,11 @@ namespace ms
 		int16_t invpos_preview;
 		// itemid 模式（set_equip_itemid）：invpos 用 -1，数据源为 synthetic Equip。
 		int32_t itemid_cache = 0;
+		bool cash_icon = false; // 2026-12-06 主窗真实cash标志
+		bool cash_icon_preview = false; // 2026-12-06 对比窗真实cash标志
 		std::unique_ptr<Equip> itemid_equip;
 		int16_t height;
+		mutable int16_t drawn_height = 0; // 2026-12-06 draw期真实背板高度
 		int16_t height_preview;
 		bool exact_slot_mode = false; // 2026-12-02：双件tooltip下件跳过cash兜底
 		bool hasdesc;

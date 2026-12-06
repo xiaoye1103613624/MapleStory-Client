@@ -120,6 +120,8 @@ namespace ms
 			REPORT,
 			COUPON,
 			CLAIM,
+			CASHCANAME,     // 2026-12-04 现金商城改名窗
+			CASHCATRANSFER, // 2026-12-04 现金商城转服窗
 			INCUBATOR,
 			RADIO,
 			KARMASCISSORS,
@@ -188,6 +190,7 @@ namespace ms
 			COOLDOWNLIST,
 			TEMPORARYSTATVIEW,
 			NOTICE,
+			NOTICE_OK, // 2026-12-05 UIOk independent TYPE
 			NPCTALK,
 			SHOP,
 			STATSINFO,
@@ -333,6 +336,7 @@ namespace ms
 			/// UIMesoMarket.img + C→S 0x3763 / S→C 0x3763..0x3765，@mesomarket 入口）。
 			/// 新增项改变 EnumMap 尺寸 → 必须整工程 Rebuild。
 			MESOMARKET,
+			GROUPDLG, // 2026-12-03 好友分组编辑窗（CUIFriendGroup）
 			NUM_TYPES
 		};
 

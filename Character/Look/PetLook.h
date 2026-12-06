@@ -113,6 +113,10 @@ namespace ms
 		Stance get_stance() const;
 		Point<int16_t> get_position() const;
 		const PhysicsObject& get_phobj() const;
+		// 2026-12-06 192宠物靠近掉落物拾取：设/清拾取目标点。
+		void set_loot_target(Point<int16_t> target);
+		void clear_loot_target();
+		bool has_loot_target() const;
 
 	private:
 		int32_t itemid;
@@ -131,6 +135,10 @@ namespace ms
 		uint16_t act_duration = 0;
 		uint16_t act_elapsed = 0;
 		bool act_active = false;
+
+		// 2026-12-06 拾取目标点（192 SetNearDropDirection/传送机制的客户端状态机）。
+		Point<int16_t> loot_target{ 0, 0 };
+		bool has_loot_target_flag = false;
 
 		EnumMap<Stance, Animation> animations;
 		PhysicsObject phobj;

@@ -12,6 +12,7 @@
 #include "../../Data/QuestData.h"
 #include "../../Gameplay/Stage.h"
 #include "../../Graphics/DrawArgument.h"
+#include "../../Net/Packets/QuestPackets.h" // 2026-12-03 挑战/放弃发包
 #include "../../Util/Locale.h"
 #include "../../Util/UiAssetResolve.h"
 
@@ -145,6 +146,27 @@ namespace ms
 				}
 			}
 
+			// 2026-12-02 A7：绑定 Title 其余真材（WZ origin 自带，Texture 自动读取）。
+			if (nl::node cb = title_root["backgrnd2"])
+			{
+				count_bar_tex = Texture(cb);
+				has_count_bar = static_cast<bool>(count_bar_tex);
+			}
+			if (nl::node rb = title_root["backgrnd4"])
+			{
+				row_bar_tex = Texture(rb);
+				has_row_bar = static_cast<bool>(row_bar_tex);
+			}
+			if (nl::node ic = title_root["icon1"])
+				icon1_tex = Texture(ic);
+			if (nl::node ic = title_root["icon2"])
+				icon2_tex = Texture(ic);
+			// BtOK（细节页确认钮）：WZ有则建，坐标按节点 origin（Angel OnCreate@0x84056b）。
+			if (nl::node btok = title_root["BtOK"])
+				buttons[Buttons::BtOK] = std::make_unique<MapleButton>(btok, Point<int16_t>(0, 0));
+			// 2026-12-03：BtGiveup 四态帧 WZ 存在，绑为细节页"取消/放弃"钮（原生 id2001@239,48）。
+			if (nl::node bgive = title_root["BtGiveup"])
+				buttons[Buttons::BtGiveup] = std::make_unique<MapleButton>(bgive, Point<int16_t>(239, 48));
 			LOG(LOG_INFO, "UIMedal: Title assets frame=" << has_title_frame
 				<< " detail=" << has_detail_frame
 				<< " tabs_on=" << tab_on.size());
@@ -245,6 +267,7 @@ namespace ms
 		detail_line[5].change_text(sum.empty() ? Locale::text("uimedal.detail_close") : sum);
 
 		detail_open = true;
+		detail_qid = e.qid; // 2026-12-03：供挑战/放弃发包
 		load_npc_portrait(e.qid); // 2026-12-01：详情 NPC 立绘
 		LOG(LOG_DEBUG, "UIMedal: detail open qid=" << e.qid << " item=" << e.medal_item);
 	}
@@ -502,6 +525,11 @@ namespace ms
 		{
 			// W2：Title/backgrnd 真材已含标题/外框；页签用 Tab enabled/disabled。
 			title_frame.draw(DrawArgument(position) + fade);
+			// 2026-12-02 A7：backgrnd2 计数条 / backgrnd4 列表底纹真材（原 ColorBox 手画）。
+			if (has_count_bar && count_bar_tex)
+				count_bar_tex.draw(DrawArgument(position + Point<int16_t>(3, COUNT_Y)) + fade);
+			if (has_row_bar && row_bar_tex)
+				row_bar_tex.draw(DrawArgument(position + Point<int16_t>(LIST_X, LIST_Y)) + fade);
 		}
 		else
 		{
@@ -571,7 +599,16 @@ namespace ms
 			if (active_tab == 0)
 				row_status[idx].draw(DrawArgument(position + Point<int16_t>(text_x, static_cast<int16_t>(y + 20))) + fade);
 			else
+			{
+				// 2026-12-02 A8：状态图标真材（icon1/icon2），对齐 Angel SP_5301/5302。
+				const std::string st = row_status[idx].get_text();
+				const Texture* stateicon = nullptr;
+				if (st == Locale::text("uimedal.obtainable") && icon1_tex) stateicon = &icon1_tex;
+				else if (st == Locale::text("uimedal.challenging") && icon2_tex) stateicon = &icon2_tex;
+				if (stateicon)
+					stateicon->draw(DrawArgument(position + Point<int16_t>(36, static_cast<int16_t>(y - 1))) + fade);
 				row_status[idx].draw(DrawArgument(position + Point<int16_t>(55, static_cast<int16_t>(y + 2))) + fade);
+			}
 		}
 
 		if (view_rows.empty())
@@ -616,6 +653,19 @@ namespace ms
 			case Buttons::BtClose:
 				close_detail();
 				deactivate();
+				break;
+			case Buttons::BtOK: // 2026-12-03：细节页"进行挑战"=接勋章任务(QuestAction 1)
+				if (detail_qid > 0)
+				{
+					QuestActionPacket(1, detail_qid).dispatch();
+					LOG(LOG_DEBUG, "UIMedal: challenge qid=" << detail_qid);
+				}
+				close_detail();
+				break;
+			case Buttons::BtGiveup: // 2026-12-03：细节页"取消/放弃"=放弃勋章任务(QuestAction 3)
+				if (detail_qid > 0)
+					QuestActionPacket(3, detail_qid).dispatch();
+				close_detail();
 				break;
 			default:
 				break;

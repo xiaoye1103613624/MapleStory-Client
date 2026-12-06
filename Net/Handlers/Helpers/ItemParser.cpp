@@ -26,9 +26,9 @@ namespace ms
 		{
 			// Read all item stats
 			bool cash = recv.read_bool();
-
+			int64_t cashId = 0;
 			if (cash)
-				recv.skip(8); // unique id
+				cashId = recv.read_long(); // 2026-12-04 C1: 现金道具唯一ID（原skip丢弃）
 
 			int64_t expire = recv.read_long();
 			int16_t count = recv.read_short();
@@ -39,7 +39,7 @@ namespace ms
 			if ((id / 10000 == 233) || (id / 10000 == 207))
 				recv.skip(8);
 
-			inventory.add_item(invtype, slot, id, cash, expire, count, owner, flag);
+			inventory.add_item(invtype, slot, id, cash, expire, count, owner, flag, cashId);
 		}
 
 		// Parse a pet from a packet
@@ -58,10 +58,16 @@ namespace ms
 			int16_t closeness = recv.read_short();
 			int8_t fullness = recv.read_byte();
 
-			// Some unused bytes
-			recv.skip(18);
+			// 2026-12-01：宠物 attribute 位（PET_OWNER_SPEED=0x01）——照 MinMS
+			// ItemParser.cpp:65-77 解析，原先 skip(18) 整段吞掉导致宠物恒走低速。
+			recv.read_long(); // 重复的 expire
+			uint16_t attribute = recv.read_short();
+			uint16_t pet_skill = recv.read_short();
+			int32_t remain_life = recv.read_int();
+			recv.read_short(); // 第二个 attribute word
+			(void)pet_skill; (void)remain_life;
 
-			inventory.add_pet(invtype, slot, id, cash, expire, petname, petlevel, closeness, fullness, unique_id);
+			inventory.add_pet(invtype, slot, id, cash, expire, petname, petlevel, closeness, fullness, unique_id, attribute, unique_id);
 		}
 
 		// Parse an equip from a packet
@@ -69,9 +75,9 @@ namespace ms
 		{
 			// Read equip information
 			bool cash = recv.read_bool();
-
+			int64_t cashId = 0;
 			if (cash)
-				recv.skip(8); // unique id
+				cashId = recv.read_long(); // 2026-12-04 C1
 
 			int64_t expire = recv.read_long();
 			uint8_t slots = recv.read_byte();
@@ -218,14 +224,27 @@ namespace ms
 				}
 			}
 
-			inventory.add_equip(invtype, slot, id, cash, expire, slots, level, stats, owner, flag, itemlevel, itemexp, vicious, p1, p2, p3, bp1, bp2, spark_id, soul_id, star_force, bp3, pot_state, add_state, limit_break, add_limit_point, add_limit_num, flame_marker, nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef, nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat);
+			inventory.add_equip(invtype, slot, id, cash, expire, slots, level, stats, owner, flag, itemlevel, itemexp, vicious, p1, p2, p3, bp1, bp2, spark_id, soul_id, star_force, bp3, pot_state, add_state, limit_break, add_limit_point, add_limit_num, flame_marker, nstr, ndex, nint, nluk, nhp, nmp, nwatk, nmatk, nwdef, nmdef, nacc, navoid, nhands, nspeed, njump, nbossdamage, nignorepdr, ntotaldamage, nallstat, 0, cashId);
 		}
 
 		void parse_item(InPacket& recv, InventoryType::Id invtype, int16_t slot, Inventory& inventory)
 		{
 			// Read type and item id
-			recv.read_byte(); // 'type' byte
+			const int8_t packet_type = static_cast<int8_t>(recv.read_byte()); // 'type' byte
 			int32_t iid = recv.read_int();
+
+			// 2026-12-03：现金商城取出回执(0x68)以 NONE 传入，按 MinMS 原生从 itemid/type 推导 invtype。
+			// 现有唯一调用点 InventoryHandlers.cpp:126 传 mod.type（具体值），不受此分支影响。
+			if (invtype == InventoryType::Id::NONE)
+			{
+				invtype = InventoryType::by_item_id(iid);
+				if (invtype == InventoryType::Id::NONE)
+				{
+					invtype = InventoryType::by_value(packet_type);
+					if (invtype == InventoryType::Id::NONE)
+						invtype = InventoryType::Id::EQUIP;
+				}
+			}
 
 			if (invtype == InventoryType::Id::EQUIP || invtype == InventoryType::Id::EQUIPPED)
 			{

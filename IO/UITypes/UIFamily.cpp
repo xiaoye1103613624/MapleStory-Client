@@ -127,6 +127,17 @@ namespace ms
 		put(BtPrecept, "BtFamilyPrecept", 209, 55);
 		put(BtSpecial, "BtSpecial", 150, 322);
 
+		// 2026-12-02 A9：RightIcon 特权图标 5 帧（live WZ 复核存在）。
+		if (nl::node ri = root["RightIcon"])
+		{
+			for (int i = 0; i < 5; ++i)
+			{
+				nl::node frame = ri[std::to_string(i)];
+				if (frame)
+					right_icon[i] = Texture(frame);
+			}
+			has_right_icon = static_cast<bool>(right_icon[0]);
+		}
 		center_if_position_unset(dimension);
 		refresh_from_model();
 		LOG(LOG_DEBUG, "UIFamily: open");
@@ -284,9 +295,9 @@ namespace ms
 		if (backgrnd) backgrnd.draw(position);
 		banner_label.draw(position + Point<int16_t>(112, 30));
 		precept_label.draw(position + Point<int16_t>(8, 58));
-		junior_label.draw(position + Point<int16_t>(92, 78));
-		rep_label.draw(position + Point<int16_t>(212, 108));
-		today_label.draw(position + Point<int16_t>(212, 126));
+		junior_label.draw(position + Point<int16_t>(92, 78)); // 已对齐，不动
+		rep_label.draw(position + Point<int16_t>(212, 96));  // 2026-12-02 真机量测上移12
+		today_label.draw(position + Point<int16_t>(212, 114)); // 2026-12-02 上移12
 		// 四源深核 2026-11-24 真机并排网格对拍（正确端 学院.png 227×392）：
 		// 标题行 y≈158-172、特权名行 y≈175-188、消耗/限制行 y≈195、描述 y≈213。
 		// 旧值 cost=180 与特权名行(171-186)碰撞是文字重叠的真正根因，一次按原生行带重排。
@@ -302,10 +313,17 @@ namespace ms
 		// 「0/1」在 x186-204；当前窗比正确端整体 +3px（224 vs 227 宽）。旧值 140/214
 		// 把 300 推到"限制次数"标签框上造成压字。按目标右边缘 119/207 重定位。
 		// 真机量测：消耗值右缘 x121 越过框右 x119，收 2px；限制值 x208 在框内保持。
-		priv_cost_label.draw(position + Point<int16_t>(116, 195));
-		priv_limit_label.draw(position + Point<int16_t>(206, 195));
+		priv_cost_label.draw(position + Point<int16_t>(116, 183)); // 2026-12-02 上移12
+		priv_limit_label.draw(position + Point<int16_t>(206, 183)); // 2026-12-02 上移12
 		// 描述区烘焙白底 x≈14-209；正确端文字墨迹起 x≈18。左起点 10 会贴到框边框外。
 		priv_desc_label.draw(position + Point<int16_t>(18, 213));
+		// 2026-12-02 A9：特权图标真材（WZ origin 自带，画在特权区右侧）。
+		if (has_right_icon)
+		{
+			const int idx = std::clamp<int32_t>(priv_index, 0, 4);
+			if (right_icon[idx])
+				right_icon[idx].draw(DrawArgument(position));
+		}
 		UIElement::draw_buttons(inter);
 	}
 

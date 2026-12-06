@@ -531,13 +531,16 @@ namespace ms
 		}
 		else
 		{
-			// 0 notice(聊天窗蓝) / 1 popup(红) / 2 megaphone(黄) 等
+			// 0 notice / 1 popup(红) / 2 megaphone(喇叭) 等
 			bool has_chat = false;
 			if (auto chatbar = UI::get().get_element<UIChatBar>())
 			{
-				// Q1: 服务器通知(type0)走 SYSTEM 频道（黄字）；弹窗提示(type1)保持红字。
+				// 2026-12-01：type2 普通喇叭走 MEGAPHONE 频道（SUPERNOVA 色），不再混进 SYSTEM 白字。
+				// 与 type3/8/0x0A 的高级喇叭展示口径统一；type0 服务器通知仍 SYSTEM，type1 弹窗红字。
 				if (type == 1)
 					chatbar->show_message(message.c_str(), UIChatBar::MessageType::RED);
+				else if (type == 2)
+					chatbar->show_message(message.c_str(), UIChatBar::ChatChannel::MEGAPHONE);
 				else
 					chatbar->show_message(message.c_str(), UIChatBar::ChatChannel::SYSTEM);
 				has_chat = true;
@@ -826,7 +829,10 @@ namespace ms
 			bool from_admin = recv.available() ? recv.read_bool() : false;
 			std::string message = recv.available() ? recv.read_string() : "";
 			(void)from_admin;
-			std::string speaker = sender + " (ch" + std::to_string(channel + 1) + ")";
+			// 2026-12-01：speaker 用纯 sender（可点击查角色/交易用），频道标记放 prefix，
+			// 避免整串 "name (chN)" 当名字去 find_character_id 失败。
+			std::string speaker = sender;
+			std::string prefix = "(ch" + std::to_string(channel + 1) + ") ";
 			LOG(LOG_DEBUG, "Whisper recv from=" << sender);
 			while (recv.available())
 				recv.skip_byte();
@@ -837,7 +843,7 @@ namespace ms
 				return;
 			}
 			if (auto chatbar = UI::get().get_element<UIChatBar>())
-				chatbar->show_message("", speaker, message, UIChatBar::ChatChannel::WHISPER);
+				chatbar->show_message(prefix, speaker, message, UIChatBar::ChatChannel::WHISPER);
 			return;
 		}
 		if ((flag & F_WHISPER) && (flag & F_RESULT))

@@ -90,6 +90,11 @@ namespace ms
 			chatballoon.draw(absp - Point<int16_t>(0, 52));
 	}
 
+	// 2026-12-06 192宠物靠近掉落物：设目标/清目标/查询。
+	void PetLook::set_loot_target(Point<int16_t> target) { loot_target = target; has_loot_target_flag = true; }
+	void PetLook::clear_loot_target() { has_loot_target_flag = false; }
+	bool PetLook::has_loot_target() const { return has_loot_target_flag; }
+
 	void PetLook::update(const Physics& physics, Point<int16_t> charpos, double char_hspeed)
 	{
 		chatballoon.update();
@@ -109,6 +114,33 @@ namespace ms
 		{
 		case Stance::STAND:
 		case Stance::MOVE:
+			// 2026-12-06：有拾取目标时优先朝掉落物移动（192 WorkUpdateActive同构），与跟随互斥。
+			if (has_loot_target_flag)
+			{
+				const int16_t dx = static_cast<int16_t>(loot_target.x() - curpos.x());
+				const int16_t dy = static_cast<int16_t>(loot_target.y() - curpos.y());
+				if (std::abs(dx) <= 20 && std::abs(dy) <= 40)
+				{
+					has_loot_target_flag = false;
+					phobj.hspeed = 0.0; phobj.hforce = 0.0;
+					set_stance(Stance::STAND);
+				}
+				else
+				{
+					if (curpos.distance(loot_target) > PET_WARP_DIST)
+						set_position(loot_target.x(), loot_target.y());
+					const double loot_speed = 0.5;
+					phobj.hspeed = dx > 0 ? loot_speed : -loot_speed;
+					phobj.hforce = dx > 0 ? loot_speed * PET_DRAG : -loot_speed * PET_DRAG;
+					flip = dx > 0;
+					set_stance(Stance::MOVE);
+				}
+				phobj.type = PhysicsObject::Type::NORMAL;
+				phobj.clear_flag(PhysicsObject::Flag::NOGRAVITY);
+				physics.move_object(phobj);
+				update_animation(char_hspeed);
+				break;
+			}
 			if (curpos.distance(charpos) > PET_WARP_DIST)
 			{
 				set_position(charpos.x(), charpos.y());
@@ -125,7 +157,10 @@ namespace ms
 				const double hold = cap * PET_DRAG;
 				const int16_t dx = static_cast<int16_t>(charpos.x() - curpos.x());
 
-				if (follows_owner_speed() && char_hspeed != 0.0)
+				// 2026-12-04：原生v83(CVecCtrlPet::WorkUpdateActive@0x9c4137)速度不靠attribute，
+				// flag=0本就正常。本端照搬MinMS chase cap把宠限速45%(attribute=0时不跟主人速)
+				// 才是"恒低速"真因——本地宠默认跟随主人速度，cap逻辑保留兜底。
+				if (char_hspeed != 0.0)
 				{
 					phobj.hspeed = char_hspeed;
 					flip = char_hspeed > 0;

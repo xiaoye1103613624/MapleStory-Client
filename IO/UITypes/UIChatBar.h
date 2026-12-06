@@ -59,6 +59,8 @@ namespace ms
 
 		bool is_in_range(Point<int16_t> cursor_position) const override;
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursor_position) override;
+		// 2026-12-01：右击聊天栏里的玩家名也弹名字菜单（查看发送人等），补齐 rightclick 链路。
+		void rightclick(Point<int16_t> cursorpos) override;
 		void send_scroll(double yoffset) override; // Q3: 历史框滚轮翻页
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 
@@ -505,13 +507,18 @@ namespace ms
 		// 顶边拖拽命中区：整条上沿，但不含滚动条列（那一列优先给滑块）。
 		bool classic_in_grip(Point<int16_t> cursor_position) const;
 
-		// Q2: 聊天名字点击弹出的小菜单（密语 / 查看角色信息 / 加好友）。
+		// Q2: 聊天名字点击弹出的小菜单。2026-12-01 对照 angel v83 原生 ContextMenu 8 项对齐：
+		// Info / Save(复制名字) / Trade / Whisper / Party / Guild / Claim / Family。
+		// 当前端有明确发包且可闭环的 6 项（去掉原生 Claim/Family——本端无对应系统，不做空壳）。
 		// 作为聊天栏自管弹层（不开新 UIElement 类型）：绘制与命中都在本类内完成。
 		enum NameMenuItem : uint8_t
 		{
-			NM_WHISPER,
-			NM_CHARINFO,
-			NM_BUDDY,
+			NM_INFO,      // 查看角色信息（原生 Info）——受服务端 CharInfoRequest 同地图限制
+			NM_COPYNAME,  // 复制名字（原生 Save）
+			NM_TRADE,     // 交易邀请（原生 Trade）
+			NM_WHISPER,   // 密语（原生 Whisper）
+			NM_PARTY,     // 组队邀请（原生 Party）
+			NM_GUILD,     // 公会邀请（原生 Guild）
 			NM_COUNT
 		};
 		static constexpr int16_t NAME_MENU_W = 132;

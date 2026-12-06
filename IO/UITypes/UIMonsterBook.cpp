@@ -591,6 +591,12 @@ namespace ms
 		apply_note_filter();
 	}
 
+	// 2026-12-03：默认统计页判定（无选中卡/无筛选/基本情报tab）——参考端此页无搜索框。
+	bool UIMonsterBook::is_stats_mode() const
+	{
+		return selected_index < 0 && active_note < 0 && active_infotab == 0;
+	}
+
 	void UIMonsterBook::draw(float inter) const
 	{
 		if (!has_assets)
@@ -602,12 +608,14 @@ namespace ms
 		const Point<int16_t> org = position + Point<int16_t>(ORG_X, ORG_Y);
 
 		backgrnd.draw(DrawArgument(org) + fade);
-		search_field.draw(Point<int16_t>(0, 0)); // 2026-12-01：搜索框（bounds 为绝对坐标，照 UIMapSearchPanel）
+		// 2026-12-03：参考端默认统计页无搜索框，仅卡片/标签页显示。
+		if (!is_stats_mode())
+			search_field.draw(Point<int16_t>(0, 0));
 
 		// 便签筛选态（active_note>=0）即便筛出 0 张也留在卡片页（空 5×5 格），
 		// 不跳基本情报页——否则切到没有卡的分类就以为卡片丢了。只有"未筛选且无选中卡"
 		// 才显示书级统计页。
-		const bool book_stats_mode = (selected_index < 0 && active_note < 0 && active_infotab == 0);
+		const bool book_stats_mode = is_stats_mode();
 
 		if (book_stats_mode)
 		{
@@ -707,7 +715,8 @@ namespace ms
 	void UIMonsterBook::update()
 	{
 		UIElement::update();
-		search_field.update(position + Point<int16_t>(59, 30), Point<int16_t>(120, 16)); // 2026-12-01：每帧同步绝对 bounds
+		if (!is_stats_mode())
+			search_field.update(position + Point<int16_t>(59, 30), Point<int16_t>(120, 16));
 	}
 
 	Button::State UIMonsterBook::button_pressed(uint16_t buttonid)
@@ -771,8 +780,9 @@ namespace ms
 	Cursor::State UIMonsterBook::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
 		// 2026-12-01：搜索框优先——照 UIMapSearchPanel 让 Textfield 用绝对坐标自行命中。
-		if (Cursor::State tfstate = search_field.send_cursor(cursorpos, clicked))
-			return tfstate;
+		if (!is_stats_mode())
+			if (Cursor::State tfstate = search_field.send_cursor(cursorpos, clicked))
+				return tfstate;
 		if (clicked)
 		{
 			int32_t idx = cell_at(cursorpos);

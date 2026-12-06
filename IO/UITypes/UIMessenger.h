@@ -34,12 +34,15 @@ namespace ms
 		void update_screen(int16_t new_width, int16_t new_height) override;
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
+		void send_scroll(double yoffset) override; // 2026-12-03 历史滑动（原生CCtrlScrollBar）
 		UIElement::Type get_type() const override;
 
 		void toggle_active() override;
 
 		/// 用户主动开窗时建房（messengerid=0）；已在房 / 仅被邀请进房则 noop。
 		void try_create_room();
+		void set_state(uint8_t s); // 2026-12-03 三态切换
+		uint8_t get_state() const { return state; }
 
 		void set_local_pos(int8_t pos);
 		void set_member(int8_t pos, const std::string& name, int8_t channel, const LookEntry& look);
@@ -56,7 +59,9 @@ namespace ms
 		enum Buttons : uint16_t
 		{
 			BtClose,
-			BtEnter
+			BtEnter,
+			BtMin,   // 2026-12-03 三态最小化（原生 id1001）
+			BtMax    // 2026-12-03 三态最大化（原生 id1002）
 		};
 
 		struct Slot
@@ -151,6 +156,7 @@ namespace ms
 		bool create_sent;
 		bool input_typing_sent; // 已上报「正在输入」
 		int8_t local_pos;
+		uint8_t state = 0; // 2026-12-03 Messenger三态
 		int16_t blink_ticks; // >0 闪烁中；偶半显、奇半隐（对齐 ToggleBlink）
 		int32_t typing_throttle_ms;
 		std::string selected_name;
@@ -167,6 +173,7 @@ namespace ms
 
 		std::deque<std::string> chat_log;
 		std::deque<Text> chat_labels;
+		size_t chat_scroll = 0; // 2026-12-03 历史滚动偏移
 		Textfield chat_input;
 	};
 }

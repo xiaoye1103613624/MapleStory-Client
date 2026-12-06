@@ -73,7 +73,14 @@ UIElement::Type UICashGachapon::get_type() const { return TYPE; }
 Button::State UICashGachapon::button_pressed(uint16_t id) {
 	if (id == BtClose) deactivate();
 	else if (id == BtOpen) {
-		
+		// 2026-12-03 缺口修复：现金扭蛋 → s9 CashShopSurpriseHandler(0xA1)。
+		// 原生从现金背包选扭蛋券；本端用 SoftKey 输入其 cashId（合理降级）。
+		UI::get().emplace<UISoftKey>([](const std::string& tip) {
+			try {
+				int64_t cashId = std::stoll(tip);
+				if (cashId > 0) CashShopSurprisePacket(cashId).dispatch();
+			} catch (...) {}
+		}, []() {}, Locale::text("gachapon.enter_cashid"));
 	}
 	return Button::State::NORMAL;
 }

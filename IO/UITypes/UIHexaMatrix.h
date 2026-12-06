@@ -4,8 +4,9 @@
 //  资源：nl::nx::UI["HexaMatrixUI.img"]：
 //        main/backgrnd（862x624）、main/tab:mainTab（两页签）、
 //        hexaSkill/backgrndAni/0（核心页）、hexaStat/backgrnd（属性页）。
-//  数据：从 skillbook.collect_hexaskills() 动态发现已学6转技能（尾号1500），
-//        六边形槽显示其实体 icon（Skill/114.img/skill/1141500/icon）。
+//  数据：从 skillbook.collect_hexaskills() 动态发现已学6转技能
+//        （H1尾号1500 + H2尾号1502/1503/1504/1505/1507，TSV权威），
+//        六边形槽显示其实体 icon（Skill/114.img/skill/1141500|1141502/icon）。
 //  协议：交互（激活/强化）预留——服务端 HEXA 核心列表下发尚未在 s9 实现，
 //        本窗先做视觉与只读展示，按钮发包接口留空（不伪造协议）。
 ////////////////////////////////////////////////////////////////////////////////

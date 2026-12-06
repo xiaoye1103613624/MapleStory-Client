@@ -80,13 +80,19 @@ namespace ms
 		// 把墨迹中心水平对齐到背景板中心；y 维持顶部 13（避开左下卷角）。
 		// 密码错误/未知错误：原 WZ 位图是英文字图，改 Text+Locale 渲染中文。
 		// 参照同文件 UIQuitConfirm 的范式；文案走 locale，缺键由 Locale::tr 回退。
-		const bool localized = (message == Message::WRONG_PASSWORD) || (message == Message::UNKNOWN_ERROR);
+		// 2026-12-04：ALREADY_LOGGED_IN 的WZ位图是两行左对齐排版，墨迹并集居中
+		// 只对齐长行、短行"请再确认一下。"偏左~60px。改用Text+Locale逐行居中。
+		const bool localized = (message == Message::WRONG_PASSWORD)
+			|| (message == Message::UNKNOWN_ERROR)
+			|| (message == Message::ALREADY_LOGGED_IN);
 
 		if (localized)
 		{
 			const std::string key = (message == Message::WRONG_PASSWORD)
 				? "login.err_wrong_password"
-				: "login.err_unknown_error";
+				: (message == Message::ALREADY_LOGGED_IN)
+					? "login.err_already_logged_in"
+					: "login.err_unknown_error";
 
 			// A12M/12 号字，居中，深灰；宽 300 与 UIQuitConfirm 一致，适配 362 宽背景板。
 			notice_text = Text(
@@ -283,18 +289,18 @@ namespace ms
 
 		confirm_text = Text(
 			Text::Font::A12M,
-			Text::Alignment::CENTER,
+			Text::Alignment::LEFT, // 2026-12-04：绕开CENTER的ax/2语义歧义，手动算居中起点
 			Color::Name::DARKGREY,
 			Locale::text("login.quit_confirm"),
 			300
 		);
 
-		// 文案水平居中于整板、略高于中线，给下方按钮留空间。
-		const int16_t text_h = confirm_text.height();
+		// 2026-12-04 真机纠偏：CENTER 对齐实际偏左约14px（GraphicsGL line_x-=ax/2 与
+		// 字形advance有偏差）。改用 LEFT + (板宽-实际文字宽)/2 作为起点，真正几何居中。
+		(void)bg_h;
+		// 2026-12-04 真机量位：板上文字中心仍偏左约9px（背板贴图origin非(0,0)导致基准差），补偿。
 		text_pos = Point<int16_t>(
-			static_cast<int16_t>(bg_w / 2),
-			static_cast<int16_t>((bg_h - text_h) / 2 - 22)
-		);
+			static_cast<int16_t>((bg_w - confirm_text.width()) / 2 + 9), 13);
 
 		sprites.emplace_back(backgrnd);
 
@@ -309,11 +315,10 @@ namespace ms
 	void UIQuitConfirm::draw(float alpha) const
 	{
 		UIElement::draw(alpha);
-		// 2026-12-01：WZ 位图为主（对齐原生），缺失时回退 locale Text。
-		if (quit_text_tex)
-			quit_text_tex->draw(position + quit_text_pos);
-		else
-			confirm_text.draw(position + text_pos);
+		// 2026-12-03：用户要求中文退出提示——优先画 locale 中文 Text（居中），
+		// 不再用 WZ 英文烘焙字图 quit_text_tex（原生 v83 英文，不符合本端中文需求）。
+		(void)quit_text_pos;
+		confirm_text.draw(position + text_pos);
 	}
 
 	void UIQuitConfirm::update_screen(int16_t, int16_t)

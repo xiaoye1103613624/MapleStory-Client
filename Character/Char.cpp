@@ -27,6 +27,8 @@
 #include "../Util/DiagTrace.h"        // Release 真机可观测垫片（上线级保留）
 
 #include <fstream>
+#include <sstream>
+#include <iomanip>
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -34,10 +36,18 @@
 
 namespace ms
 {
+	// 2026-12-05 戒指样式（定义见本文件speak上方）。
+	static int32_t char_ring_style(const CharLook& look, bool chat);
 	// GM 隐身本地视觉提示：自身角色半透明渲染的不透明度（0=全透，1=不透明）。
 	constexpr float HIDDEN_ALPHA = 0.4f;
 
-	Char::Char(int32_t o, const CharLook& lk, const std::string& name) : MapObject(o), look(lk), look_preview(lk), namelabel(Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name)), ring_prev_position() {}
+	Char::Char(int32_t o, const CharLook& lk, const std::string& name) : MapObject(o), look(lk), look_preview(lk), namelabel(Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name)), ring_prev_position()
+	{
+		// 2026-12-05：装备名片戒指时用NameTag.img/<idx>底板画名牌。
+		const int32_t nstyle = char_ring_style(look, false);
+		if (nstyle > 0)
+			nameringtag = std::make_unique<NameTag>(nstyle, NameTag::Group::NONE, Text::Font::A13M, name);
+	}
 
 	// Q1 战力名牌：名称下方第二行，居中，字号 A11M < 名字 A13M。
 	// <=0 视为「无战力数据」（旧服务端未追加 cp 字段时保持不显示，避免误显 0）。
@@ -128,7 +138,11 @@ namespace ms
 				pet.draw(viewx, viewy, alpha);
 
 		// If ever changing code for namelabel confirm placements with map 10000
-		namelabel.draw(absp + Point<int16_t>(0, -4));
+		// 2026-12-05：名片戒指优先用NameTag底板(自带名字)，否则原Text NAMETAG。
+		if (nameringtag)
+			nameringtag->draw(absp + Point<int16_t>(0, -4));
+		else
+			namelabel.draw(absp + Point<int16_t>(0, -4));
 		// Q1 战力行：名字下方居中，字号 A11M < 名字 A13M。
 		// Text::Alignment::CENTER 的绘制原点即水平中心（GraphicsGL LayoutBuilder），
 		// 与名字同一 x 锚点 absp.x()；y 下移 namelabel.height()+2 避免叠字。
@@ -361,8 +375,37 @@ namespace ms
 		shields.erase(stat);
 	}
 
+	// 2026-12-05 戒指样式索引：WZ Character/Ring/<0+7位itemid>.img/info/<nameTag|chatBalloon>
+	// 的INT值（WZ实证，非公式）；返回0=该戒指无此样式字段。
+	static int32_t ring_style_index(int32_t itemid, bool chat)
+	{
+		if (itemid <= 0) return 0;
+		std::ostringstream oss;
+		oss << std::setw(8) << std::setfill('0') << itemid; // 0+7位
+		nl::node ring = nl::nx::Character["Ring"][oss.str() + ".img"]["info"];
+		if (!ring) return 0;
+		nl::node f = ring[chat ? "chatBalloon" : "nameTag"];
+		return f ? f.get_integer() : 0;
+	}
+
+	// 从外观equips的6个戒指槽找第一个带指定样式字段的戒指索引。
+	static int32_t char_ring_style(const CharLook& look, bool chat)
+	{
+		static const EquipSlot::Id RINGS[] = {
+			EquipSlot::Id::RING1, EquipSlot::Id::RING2, EquipSlot::Id::RING3,
+			EquipSlot::Id::RING4, EquipSlot::Id::RING5, EquipSlot::Id::RING6 };
+		for (auto slot : RINGS)
+		{
+			const int32_t idx = ring_style_index(look.get_equips().get_equip(slot), chat);
+			if (idx > 0) return idx;
+		}
+		return 0;
+	}
+
 	void Char::speak(const std::string& line)
 	{
+		// 2026-12-05：说话时按聊天戒指样式切气泡（pet/<idx>）；无戒指则回到默认0。
+		chatballoon.set_type(static_cast<int8_t>(char_ring_style(look, true)));
 		chatballoon.change_text(line);
 	}
 
@@ -608,6 +651,15 @@ namespace ms
 	}
 
 	const PetLook& Char::get_pet(uint8_t index) const
+	{
+		static PetLook empty;
+		if (index >= 3)
+			return empty;
+		return pets[index];
+	}
+
+	// 2026-12-06 非const重载：宠物拾取目标点需要可写。
+	PetLook& Char::get_pet(uint8_t index)
 	{
 		static PetLook empty;
 		if (index >= 3)

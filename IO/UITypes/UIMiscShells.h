@@ -32,6 +32,41 @@ private:
 	int8_t reason = 0;           // 举报理由 0..3（1-4 键选，背景不烘焙理由行）
 	bool submitted = false;      // 防重复提交
 };
+// 2026-12-04 现金商城改名窗：输入新名字→重名检查→确认发包（op229/action0x2E）。
+class UICashNameChange : public UIDragElement<PosNOTICE> {
+public:
+	static constexpr Type TYPE = UIElement::Type::CASHCANAME;
+	static constexpr bool FOCUSED = true; static constexpr bool TOGGLED = false;
+	UICashNameChange();
+	void draw(float inter) const override;
+	void send_key(int32_t keycode, bool pressed, bool escape) override;
+	UIElement::Type get_type() const override;
+	void set_checked_name(const std::string& name); // 回执0x148落地"检查通过名"
+	void set_hint(const std::string& hint);
+private:
+	bool has_assets = false; Texture backgrnd;
+	Text hint_label; Text checked_label;
+	std::string checked_name;
+	int32_t item_sn = 50600000; // 改名券SN（s9 CashOperationHandler:506）
+};
+// 2026-12-04 现金商城转服窗：世界列表（回执下发）→选择→确认发包（op229/action0x31）。
+class UICashTransferWorld : public UIDragElement<PosNOTICE> {
+public:
+	static constexpr Type TYPE = UIElement::Type::CASHCATRANSFER;
+	static constexpr bool FOCUSED = true; static constexpr bool TOGGLED = false;
+	UICashTransferWorld();
+	void draw(float inter) const override;
+	void send_key(int32_t keycode, bool pressed, bool escape) override;
+	UIElement::Type get_type() const override;
+	void set_worlds(const std::vector<std::string>& list); // 回执世界列表
+	void set_hint(const std::string& hint);
+private:
+	bool has_assets = false; Texture backgrnd;
+	Text hint_label;
+	std::vector<std::string> worlds;
+	int selected = 0;
+	int32_t item_sn = 50600001; // 转服券SN（s9 CashOperationHandler:534）
+};
 class UICoupon : public UIDragElement<PosNOTICE> {
 public:
 	static constexpr Type TYPE = UIElement::Type::COUPON;
@@ -1129,6 +1164,36 @@ private:
 /// s(266x78) 占行 43..120，中间夹一段被纵向拉到位的 c(266x20)。截帧裁掉了件
 /// 自带的左 3 / 上 1 投影，所以本窗用 FRAME_H = 21+22+78，内部坐标一律相对
 /// 框左上角（= 截帧坐标 + (3, 1)），实测值见下表注释。
+// 2026-12-03：好友分组编辑窗（083 CUIFriendGroup / GroupMod 268x364）。
+// 编辑群名 + 现有朋友双列(名字/所属群) + 确认/取消；确认后对选中好友发 BuddyAddPacket(name,group)。
+class UIGroupDlg : public UIDragElement<PosNOTICE> {
+public:
+	static constexpr Type TYPE = UIElement::Type::GROUPDLG;
+	static constexpr bool FOCUSED = true; static constexpr bool TOGGLED = false;
+	UIGroupDlg();
+	void draw(float inter) const override;
+	void update() override;
+	void send_key(int32_t keycode, bool pressed, bool escape) override;
+	Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
+	UIElement::Type get_type() const override;
+	void open(const std::string& preset_group);
+protected:
+	Button::State button_pressed(uint16_t buttonid) override;
+private:
+	void confirm();
+	enum Buttons : uint16_t { BtOk, BtCancel };
+	static constexpr int16_t FRAME_W = 268;
+	static constexpr int16_t FRAME_H = 364;
+	bool has_assets = false;
+	Texture backgrnd;
+	Textfield group_field;
+	std::vector<Text> member_name;
+	std::vector<Text> member_group;
+	std::vector<bool> member_selected;
+	std::vector<int32_t> member_cid;
+	int16_t hovered_row = -1;
+};
+
 class UIWhisperTargetDlg : public UIElement {
 public:
 	static constexpr Type TYPE = UIElement::Type::WHISPERTARGET;
@@ -1144,6 +1209,8 @@ public:
 
 	/// 打开即刷新候选名单（队友 + 好友在线），并把输入框聚焦。
 	void open();
+	/// 2026-12-03：加好友模式（combo=组名、输入框=角色名、确定发 BuddyAddPacket）。
+	void open_addfriend();
 
 protected:
 	Button::State button_pressed(uint16_t buttonid) override;
@@ -1181,6 +1248,8 @@ private:
 	std::vector<std::string> collect_candidates() const;
 
 	bool has_assets = false;
+	bool addfriend_mode = false; // 2026-12-03
+	std::string selected_group;  // 2026-12-03 加好友选中的组
 	bool arrow_hover = false;
 	// Notice4 三段 + ComboBox 三件（normal/pressed/mouseOver 各一套）。
 	Texture frame_top, frame_mid, frame_bottom;

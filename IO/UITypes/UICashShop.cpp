@@ -20,7 +20,7 @@
 #include "UICashGachapon.h"
 #include "UICharInfo.h"
 #include "UIItemInventory.h"
-#include "UIMiscShells.h"
+#include "UIMiscShells.h" // 2026-12-04 含 UICashNameChange/UICashTransferWorld
 #include "UIRemoteGachapon.h"
 #include "UISoftKey.h"
 #include "UINotice.h"
@@ -67,10 +67,17 @@ namespace ms
 	UICashShop::UICashShop() : preview_index(0), menu_index(0), category_sub(0), promotion_index(0), mvp_grade(1), mvp_exp(0.07f), list_offset(0)
 	{
 		nl::node CashShop = nl::nx::UI["CashShop.img"];
+		// 2026-12-04：商城外围全屏背景（参考端同款，两端原始资源一致）。
+		nl::node Ezorsia = nl::nx::UI["MapleEzorsiaV2wzfiles.img"];
+		if (Ezorsia && Ezorsia["Base"]["backgrnd"])
+			fullbg_sprite = Ezorsia["Base"]["backgrnd"];
 		nl::node Base = CashShop["Base"];
 		nl::node backgrnd = Base["backgrnd"];
 		nl::node BestNew = Base["BestNew"];
 		nl::node Preview = Base["Preview"];
+		// 2026-12-03：原生 PreviewOnOff 开关资源（IDA OnCreate SP_3133/3134 + GetObjectA 实证）。
+		nl::node POnOff = Base["PreviewOnOff"];
+		if (POnOff) { preview_onoff_on = POnOff["On"]["0"]; preview_onoff_off = POnOff["Off"]["0"]; }
 		nl::node CSTab = CashShop["CSTab"];
 		// 本包无 CSGLChargeNX；充值/查询走 CSStatus（Angel CCSWnd_Status）。
 		nl::node CSGLChargeNX = CashShop["CSGLChargeNX"];
@@ -100,7 +107,8 @@ namespace ms
 			if (dis && en)
 				buttons[Buttons::BtPreview1 + i] = std::make_unique<TwoSpriteButton>(
 					dis, en, Point<int16_t>(
-						static_cast<int16_t>(WND_CHAR_X + 141 + static_cast<int16_t>(i * 17)),
+						// 2026-12-03：图宽25，旧间距17重叠8px→改26留1px间隙。
+					static_cast<int16_t>(WND_CHAR_X + 141 + static_cast<int16_t>(i * 26)),
 						static_cast<int16_t>(WND_CHAR_Y + 11)));
 		}
 		if (auto it = buttons.find(Buttons::BtPreview1); it != buttons.end() && it->second)
@@ -122,6 +130,9 @@ namespace ms
 			Point<int16_t>(WND_STATUS_X + 60, WND_STATUS_Y + 6), "UICashShop");
 		try_maple_btn(buttons, Buttons::BtHelp, CSStatus["BtHelp"],
 			Point<int16_t>(WND_STATUS_X + 110, WND_STATUS_Y + 6), "UICashShop");
+		// 2026-12-04 顶层购物车钮（原生 Base/BtCart 76x18）→本地购物车容器。
+		try_maple_btn(buttons, Buttons::BtCartPanel, Base["BtCart"],
+			Point<int16_t>(WND_STATUS_X + 155, WND_STATUS_Y + 6), "UICashShop");
 
 		// CSTab/Tab 子键为 "1".."9"；Tab 子窗 @ (272,17)。
 		for (size_t i = 0; i < 9; i++)
@@ -129,19 +140,27 @@ namespace ms
 
 		// 背包类型切换页签：Base/Tab2/Enable|Disable/0..4（2026-11-18 IMG 实测存在）。
 		// 旧实现完全没读取这组节点 → 左侧背包只有烘焙格子、没有可切换的类型 tab。
+		// 2026-12-04 补背包分类tab背板（MinMS draw_backpack_tabs 复刻）：
+		// Tab2只是文字标签层，底下还有 UIWindow.img/Item/New/Tab0(灰)/Tab1(粉) 厚背板。
+		nl::node bag_plates = nl::nx::UI["UIWindow.img"]["Item"]["New"];
 		for (size_t i = 0; i < 5; i++)
 		{
 			bag_tab_enable[i] = Base["Tab2"]["Enable"][i];
 			bag_tab_disable[i] = Base["Tab2"]["Disable"][i];
+			bag_tab_plate_idle[i] = Texture(bag_plates["Tab0"][i]);
+			bag_tab_plate_selected[i] = Texture(bag_plates["Tab1"][i]);
 		}
 
 		// 右侧热销榜图标初值；榜单数据异步到达后由 refresh_best_icons 重建。
 		refresh_best_icons();
 
-		job_label = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::SUPERNOVA, "");
-		name_label = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::WHITE, "");
-		cs_meta_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW, "");
+		// 2026-12-03 真机收口：参考端角色ID/账号ID为黑色字、无黄色字。
+		// 2026-12-03：角色ID/账号ID 右对齐于白框右缘(x243)。
+		job_label = Text(Text::Font::A11B, Text::Alignment::RIGHT, Color::Name::BLACK, "");
+		name_label = Text(Text::Font::A11B, Text::Alignment::RIGHT, Color::Name::BLACK, "");
+		cs_meta_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "");
 		item_empty_notice = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::MINESHAFT, Locale::text("cashshop.empty_notice"));
+		cart_notice = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::YELLOW, "", 320);
 		refresh_identity();
 		refresh_cs_meta();
 
@@ -207,7 +226,7 @@ namespace ms
 			Point<int16_t>(WND_CHAR_X + 101, WND_CHAR_Y + 260), "UICashShop");
 
 		// E 扩栏五钮：CSInventory/BtEx*（live WZ 实测存在），竖排在背包格右侧。
-		// 无服务端 opcode，点击只给 locale 提示 cashshop.ext_hint，不发明包。
+		// 2026-12-03：点击弹确认框→发 0x06/0x07（cash=4 抵用券钱包，服务端钉死）。
 		{
 			nl::node CSInventory = CashShop["CSInventory"];
 			const nl::node ext_nodes[5] = {
@@ -219,6 +238,11 @@ namespace ms
 				try_maple_btn(buttons, Buttons::BtExtEquip + i, ext_nodes[i],
 					Point<int16_t>(EXT_BTN_X, static_cast<int16_t>(EXT_BTN_Y0 + EXT_BTN_DY * i)),
 					"UICashShop");
+				// 2026-12-03：显式加载 normal/disabled 帧，draw() 按可用性直接绘。
+				if (UiAssetResolve::usable(ext_nodes[i]["normal"]["0"]))
+					ext_slot_icons[i] = Texture(ext_nodes[i]["normal"]["0"]);
+				if (UiAssetResolve::usable(ext_nodes[i]["disabled"]["0"]))
+					ext_slot_disabled[i] = Texture(ext_nodes[i]["disabled"]["0"]);
 			}
 		}
 
@@ -253,18 +277,6 @@ namespace ms
 			}
 		}
 
-		// A5 余额图标：083 参考视频三行余额左侧是同一个圆形金币(CashItem/0)，
-		// 不是 CSIcon 的 M/F 方块。2026-11-28 真机纠正：三行统一用 CashItem/0。
-		{
-			nl::node coin = CashShop["CashItem"];
-			if (coin && coin["0"])
-			{
-				cash_icons[0] = Texture(coin["0"]);
-				cash_icons[1] = Texture(coin["0"]);
-				cash_icons[2] = Texture(coin["0"]);
-			}
-		}
-
 		// A6 折扣数字：CSDiscount 数字贴图族与现有 Text（A13B + split_number
 		// + (N%)）语义等价；为免坐标回归，保留 Text 呈现，不加载贴图死代码。
 
@@ -289,10 +301,10 @@ namespace ms
 				Point<int16_t>(static_cast<int16_t>(plate_x + 80), static_cast<int16_t>(plate_y + 53)), "UICashShop");
 			try_maple_btn(buttons, Buttons::BtGift + static_cast<uint16_t>(i), CSList["BtGift"],
 				Point<int16_t>(static_cast<int16_t>(plate_x + 119), static_cast<int16_t>(plate_y + 53)), "UICashShop");
-			// B 购物车钮：CSList/BtReserve（live WZ 实测存在），放在 BtGift 右侧 +148。
-			// 无服务端 opcode，点击只写 UIStateCashShop::local_cart_sns + locale 提示。
+			// 2026-12-04 购物车钮：CSList/BtReserve(37x19)。原+148与Gift@119(占119..156)
+			// 重叠8px→改+158(占158..195)，与Buy/Gift同2px间隙、不超plate宽200。
 			try_maple_btn(buttons, Buttons::BtCart + static_cast<uint16_t>(i), CSList["BtReserve"],
-				Point<int16_t>(static_cast<int16_t>(plate_x + 148), static_cast<int16_t>(plate_y + 53)), "UICashShop");
+				Point<int16_t>(static_cast<int16_t>(plate_x + 158), static_cast<int16_t>(plate_y + 53)), "UICashShop");
 
 			// Align with MinMS: A13B/BLACK, LEFT-aligned = dark ink on the light card bg.
 			// 2026-11-18：与 MinMS 对齐，商品名/价/折扣统一 A13B（旧折扣行降级 A11M
@@ -303,17 +315,10 @@ namespace ms
 			item_percent[i] = Text(Text::Font::A13B, Text::Alignment::LEFT, Color::Name::TORCHRED);
 		}
 
-		// 2026-11-18 分页重做：统一走箭头 + 页码（移除与之并存的 THIN_MINESHAFT 滑条）。
-		// 箭头复用 MonsterBook/arrowLeft/arrowRight（UIMonsterBook.cpp:170-173 同款）。
-		{
-			nl::node arrows = UiAssetResolve::window("MonsterBook");
-			try_maple_btn(buttons, Buttons::BtPagePrev, arrows["arrowLeft"],
-				Point<int16_t>(WND_LIST_X + 356, WND_LIST_Y + 408), "mb arrowL page");
-			try_maple_btn(buttons, Buttons::BtPageNext, arrows["arrowRight"],
-				Point<int16_t>(WND_LIST_X + 386, WND_LIST_Y + 408), "mb arrowR page");
-		}
-		// 页码 A13B/BLACK 落在列表底边浅色条（旧 A11B/WHITE 看不清）。
-		page_label = Text(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::BLACK, "");
+		// 2026-11-30 对齐 083：分页改为可点数字条，移除旧的 MonsterBook 箭头按钮
+		// （参考端分页是 1|2|3|4|5 数字、无箭头）。page_hits 命中见 send_cursor。
+		// 2026-11-30：可点数字分页条，LEFT 对齐（命中区按 page_hits 逐格算）。
+		page_label = Text(Text::Font::A13B, Text::Alignment::LEFT, Color::Name::WHITE, ""); // 2026-12-03 分页白字
 		sync_page_chrome();
 
 		// 4 模式 tab 文字（locale 新键，zh/en 双语）；选中态用 ColorBox 底层着色。
@@ -321,8 +326,24 @@ namespace ms
 			mode_labels[i] = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::YELLOW,
 			                      Locale::text("cashshop.mode" + std::to_string(i)));
 
+		// 2026-12-04 背包滑动条：范围 backpack_view Y≈480..582，x≈160；回调改起始行。
+		// 2026-12-06 P0: 两个slider轨道收缩buttonheight，避免下箭头溢出所属区域。
+		const int16_t SLIDER_BTN_H = 25; // VScr系列下箭头估值，真机可微调
+		backpack_slider = Slider(4, Range<int16_t>(480, 582 - SLIDER_BTN_H), 160, 1, 1,
+			[this](bool upwards) {
+				backpack_scroll_row = std::clamp<int16_t>(
+					static_cast<int16_t>(backpack_scroll_row) + (upwards ? -1 : 1), 0, backpack_rowmax);
+			});
+
+		// 2026-12-05 已购区可见滑动块：右缘x=231, y=349..419(2行70px)，拖动统一改purch_offset。
+		purch_slider = Slider(4, Range<int16_t>(349, 419 - SLIDER_BTN_H), 231, 1, 2,
+			[this](bool upwards) {
+				change_purch_page(upwards ? -1 : 1);
+			});
 		update_items();
 		dimension = Texture(backgrnd).get_dimensions();
+		// 2026-12-04：不改分辨率后商城窗须居中于当前视口（原靠锁800x600使(0,0)恰好居中）。
+		center_on_screen();
 
 		// CUIAvatar：拷贝进店角色外观；update 跟帧 + 货板点击试穿。
 		try
@@ -337,11 +358,42 @@ namespace ms
 			// 商城可在无角色上下文打开（调试预览）；留默认 look 不绘制异常体。
 		}
 
+		// 2026-12-03：预览角色发言输入框（Angel CCSWnd_Char ID=1003 @(50,214,182x15)）。
+		// Enter 文本非空→预览角色头顶冒 5000ms 气泡（CChatBalloon::MakeBalloon 1000玩家分支）。
+		preview_chat_field = Textfield(
+			Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			Rectangle<int16_t>(
+				Point<int16_t>(WND_CHAR_X + 50, WND_CHAR_Y + 214),
+				Point<int16_t>(WND_CHAR_X + 50 + 182, WND_CHAR_Y + 214 + 15)),
+			60, 11);
+		preview_chat_field.set_accept_unicode(true);
+		preview_chat_field.set_text_shift(Point<int16_t>(0, -9));
+		preview_chat_field.set_enter_callback([this](std::string text) {
+			// 去首尾空格；空则不发言。
+			while (!text.empty() && text.front() == ' ') text.erase(text.begin());
+			while (!text.empty() && text.back() == ' ') text.pop_back();
+			if (text.empty()) return;
+			preview_balloon.change_text(text); // duration=4000，draw()每帧画，update()计时
+			LOG(LOG_DEBUG, "UICashShop: preview chat balloon len=" << text.size());
+			preview_chat_field.change_text("");
+		});
+
 		init_preview_sandbox();
 		CheckCashPacket().dispatch();
 	}
 
-	void UICashShop::draw_icon_in_slot(const Texture& icon, Point<int16_t> slot_pos,
+	void UICashShop::draw_cash_badge(Point<int16_t> slot_tl, int16_t slot_size) const
+{
+	// 2026-12-05：083原生现金角标 CashShop.img/CashItem/0（13x13 ARGB8888，orange-wz实证）。
+	// MinMS draw_side_cash_badge@2397-2422 复刻：角标落在格子右下角。
+	static const Texture mark = nl::nx::UI["CashShop.img"]["CashItem"]["0"];
+	if (!mark.is_valid())
+		return;
+	const Point<int16_t> badge_pos = position + slot_tl + Point<int16_t>(slot_size, slot_size);
+	mark.draw(badge_pos);
+}
+
+void UICashShop::draw_icon_in_slot(const Texture& icon, Point<int16_t> slot_pos,
 	                                  int16_t slot_size)
 	{
 		if (!icon.is_valid())
@@ -393,12 +445,36 @@ namespace ms
 
 	void UICashShop::draw(float inter) const
 	{
+		// 2026-12-04：先铺商城外围全屏背景（参考端蓝色云朵蘑菇），再画800x600商城窗。
+		if (fullbg_sprite.width() > 0)
+		{
+			const int16_t vw = Constants::Constants::get().get_viewwidth();
+			const int16_t vh = Constants::Constants::get().get_viewheight();
+			fullbg_sprite.draw(Point<int16_t>(
+				static_cast<int16_t>((vw - fullbg_sprite.width()) / 2),
+				static_cast<int16_t>((vh - fullbg_sprite.height()) / 2)), inter);
+		}
 		UIElement::draw_sprites(inter);
 
 		// CCSWnd_Char CreateLayer 预览区 (24,40) 212×165。
 		if (preview_index < 3)
 			preview_sprites[preview_index].draw(
 				position + Point<int16_t>(WND_CHAR_X + PREVIEW_WELL_X, WND_CHAR_Y + PREVIEW_WELL_Y), inter);
+
+		// 2026-12-03 PreviewOnOff：开态画 ON 黄框(井左上)、关态画 OFF 标签(井内122,18)，
+		// 画在立绘前（原生 On/Off 层追加层尾、在角色名之前）。坐标真机校准。
+		if (preview_control_enabled)
+		{
+			if (preview_onoff_on.width() > 0)
+				// 2026-12-03：ON帧内嵌标签在帧内(x76..108,y1..21)，原点设(19,4)使标签落点击区(95..127,5..25)。
+				preview_onoff_on.draw(position + Point<int16_t>(WND_CHAR_X + 19, WND_CHAR_Y + 4), inter);
+		}
+		else
+		{
+			if (preview_onoff_off.width() > 0)
+				// 2026-12-03：OFF标签(35x21)移到点击区左侧(x=95,y=5)对齐点击位置。
+				preview_onoff_off.draw(position + Point<int16_t>(WND_CHAR_X + 95, WND_CHAR_Y + 5), inter);
+		}
 
 		// 预览沙盒：CharLook 画在井内脚底（跟 preview_actor）。
 		// Cash effect behind the character (z < 0).
@@ -408,6 +484,12 @@ namespace ms
 		avatar_look.draw(
 			DrawArgument(position + Point<int16_t>(WND_CHAR_X, WND_CHAR_Y) + preview_feet_art()),
 			inter);
+
+		// 2026-12-03：预览发言输入框 + 角色头顶气泡。
+		preview_chat_field.draw(Point<int16_t>(0, 0));
+		// 2026-12-03 真机修复：气泡锚定角色脚底上方85px（对齐正常聊天气泡 Char.cpp:138
+		// chatballoon.draw(absp-Point(0,85))），旧写死(130,18)比头顶高约63px。
+		preview_balloon.draw(position + Point<int16_t>(WND_CHAR_X, WND_CHAR_Y) + preview_feet_art() - Point<int16_t>(0, 85));
 
 		// Preview pet lives in the same well-local coordinate space as the actor.
 		if (preview_pet.get_itemid() > 0)
@@ -420,8 +502,10 @@ namespace ms
 		if (preview_effect_item_id > 0 && !preview_effect_below)
 			preview_effect.draw(DrawArgument(position + Point<int16_t>(WND_CHAR_X, WND_CHAR_Y) + preview_feet_art()), 0.0f);
 
-		// D 4 模式 tab：C++ 运行时绘制于预览井底 y≈214，ColorBox 选中底色 + A11B 文字。
-		draw_mode_tabs();
+		// 2026-12-03 真机修复：删除运行时 mode_labels 黄字层——它画在 MODE_TAB_Y=214，
+		// 与预览发言输入框(WND_CHAR_Y+214)完全撞车，且三按钮已有 CSChar 贴图文字(y237)，
+		// 这层是自创重复层（违反"文字图片不补字"）。保留 hit_mode_tab 命中(:1201)不影响切换。
+		// draw_mode_tabs();
 
 		// CSTab 子窗 @ (272,17)；Tab 贴图 508×78。
 		if (menu_index < 9)
@@ -430,11 +514,19 @@ namespace ms
 		// 二级分类栏（MinMS draw_category_sub_tabs）
 		draw_category_sub_tabs();
 
-		Point<int16_t> label_pos = position + Point<int16_t>(WND_CHAR_X + 8, WND_CHAR_Y + 4);
-		job_label.draw(label_pos);
-		name_label.draw(label_pos + Point<int16_t>(static_cast<int16_t>(job_label.width() + 8), 0));
-		if (!cs_meta_label.empty())
-			cs_meta_label.draw(label_pos + Point<int16_t>(0, 16));
+		// 2026-12-03 真机修复：WZ Base/backgrnd 烘焙"角色ID/账号ID"蓝字标签在 x≈29、
+		// y≈273/294，后面留白框 x≈73..245。旧值画在(8,4)预览标题区→标签后空白。
+		// 值改画进留白框，两行对齐（若真机显示职业名/角色名而非数字，再换ID数据源）。
+		// 2026-12-03 真机修复：值偏下/贴右——按墨迹API居中于两行虚线框(y272..284/y291..303)，
+		// 右对齐于白框右缘x243。cs_meta_label(仓库/礼物/心愿计数)原生标题栏没有，不再绘制。
+		{
+			const int16_t ink_h1 = static_cast<int16_t>(job_label.height() - job_label.ink_offset());
+			job_label.draw(position + Point<int16_t>(243,
+				job_label.y_for_ink_top(static_cast<int16_t>(272 + (13 - ink_h1) / 2))));
+			const int16_t ink_h2 = static_cast<int16_t>(name_label.height() - name_label.ink_offset());
+			name_label.draw(position + Point<int16_t>(243,
+				name_label.y_for_ink_top(static_cast<int16_t>(291 + (13 - ink_h2) / 2))));
+		}
 
 		if (has_promotion && !promotion_sprites.empty())
 			promotion_sprites[promotion_index].draw(position + promotion_pos, inter);
@@ -466,28 +558,24 @@ namespace ms
 		// 白色输入框 x≈280..485、三行虚线 y≈548/564/580；旧值 charge_pos=(470,538)
 		// 偏右且整体偏上，数字压在蓝字标签行。现对齐到框右侧 x=485、y=546 起。
 		// A5 083 原生余额图标：数字右对齐到 x=484，图标贴在数字左缘。
-		// cash_icons[0]=点券 CSIcon/0、[1]=枫叶点 CSIcon/1、[2]=抵用券 PrepaidCashItem/0。
-		auto draw_balance = [&](int32_t value, int16_t y, const Texture& icon)
+		// 2026-12-03：原生余额行无图标，cash_icons 参数不再使用（保留签名）。
+		// 2026-12-03 真机修复：三行金额偏下出屏——改用墨迹API垂直居中于 backgrnd 白底框
+		// （orange-wz 实测白框 y=542..553/555..567/569..581），字体无关精确定位。
+		auto draw_balance = [&](int32_t value, int16_t band_top, int16_t band_h, const Texture& icon)
 		{
-			// I 余额千分位：与商品价同口径套 string_format::split_number。
 			std::string balance_text = std::to_string(value);
 			string_format::split_number(balance_text);
-			Text label(Text::Font::A13B, Text::Alignment::RIGHT, Color::Name::BLACK,
-			           balance_text);
-			label.draw(position + Point<int16_t>(484, y));
-			if (icon.is_valid())
-			{
-				// 2026-11-28 真机纠正：金币图标贴在数字左侧，留 6px 间距避免与
-				// 数字重叠（上一轮贴太紧且用了错误的 M/F 方块图标）。垂直按
-				// Text 墨迹（draw y + linespace - bt ≈ y+9，字高约 13）居中。
-				const int16_t iy = static_cast<int16_t>(y - 2);
-				icon.draw(DrawArgument(position + Point<int16_t>(
-					static_cast<int16_t>(484 - label.width() - icon.width() - 6), iy)));
-			}
+			Text label(Text::Font::A13B, Text::Alignment::RIGHT, Color::Name::BLACK, balance_text);
+			const int16_t ink_h = static_cast<int16_t>(label.height() - label.ink_offset());
+			const int16_t ink_top = static_cast<int16_t>(band_top + (band_h - ink_h) / 2);
+			const int16_t draw_y = label.y_for_ink_top(ink_top);
+			label.draw(position + Point<int16_t>(484, draw_y));
+			// 2026-12-03：原生 CCSWnd_Status::Draw@0x4bc713 三行余额只画数字、无图标——删图标。
+			(void)icon;
 		};
-		draw_balance(nx, static_cast<int16_t>(WND_STATUS_Y + 16), cash_icons[0]);     // 546
-		draw_balance(maple, static_cast<int16_t>(WND_STATUS_Y + 32), cash_icons[1]);   // 562
-		draw_balance(prepaid, static_cast<int16_t>(WND_STATUS_Y + 48), cash_icons[2]); // 578
+		draw_balance(nx, 542, 12, cash_icons[0]);
+		draw_balance(maple, 555, 13, cash_icons[1]);
+		draw_balance(prepaid, 569, 13, cash_icons[2]);
 
 		if (items.empty())
 		{
@@ -526,6 +614,8 @@ namespace ms
 			item_base.draw(plate, inter);
 			// CSList/Base 白色 icon well (5,5)..(68,68)，图标居中填入 64x64 槽。
 			draw_icon_in_slot(item.get_icon(), plate + Point<int16_t>(5, 5), 64);
+			// 2026-12-05：现金道具右下角标识（CashShop.img/CashItem/0）。
+			draw_cash_badge(plate + Point<int16_t>(5, 5), 64);
 
 			// 2026-11-28 真机纠正：CSEffect/hot 等是 46~60px 的「HOT」大字动画，
 			// 直接画会盖住整个商品格（真机截图 HOT 压在图标上方、严重破坏观感）；
@@ -538,15 +628,21 @@ namespace ms
 			// Text 位置是基线（GraphicsGL::drawtext line.position.y()），
 			// A13B 13px 字高，基线放 y≈17 / y≈38 才能使字墨居中于两条浅色带。
 			// 旧 y=12/32 使名称贴顶、售价偏上；这里下移到带中心。
+			// 2026-12-03 真机：文字在有颜色背景矩形里垂直居中——商品名/价格用墨迹API
+			// 精确居中于 CSList/Base 右侧白色信息面板，不再写死基线（字体切换后 bt 变化）。
 			constexpr int16_t NAME_X = 74;
-			item_name[i].draw(plate + Point<int16_t>(NAME_X, 17));
+			auto ink_center_y = [](const Text& t, int16_t band_top, int16_t band_h) -> int16_t {
+				const int16_t ink_h = static_cast<int16_t>(t.height() - t.ink_offset());
+				return t.y_for_ink_top(static_cast<int16_t>(band_top + (band_h - ink_h) / 2));
+			};
+			item_name[i].draw(plate + Point<int16_t>(NAME_X, ink_center_y(item_name[i], 5, 15)));
 			if (item_discount[i].get_text().empty())
-				item_price[i].draw(plate + Point<int16_t>(NAME_X, 38));
+				item_price[i].draw(plate + Point<int16_t>(NAME_X, ink_center_y(item_price[i], 30, 22)));
 			else
 			{
-				item_discount[i].draw(plate + Point<int16_t>(NAME_X, 34));
-				item_percent[i].draw(plate + Point<int16_t>(static_cast<int16_t>(NAME_X + 58), 34));
-				item_price[i].draw(plate + Point<int16_t>(NAME_X, 48));
+				item_discount[i].draw(plate + Point<int16_t>(NAME_X, ink_center_y(item_discount[i], 28, 12)));
+				item_percent[i].draw(plate + Point<int16_t>(static_cast<int16_t>(NAME_X + 58), ink_center_y(item_percent[i], 28, 12)));
+				item_price[i].draw(plate + Point<int16_t>(NAME_X, ink_center_y(item_price[i], 40, 12)));
 			}
 		}
 
@@ -556,40 +652,71 @@ namespace ms
 		// 2026-11-28 真机纠正：分页原 y=+408(基线503)使字墨(≈494-503)压在
 		// 最后一个商品卡底边/蓝条上沿；下移 10px 到 +418(基线513)，字墨落在
 		// 商品区下方 y≈505-535 的空白蓝灰条内（与 083 参考一致）。
-		page_label.draw(position + Point<int16_t>(WND_LIST_X + 328, WND_LIST_Y + 418));
-
-		// ---- 右侧热销榜（2026-11-18 补齐）：数字/底纹烘焙在 backgrnd，
-		// 这里只把服务端榜单道具图标画进每行右侧的浅色槽 (x=742..773)。 ----
-		for (uint8_t i = 0; i < BEST_ROWS; i++)
+		// 数字条起点：原中心 x=WND_LIST_X+328，5 格×20 宽居中 → 起点减半宽。
+		// 2026-12-03：分页数字垂直居中于蓝带(绝对 y505..523，相对WND_LIST_Y=95 → 410..428)。
+		// 用墨迹API字体无关精确居中，替代写死的 +418。
 		{
-			if (!best_icons[i].is_valid())
-				continue;
-			draw_icon_in_slot(best_icons[i],
-				position + Point<int16_t>(BEST_ITEM_X,
-					static_cast<int16_t>(BEST_ITEM_Y0 + BEST_ITEM_DY * i)),
-				BEST_ITEM_SLOT);
+			const int16_t band_top = 505, band_h = 19;
+			const int16_t ink_h = static_cast<int16_t>(page_label.height() - page_label.ink_offset());
+			const int16_t ink_top = static_cast<int16_t>(band_top + (band_h - ink_h) / 2);
+			// 2026-12-03 真机修复：分页页码偏右——改为居中于商品区(275..687,中心481)。
+			const int16_t page_x = static_cast<int16_t>(WND_LIST_X + 206 - page_label.width() / 2);
+			page_label.draw(position + Point<int16_t>(page_x, page_label.y_for_ink_top(ink_top)));
+		}
+
+		// ---- 右侧热销榜：数字/底纹烘焙在 backgrnd，服务端榜单道具图标+名称+价格。
+		// 2026-12-04 按原生 CCSWnd_Best::Draw@0x4bbc6b：每行画 icon + GetItemName + 价格(带NX字样)。 ----
+		{
+			const auto& catalog = UIStateCashShop::cashshop_commodities;
+			const auto& best = UIStateCashShop::cash_best_sellers;
+			for (uint8_t i = 0; i < BEST_ROWS; i++)
+			{
+				const int16_t row_y = static_cast<int16_t>(BEST_ITEM_Y0 + BEST_ITEM_DY * i);
+				if (best_icons[i].is_valid())
+					draw_icon_in_slot(best_icons[i],
+						position + Point<int16_t>(BEST_ITEM_X, row_y), BEST_ITEM_SLOT);
+				// 回查 commodity 取 name/price（与 refresh_best_icons 同源）。
+				if (i >= best.size()) continue;
+				for (const CashCommodity& c : catalog)
+				{
+					if (c.sn != best[i]) continue;
+					const int16_t name_y = static_cast<int16_t>(row_y + 36);
+					const int16_t price_y = static_cast<int16_t>(row_y + 53);
+					Text name_text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::BLACK,
+					              c.name.empty() ? ItemData::get(c.itemid).get_name() : c.name, 84);
+					name_text.draw(position + Point<int16_t>(WND_BEST_X + 8,
+						name_text.y_for_ink_top(static_cast<int16_t>(name_y)))); // 2026-12-04 墨迹对齐 // 2026-12-04 原生nLeft=8
+					std::string price_str = std::to_string(c.price);
+					string_format::split_number(price_str);
+					// 2026-12-04：WZ价格带深蓝RGB(17,0,85)，黑字对比度34不可见→SILVER(204,204,204)。
+					// 2026-12-04：后缀走locale(cashshop.currency=点券/NX)，不再写死NX。
+					Text price_text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::SILVER,
+					                price_str + " " + Locale::text("cashshop.currency"), 84);
+					price_text.draw(position + Point<int16_t>(WND_BEST_X + 8,
+						price_text.y_for_ink_top(static_cast<int16_t>(price_y))));
+					break;
+				}
+			}
 		}
 
 		// ---- 左侧「已购道具」2x6 格（2026-11-18 补齐）：数据取自服务端权威
 		// cash_inventory（0x4B/0x57/0x89），格子是 backgrnd 烘焙的白槽。 ----
 		{
-			// E 「商品选购」Text 按钮：标题条右侧，点击切回热卖主页签（menu_index=1）。
-			Text buy_select(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::YELLOW,
-			                Locale::text("cashshop.buy_select"));
-			buy_select.draw(position + Point<int16_t>(BUY_SELECT_X, BUY_SELECT_Y));
-
 			const auto& inv = UIStateCashShop::cash_inventory;
-			uint8_t drawn = 0;
-			for (uint8_t i = 0; i < PURCH_ROWS * PURCH_COLS && drawn < inv.size(); i++)
+			// 2026-12-04：已购区滚动，用purch_visible_inv_index统一可见项序号（跳空+偏移）。
+			const int16_t perpage = static_cast<int16_t>(PURCH_ROWS * PURCH_COLS);
+			for (uint8_t slot = 0; slot < perpage; ++slot)
 			{
-				const CashInvEntry& e = inv[drawn];
-				++drawn;
-				if (e.itemid <= 0)
-					continue;
-				const int16_t px = static_cast<int16_t>(PURCH_X0 + (i % PURCH_COLS) * PURCH_DX);
-				const int16_t py = static_cast<int16_t>(PURCH_Y0 + (i / PURCH_COLS) * PURCH_DY);
+				const int16_t idx = purch_visible_inv_index(static_cast<size_t>(purch_offset) + slot);
+				if (idx < 0) break;
+				const CashInvEntry& e = inv[static_cast<size_t>(idx)];
+				const int16_t px = static_cast<int16_t>(PURCH_X0 + (slot % PURCH_COLS) * PURCH_DX);
+				const int16_t py = static_cast<int16_t>(PURCH_Y0 + (slot / PURCH_COLS) * PURCH_DY);
 				draw_icon_in_slot(ItemData::get(e.itemid).get_icon(false),
 					position + Point<int16_t>(px, py), 31);
+				const ItemData& locker_idata = ItemData::get(e.itemid);
+				if (locker_idata && locker_idata.is_cashitem())
+					draw_cash_badge(Point<int16_t>(px, py), 31); // 2026-12-05 现金角标
 			}
 		}
 
@@ -597,40 +724,56 @@ namespace ms
 		// 背包当前装的是 cash_inventory 的余项（与已购同源于服务端权威数据），
 		// 类型 tab 用 IMG 实测存在的 Base/Tab2/Enable|Disable/0..4。 ----
 		{
+			// 2026-11-30 对齐 083：5 个背包类型 tab 横排在背包格上方（原竖排 x=176 错误）。
+			// 2026-12-03 真机修复：WZ Enable(27x16有背景框)/Disable(26x14无框)两帧尺寸样式不一致，
+			// 旧写法选中用Enable未选中用Disable→"部分有背景、位置参差"。统一取Enable组保证5个都有背景框，
+			// 选中态另叠18%白底高亮（不换帧，避免尺寸跳变）。
+			// 2026-12-03 对齐原生 CCtrlTab::Draw@0x4dd903 换帧机制：选中 Enable(有框)、
+			// 未选中 Disable(无框)，不再叠18%白（真机色差不可见）。两帧尺寸27×16/26×14不同，
+			// 按 BAG_TAB_DX 居中落位避免跳动。
 			for (size_t t = 0; t < 5; t++)
 			{
+				// 2026-12-04 先画厚背板（选中粉/未选灰），再叠 Tab2 文字标签。
+				const Texture& plate = (backpack_tab == t) ? bag_tab_plate_selected[t] : bag_tab_plate_idle[t];
+				const int16_t plate_x = static_cast<int16_t>(BAG_TAB_X + BAG_TAB_DX * t
+					+ (BAG_TAB_PLATE_W - plate.width()) / 2);
+				if (plate.is_valid())
+					plate.draw(position + Point<int16_t>(plate_x, BAG_TAB_PLATE_Y0));
 				const Sprite& tab = (backpack_tab == t) ? bag_tab_enable[t] : bag_tab_disable[t];
-				if (tab.width() > 0)
-					tab.draw(position + Point<int16_t>(BAG_TAB_X,
-						static_cast<int16_t>(BAG_TAB_Y0 + BAG_TAB_DY * t)), inter);
+				if (tab.width() <= 0) continue;
+				const int16_t tx = static_cast<int16_t>(BAG_TAB_X + BAG_TAB_DX * t
+					+ (BAG_TAB_W - tab.width()) / 2);
+				tab.draw(position + Point<int16_t>(tx, BAG_TAB_Y0), inter);
 			}
-			// E 扩栏五钮文字：装备窗/消耗窗/设置窗/其他窗/仓库（locale）。
+			// 2026-11-30：删除旧黄字标签叠加——扩栏五钮本就是 CSInventory/BtEx* +号贴图
+			// （构造期 :209-220 已建 MapleButton），再叠文字会变成"文字按钮"，与原生的
+			// 纯 +号贴图按钮不符。MapleButton 由 UIElement::draw_buttons 统一绘制。
+			// 2026-12-04 按原生 CCSWnd_Inventory::Draw：背包格取角色真实 Inventory，
+			// 不是 cash_inventory 后12项（那是"已购未取"，常空→背包无图标）。
 			{
-				static const char* const EXT_KEYS[5] = {
-					"cashshop.ext_equip", "cashshop.ext_consume", "cashshop.ext_setup",
-					"cashshop.ext_etc", "cashshop.ext_trunk"
-				};
-				for (uint8_t i = 0; i < 5; i++)
+				static const InventoryType::Id TAB2TYPE[5] = {
+					InventoryType::Id::EQUIP, InventoryType::Id::USE, InventoryType::Id::SETUP,
+					InventoryType::Id::ETC, InventoryType::Id::CASH };
+				const Inventory& pinv = Stage::get().get_player().get_inventory();
+				const auto type = TAB2TYPE[backpack_tab < 5 ? backpack_tab : 0];
+				const int16_t slotmax = pinv.get_slotmax(type);
+				uint8_t shown = 0;
+				for (int16_t slot = 1 + backpack_scroll_row * 4; slot <= slotmax && shown < BACKPACK_ROWS * BACKPACK_COLS; ++slot)
 				{
-					Text label(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::YELLOW,
-					           Locale::text(EXT_KEYS[i]));
-					label.draw(position + Point<int16_t>(
-						static_cast<int16_t>(EXT_BTN_X - 2),
-						static_cast<int16_t>(EXT_BTN_Y0 + EXT_BTN_DY * i + 3)));
+					const int32_t itemid = pinv.get_item_id(type, slot);
+					if (itemid <= 0) continue;
+					const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (shown % BACKPACK_COLS) * 35);
+					const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (shown / BACKPACK_COLS) * 35);
+					draw_icon_in_slot(ItemData::get(itemid).get_icon(false),
+						position + Point<int16_t>(px, py), 31);
+					// 2026-12-04 原生Draw@0x4b1be7：非cash道具叠45%深灰罩（图标照常画不隐藏）。
+					const ItemData& bag_idata = ItemData::get(itemid);
+					if (bag_idata && !bag_idata.is_cashitem())
+						ColorBox(31, 31, Color::Name::BLACK, 0.45f).draw(position + Point<int16_t>(px, py));
+					else if (bag_idata && bag_idata.is_cashitem())
+						draw_cash_badge(Point<int16_t>(px, py), 31); // 2026-12-05 现金角标
+					++shown;
 				}
-			}
-			const auto& inv = UIStateCashShop::cash_inventory;
-			const size_t skip = PURCH_ROWS * PURCH_COLS; // 前 12 件画在已购区
-			uint8_t shown = 0;
-			for (size_t i = skip; i < inv.size() && shown < BACKPACK_ROWS * BACKPACK_COLS; i++, shown++)
-			{
-				const CashInvEntry& e = inv[i];
-				if (e.itemid <= 0)
-					continue;
-				const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (shown % BACKPACK_COLS) * 35);
-				const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (shown / BACKPACK_COLS) * 35);
-				draw_icon_in_slot(ItemData::get(e.itemid).get_icon(false),
-					position + Point<int16_t>(px, py), 31);
 			}
 		}
 
@@ -640,12 +783,64 @@ namespace ms
 				static_cast<int16_t>(400 - shortcut_help_sheet.width() / 2),
 				static_cast<int16_t>(300 - shortcut_help_sheet.height() / 2)), inter);
 
+		// 2026-12-03：扩栏五钮显式贴图（真机 buttons map 未渲染），按可用性选帧/置灰。
+		for (uint8_t i = 0; i < 5; ++i)
+		{
+			const bool ok = ext_available(i);
+			const Texture& tex = ok ? ext_slot_icons[i] : ext_slot_disabled[i];
+			if (tex.is_valid())
+				tex.draw(DrawArgument(position + Point<int16_t>(
+					EXT_BTN_X, static_cast<int16_t>(EXT_BTN_Y0 + EXT_BTN_DY * i))));
+		}
+
+		// 2026-12-04 购物车列表浮层：顶层BtCart钮toggle显示。
+		if (cart_panel_open)
+		{
+			auto& cart = UIStateCashShop::local_cart_sns;
+			std::string list = Locale::text("cashshop.cart_title") + "\n";
+			for (size_t i = 0; i < cart.size(); ++i)
+			{
+				for (const auto& c : UIStateCashShop::cashshop_commodities)
+					if (c.sn == cart[i]) { list += std::to_string(i + 1) + ". " + (c.name.empty() ? std::to_string(c.itemid) : c.name); break; }
+				list += "\n";
+			}
+			list += Locale::text("cashshop.cart_checkout_hint");
+			cart_notice.change_text(list);
+			cart_notice.draw(position + Point<int16_t>(WND_LIST_X, WND_LIST_Y + 20));
+		}
+
+		// 2026-12-04 背包滑动条（true=visible，按slotmax动态范围）。
+		{
+			const Inventory& pinv_s = Stage::get().get_player().get_inventory();
+			// 2026-12-06: rowmax按当前backpack_tab类型算(与取格子同源),消除切tab错位。
+			static const InventoryType::Id CS_TAB2TYPE[5] = {
+				InventoryType::Id::EQUIP, InventoryType::Id::USE, InventoryType::Id::SETUP,
+				InventoryType::Id::ETC, InventoryType::Id::CASH };
+			const int16_t sm = pinv_s.get_slotmax(CS_TAB2TYPE[backpack_tab < 5 ? backpack_tab : 0]);
+			const int16_t rowmax = static_cast<int16_t>(std::max<int32_t>(0, (sm - 10) / 4));
+			backpack_rowmax = rowmax; // 2026-12-06 P0 同步上界给回调
+			backpack_scroll_row = std::clamp<int16_t>(backpack_scroll_row, 0, rowmax);
+			backpack_slider.setrows(backpack_scroll_row, 1, static_cast<int16_t>(rowmax + 1));
+			if (rowmax > 0) backpack_slider.draw(position);
+		}
+		// 2026-12-05 已购区滑动块：总行数=ceil(可见项/6)，可见2行。
+		{
+			const int16_t total = purch_visible_count();
+			// 2026-12-06: rowmax与change_purch_page的maxoff同源(maxoff/6+2)，避免差1错位。
+			const int16_t maxoff = static_cast<int16_t>(std::max<int32_t>(0, total - PURCH_ROWS * PURCH_COLS) / PURCH_COLS * PURCH_COLS);
+			purch_slider.setrows(static_cast<int16_t>(purch_offset / PURCH_COLS), 2,
+				static_cast<int16_t>(maxoff / PURCH_COLS + 2));
+			if (maxoff > 0) purch_slider.draw(position);
+		}
 		UIElement::draw_buttons(inter);
 	}
 
 	void UICashShop::update()
 	{
 		UIElement::update();
+		// 2026-12-03：预览发言输入框绝对bounds同步 + 气泡计时
+		preview_chat_field.update(position + Point<int16_t>(WND_CHAR_X + 50, WND_CHAR_Y + 214), Point<int16_t>(182, 15));
+		preview_balloon.update();
 		sync_page_chrome();
 
 		mvp_gauge.update(mvp_exp);
@@ -811,7 +1006,7 @@ namespace ms
 						msg = tip.substr(c3 + 1);
 					}
 					if (sn > 0 && !name.empty())
-						CashShopGiftPacket(birthday, sn, name, msg).dispatch();
+						CashShopGiftPacket::gift_for_sn(birthday, sn, name, msg).dispatch(); // 2026-12-04 三档
 				} catch (...) {}
 			}, []() {}, pre.empty() ? "bday,sn,name,msg|empty=Coupon" : "bday,sn[,msg]");
 			return Button::State::NORMAL;
@@ -885,7 +1080,7 @@ namespace ms
 				},
 				[]() {},
 				Locale::text("cashshop.search_hint"),
-				UISoftKey::Mode::Text);
+				UISoftKey::Mode::TextNoPanel);
 			return Button::State::NORMAL;
 		}
 		case Buttons::BtWish:
@@ -936,13 +1131,42 @@ namespace ms
 		}
 		case Buttons::BtBuyAvatar:
 		{
-			// 083 商城视频语义：这是「购买试穿」模式开关，不是直接购买。
-			// 旧实现弹 SN 输入框直接发购买包，与视频/三态按钮语义不符——
-			// 购买走每个商品格的 BtBuy，本钮只切到试穿模式（mode=1），
-			// 之后点商品卡即试穿。与 mode tab 的 mode=1 分支同源。
-			mode_tab = 1;
-			clear_tooltip_shop();
-			LOG(LOG_INFO, "UICashShop: BtBuyAvatar -> try-on mode");
+			// 2026-12-04 购买试穿（原生 OnBuyAvatar@0x4696b1）：把当前试穿项整套购买。
+			// s9 无整套case，靠逐件 E5/0x03（CashShopBuyPacket）+showCash回包驱动。
+			if (preview_try_on_items.empty())
+			{
+				// 2026-12-04：文案区分"未试穿"（双击商品卡试穿后再购买）。
+				UI::get().emplace<UIOk>(Locale::text("cashshop.buy_avatar_no_tryon"), [](bool) {});
+				return Button::State::NORMAL;
+			}
+			std::vector<int32_t> sns;
+			int32_t total = 0;
+			for (int32_t iid : preview_try_on_items)
+			{
+				auto it = preview_try_on_sns.find(iid);
+				if (it == preview_try_on_sns.end() || it->second <= 0) continue;
+				sns.push_back(it->second);
+				const ItemData& d = ItemData::get(iid);
+				(void)d;
+				for (const auto& c : UIStateCashShop::cashshop_commodities)
+					if (c.sn == it->second) { total += c.price; break; }
+			}
+			if (sns.empty())
+			{
+				UI::get().emplace<UIOk>(Locale::text("cashshop.buy_avatar_no_sn"), [](bool) {});
+				return Button::State::NORMAL;
+			}
+			const int32_t nx = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_credit : 0;
+			const int32_t maple = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_maple_point : 0;
+			const int32_t prepaid = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_prepaid : 0;
+			// 复用原生确认框（YesNo支付掩码→本端单选useNX），确认后逐件发购买包。
+			std::vector<int32_t> buy_sns = sns;
+			UI::get().emplace<UICashBuyConfirm>(0, total, sns[0], nx, maple, prepaid,
+				[buy_sns](int32_t useNX) {
+					for (int32_t sn : buy_sns)
+						CashShopBuyPacket(useNX, sn).dispatch();
+				});
+			LOG(LOG_INFO, "UICashShop: BuyAvatar total=" << total << " items=" << sns.size());
 			return Button::State::NORMAL;
 		}
 		case Buttons::BtDefaultAvatar:
@@ -959,9 +1183,9 @@ namespace ms
 		}
 		case Buttons::BtTakeoffAvatar:
 		{
-			// 「脱下」：清试穿，保留当前预览页签。
-			reset_preview_to_baseline();
-			LOG(LOG_DEBUG, "UICashShop: TakeoffAvatar clear try-on");
+			// 2026-12-04「原型」：还原角色初始裸装（不是进店baseline）。
+			reset_preview_to_prototype();
+			LOG(LOG_DEBUG, "UICashShop: TakeoffAvatar -> prototype");
 			return Button::State::NORMAL;
 		}
 		case Buttons::BtSaveAvatar:
@@ -976,31 +1200,58 @@ namespace ms
 			break;
 		}
 
-		// 2026-11-23 全量补齐：扩栏五钮接真实发包（包体与服务端口令现成）。
-		// 输入 cash 数量（可选 ,sn）：0=Equip/Consume/Install/Etc 用 0x06 invType，4=Trunk 用 0x07。
+		// 2026-12-03 按原生 CCSWnd_Inventory::OnChildNotify@0x4b1173：点扩栏钮弹确认框，
+		// 确认后固定扣抵用券(cash=4=NX_PREPAID,服务端 CashOperationHandler:196/261 判>=4000)
+		// 加4格。原生文案 SP_578/579: "Add 4 slots / 当前N/最大48"。不再让用户手输 cash。
+		// 2026-12-04 顶层购物车钮：打开/关闭购物车列表（商品由第3钮加入）；列表开着时点=结算。
+		if (buttonid == Buttons::BtCartPanel)
+		{
+			auto& cart = UIStateCashShop::local_cart_sns;
+			if (!cart_panel_open)
+			{
+				cart_panel_open = true; // 打开列表
+				if (cart.empty())
+					UI::get().emplace<UIOk>(Locale::text("cashshop.cart_empty"), [](bool) {});
+			}
+			else
+			{
+				cart_panel_open = false;
+				if (cart.empty()) return Button::State::NORMAL;
+				const int32_t nx = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_credit : 0;
+				const int32_t maple = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_maple_point : 0;
+				const int32_t prepaid = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_prepaid : 0;
+				std::vector<int32_t> buy_sns = cart;
+				UI::get().emplace<UICashBuyConfirm>(0, 0, cart[0], nx, maple, prepaid,
+					[buy_sns](int32_t useNX) {
+						for (int32_t sn : buy_sns) CashShopBuyPacket(useNX, sn).dispatch();
+						UIStateCashShop::local_cart_sns.clear();
+					});
+			}
+			return Button::State::NORMAL;
+		}
+
 		if (buttonid >= Buttons::BtExtEquip && buttonid < Buttons::BtExtEquip + 5)
 		{
 			const uint16_t ext_idx = static_cast<uint16_t>(buttonid - Buttons::BtExtEquip);
-			UI::get().emplace<UISoftKey>([ext_idx](const std::string& tip) {
-				try {
-					int32_t cash = std::stoi(tip); int32_t sn = 0;
-					size_t c = tip.find(',');
-					if (c != std::string::npos) sn = std::stoi(tip.substr(c + 1));
-					if (ext_idx < 4) {
-						if (sn > 0) CashShopInvSlotSnPacket(cash, sn).dispatch();
-						else CashShopInvSlotPacket(cash, static_cast<int8_t>(ext_idx)).dispatch();
-					} else {
-						if (sn > 0) CashShopStorageSlotPacket(cash, sn).dispatch();
-						else CashShopStorageSlotPacket(cash).dispatch();
-					}
-				} catch (...) {}
-			}, []() {}, "cash[,sn]");
+			// 2026-12-04：不再用 ext_available 前置 return 拦截——服务端才是容量/余额权威
+			// （CashOperationHandler 0x06/0x07 有 canGainSlots/checkBirthday，失败回0xC4等）。
+			// 前几轮就是这道守卫让扩容包永远发不出去=真机"点了没反应"。改为直接弹确认→发包，
+			// 服务端拒绝自然给反馈；视觉置灰仍由 ext_available 在 draw 里控制。
+			const std::string confirm = Locale::format_all("cashshop.ext_confirm", {
+				ext_idx < 4 ? std::to_string(static_cast<int>(ext_idx + 1)) : std::string("Trunk") });
+			UI::get().emplace<UIYesNo>(confirm, [ext_idx](bool yes) {
+				if (!yes) return;
+				if (ext_idx < 4)
+					CashShopInvSlotPacket(4, static_cast<int8_t>(ext_idx)).dispatch();
+				else
+					CashShopStorageSlotPacket(4).dispatch();
+			});
 			return Button::State::NORMAL;
 		}
 
 		// 2026-11-23 全量补齐：购物车钮改为 toggle（再加=移除），给可见计数反馈。
-		// 保持用户 11-21 拍板口径：9号 tab 仍以服务端权威 cash_inventory 为准，
-		// local_cart_sns 只是"待购暂存"，不发明服务端 cart opcode。
+		// 2026-12-03 按原生还原：商品格第3钮=加入/移除心愿（CCSWnd_List OnSetWish/OnRemoveWish
+		// @0x470d7d，发0x05+10×SN）。购物车保留在顶部"购物车"tab(menu_index=8)，不再占此钮。
 		if (buttonid >= Buttons::BtCart && buttonid < Buttons::BtCart + MAX_ITEMS)
 		{
 			const int16_t index = static_cast<int16_t>(buttonid - Buttons::BtCart) + list_offset;
@@ -1009,12 +1260,15 @@ namespace ms
 			const int32_t sn = items[static_cast<size_t>(index)].get_sn();
 			if (sn <= 0)
 				return Button::State::NORMAL;
+			// 2026-12-04 第3钮=BtReserve，WZ贴图实证是【购物车图标】——
+			// 前一版照IDA函数名OnSetWish改成心愿是错的（望文生义）。改回本地购物车。
+			// 心愿由顶部BtWish钮承担（:997）。MinMS request_cart 同构：纯本地容器、不发包。
 			auto& cart = UIStateCashShop::local_cart_sns;
 			auto it = std::find(cart.begin(), cart.end(), sn);
 			const bool added = (it == cart.end());
 			if (added) cart.push_back(sn); else cart.erase(it);
-			LOG(LOG_INFO, "UICashShop: local cart toggle sn=" << sn << (added ? " add" : " remove") << " size=" << cart.size());
-			UI::get().emplace<UIOk>(Locale::format(added ? "cashshop.cart_added" : "cashshop.cart_removed",
+			LOG(LOG_INFO, "UICashShop: cart toggle sn=" << sn << (added ? " add" : " remove"));
+			UI::get().emplace<UIOk>(Locale::format(added ? "cashshop.cart_item_added" : "cashshop.cart_item_removed",
 			                                       std::to_string(cart.size())), [](bool) {});
 			return Button::State::NORMAL;
 		}
@@ -1042,20 +1296,32 @@ namespace ms
 			UI::get().emplace<UIYesNo>(confirm, [sn, pre, iname](bool yes) {
 				if (!yes) return;
 				// s9 CashOperationHandler action 0x04：gift(birthday, sn, name, msg)。
-				// birthday 原生用 0（非生日礼物），name 取 CharInfo 目标名或用户输入。
-				auto dispatch_gift = [sn](const std::string& name) {
-					if (name.empty())
+				// 2026-12-03 P0修复：服务端 message.isEmpty()→静默丢弃(:201)，旧写死 msg="" 使
+				// 所有礼物被拒。改为输入收件人后再输入留言(msg非空<=73字)，birthday保持0。
+				// 2026-12-04：修复"只有一个提示、送不出去"——
+				// ① 总是弹收件人输入（去掉 pre 静默跳过分支），pre 仅作提示文案；
+				// ② 空名字/空留言给 UIOk 反馈，不再静默 return。
+				auto dispatch_gift = [sn](const std::string& name, const std::string& msg) {
+					if (name.empty() || msg.empty())
+					{
+						UI::get().emplace<UIOk>(Locale::text("cashshop.gift_input_empty"), [](bool) {});
 						return;
-					CashShopGiftPacket(0, sn, name, "").dispatch();
+					}
+					CashShopGiftPacket::gift_for_sn(0, sn, name, msg).dispatch();
+					UI::get().emplace<UIOk>(Locale::format("cashshop.gift_sent", name), [](bool) {});
 					LOG(LOG_INFO, "UICashShop: gift sn=" << sn << " name=" << name);
 				};
-				if (!pre.empty()) {
-					dispatch_gift(pre);
-				} else {
-					UI::get().emplace<UISoftKey>([dispatch_gift](const std::string& name) {
-						dispatch_gift(name);
-					}, []() {}, Locale::text("cashshop.gift_name_hint"));
-				}
+				auto ask_msg = [sn, dispatch_gift](const std::string& name) {
+					UI::get().emplace<UISoftKey>([name, dispatch_gift](const std::string& msg) {
+						dispatch_gift(name, msg);
+					}, []() {}, Locale::text("cashshop.gift_msg_hint"));
+				};
+				std::string name_hint = pre.empty()
+					? Locale::text("cashshop.gift_name_hint")
+					: Locale::format("cashshop.gift_name_prefill", pre);
+				UI::get().emplace<UISoftKey>([ask_msg](const std::string& name) {
+					ask_msg(name);
+				}, []() {}, name_hint);
 			});
 			return Button::State::NORMAL;
 		}
@@ -1100,6 +1366,34 @@ namespace ms
 
 	Cursor::State UICashShop::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
+		// 2026-12-03：点击沿检测（clicked 在 CLICKING 期间逐帧为 true，须取按下沿才算一次点击）。
+		const bool click_edge = clicked && !dbl_prev_clicked;
+		dbl_prev_clicked = clicked;
+		// 2026-12-03 PreviewOnOff：原生 RECT[95,5,125,30]（背景Tab左边的小区域）切换开关，
+		// 而非整个预览井——避免与 mode==1 默认试穿点击(点井换装)冲突。
+		// 真机纠偏：mode_tab 默认=1，旧"点井+mode!=1守卫"使默认场景永不切换。
+		if (click_edge)
+		{
+			const Point<int16_t> sw_lt(position.x() + WND_CHAR_X + 95, position.y() + WND_CHAR_Y + 5);
+			const Point<int16_t> sw_rb(position.x() + WND_CHAR_X + 125, position.y() + WND_CHAR_Y + 30);
+			if (Rectangle<int16_t>(sw_lt, sw_rb).contains(cursorpos))
+				preview_control_enabled = !preview_control_enabled;
+		}
+		// 2026-12-04 背包滑动条命中优先。
+		if (Point<int16_t> rel = cursorpos - position; backpack_slider.isenabled() && backpack_rowmax > 0)
+		{
+			Cursor::State ss = backpack_slider.send_cursor(rel, clicked);
+			if (ss != Cursor::State::IDLE) return ss;
+		}
+		// 2026-12-05 已购区滑动块命中优先。
+		if (Point<int16_t> rel = cursorpos - position; purch_slider.isenabled())
+		{
+			Cursor::State ss = purch_slider.send_cursor(rel, clicked);
+			if (ss != Cursor::State::IDLE) return ss;
+		}
+		// 2026-12-03：预览发言输入框优先命中（Textfield 用绝对bounds自命中）。
+		if (Cursor::State fs = preview_chat_field.send_cursor(cursorpos, clicked))
+			return fs;
 		Point<int16_t> cursor_relative = cursorpos - position;
 
 		// 页签条命中：CSTab @ (272,17)，贴图 508×78，亮块边界实测见 TAB_HIT_X。
@@ -1112,6 +1406,9 @@ namespace ms
 			{
 				if (tab_x >= TAB_HIT_X[i] && tab_x < TAB_HIT_X[i + 1])
 				{
+					// 2026-12-03 对齐原生 CCSWnd_Tab::OnMouseButton@0x4b65aa(仅 WM_LBUTTONDOWN=513)：
+					// 一级分类点击切换，非 hover 滑入。
+					if (!clicked) return Cursor::State::IDLE;
 					if (menu_index != i)
 					{
 						menu_index = i;
@@ -1130,6 +1427,8 @@ namespace ms
 			const int8_t sub = hit_category_sub_tab(cursor_relative);
 			if (sub >= 0)
 			{
+				// 2026-12-03：二级分类同样点击切换（原生走子控件通知，非 hover）。
+				if (!clicked) return Cursor::State::IDLE;
 				if (category_sub != sub)
 				{
 					category_sub = static_cast<uint8_t>(sub);
@@ -1147,12 +1446,46 @@ namespace ms
 			if (bt >= 0)
 			{
 				if (clicked && backpack_tab != static_cast<uint8_t>(bt))
+				{
 					backpack_tab = static_cast<uint8_t>(bt);
+					// 2026-12-06: 切tab重置滚动行,避免沿用上一tab的行数越界/空页。
+					backpack_scroll_row = 0;
+				}
 				return Cursor::State::IDLE;
 			}
 		}
 
-		// D 4 模式 tab 命中（点击切 mode）：0 热点推荐 / 1 购买试穿 / 2 我的现状 / 3 原型。
+		// 2026-11-30：可点数字分页条命中（083 参考端 1|2|3|4|5）。
+		{
+			const int16_t px = cursor_relative.x();
+			const int16_t py = cursor_relative.y();
+			// 2026-12-03：命中区跟随绘制居中（商品区中心481）。
+			const int16_t bar_x = static_cast<int16_t>(WND_LIST_X + 206 - page_label.width() / 2);
+			// 2026-12-04：命中区对齐draw的墨迹区（原写死WND_LIST_Y+418比墨迹顶低~5px→难点中）。
+			const int16_t pband_top = 505, pband_h = 19;
+			const int16_t p_ink_h = static_cast<int16_t>(page_label.height() - page_label.ink_offset());
+			const int16_t p_ink_top = static_cast<int16_t>(pband_top + (pband_h - p_ink_h) / 2);
+			const int16_t bar_y = static_cast<int16_t>(p_ink_top - 2);
+			const int16_t bar_h = static_cast<int16_t>(p_ink_h + 4);
+			if (py >= bar_y && py < bar_y + bar_h && page_hit_count > 0)
+			{
+				for (uint8_t k = 0; k < page_hit_count; k++)
+				{
+					const int16_t hx = static_cast<int16_t>(bar_x + page_hits[k].x);
+					if (px >= hx && px < hx + page_hits[k].w)
+					{
+						if (clicked)
+						{
+							const int16_t cur = static_cast<int16_t>(list_offset / MAX_ITEMS);
+							change_list_page(static_cast<int16_t>(page_hits[k].page - cur));
+						}
+						return Cursor::State::IDLE;
+					}
+				}
+			}
+		}
+
+		// D 3 模式 tab 命中（点击切 mode）：1 购买试穿 / 2 我的现状 / 3 原型。
 		// Tooltip::Parent 无 CASHSHOP 枚举，按"照抄 UIStateGame"口径用 SHOP。
 		{
 			const int8_t mt = hit_mode_tab(cursor_relative);
@@ -1173,8 +1506,8 @@ namespace ms
 					}
 					else if (mode_tab == 3)
 					{
-						// 原型：本端口无 reset_preview_to_prototype，按拍板决策回落基线。
-						reset_preview_to_baseline();
+						// 2026-12-04 原型：角色初始裸装。
+						reset_preview_to_prototype();
 						LOG(LOG_INFO, "UICashShop: mode=prototype fallback baseline");
 					}
 					else
@@ -1197,12 +1530,179 @@ namespace ms
 			return clicked ? Cursor::State::CLICKING : Cursor::State::IDLE;
 		}
 
+		// 2026-12-03 对齐原生 CCSWnd_Best::OnMouseButton@0x4bb884：热销榜点击即购买。
+		// 用榜单 SN 回查商品目录取 sn/price，复用商品格的 UICashBuyConfirm 付费确认链。
+		// 第5格(i==4)原生是打包购买，本端先显式预留（无打包协议），不误触发单件买。
+		if (click_edge)
+		{
+			const auto& best = UIStateCashShop::cash_best_sellers;
+			for (uint8_t i = 0; i < BEST_ROWS && i < best.size(); ++i)
+			{
+				const int16_t bx = BEST_ITEM_X;
+				const int16_t by = static_cast<int16_t>(BEST_ITEM_Y0 + BEST_ITEM_DY * i);
+				Rectangle<int16_t> slot_hit(Point<int16_t>(bx, by),
+					Point<int16_t>(bx + BEST_ITEM_SLOT, by + BEST_ITEM_SLOT));
+				if (!slot_hit.contains(cursor_relative)) continue;
+				if (i == 4) break; // 打包购买预留
+				for (const CashCommodity& c : UIStateCashShop::cashshop_commodities)
+				{
+					if (c.sn != best[i] || c.price <= 0) continue;
+					const int32_t nx = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_credit : 0;
+					const int32_t maple = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_maple_point : 0;
+					const int32_t prepaid = UIStateCashShop::cash_balances_ready ? UIStateCashShop::cash_nx_prepaid : 0;
+					UI::get().emplace<UICashBuyConfirm>(c.itemid, c.price, c.sn, nx, maple, prepaid,
+						[c_sn = c.sn](int32_t useNX) {
+							UICashShop::set_pending_buy(c_sn);
+							CashShopBuyPacket(useNX, c_sn).dispatch();
+						});
+					return UIElement::send_cursor(clicked, cursorpos);
+				}
+				break;
+			}
+		}
 		// G 热销榜图标悬停：按榜单 SN 回查目录 itemid 显示 tooltip。
 		show_best_tooltip(cursor_relative);
 		// 已购道具(2×6)/背包(4×3)格子 tooltip：补齐商城内最后两处无 tooltip 的图标区。
 		show_inventory_tooltip(cursor_relative);
+		// 2026-12-03：已购↔背包双向双击（原生 Locker 0x4b053b / Inventory 0x4b16f1 msg==515）。
+		// 双击已购格→CashShopTakePacket(0x0D 取回背包)；双击背包格→CashShopPutPacket(0x0E 存入已购)。
+		if (click_edge)
+		{
+			const auto& inv = UIStateCashShop::cash_inventory;
+			const int16_t cell = 31;
+			int16_t cellid = -1; // >=0 已购格；<0 背包格=-(idx+1)
+			const CashInvEntry* hit_entry = nullptr;
+			for (uint8_t slot = 0; slot < PURCH_ROWS * PURCH_COLS; ++slot)
+			{
+				const int16_t idx = purch_visible_inv_index(static_cast<size_t>(purch_offset) + slot);
+				if (idx < 0) break;
+				const int16_t px = static_cast<int16_t>(PURCH_X0 + (slot % PURCH_COLS) * PURCH_DX);
+				const int16_t py = static_cast<int16_t>(PURCH_Y0 + (slot / PURCH_COLS) * PURCH_DY);
+				if (Rectangle<int16_t>(Point<int16_t>(px, py),
+					Point<int16_t>(px + cell, py + cell)).contains(cursor_relative))
+				{ cellid = static_cast<int16_t>(slot); hit_entry = &inv[static_cast<size_t>(idx)]; break; }
+			}
+			if (!hit_entry)
+			{
+				// 2026-12-04 C1：背包格命中改从角色真实Inventory（与draw同映射），
+				// 不再用cash_inventory后12项（那是locker，常空→双击触发不到）。
+				static const InventoryType::Id BAGTYPE[5] = {
+					InventoryType::Id::EQUIP, InventoryType::Id::USE, InventoryType::Id::SETUP,
+					InventoryType::Id::ETC, InventoryType::Id::CASH };
+				const Inventory& pinv = Stage::get().get_player().get_inventory();
+				const auto btype = BAGTYPE[backpack_tab < 5 ? backpack_tab : 0];
+				const int16_t sm = pinv.get_slotmax(btype);
+				uint8_t shown = 0;
+				for (int16_t sl = 1 + backpack_scroll_row * 4; sl <= sm && shown < BACKPACK_ROWS * BACKPACK_COLS; ++sl)
+				{
+					const int32_t iid = pinv.get_item_id(btype, sl);
+					if (iid <= 0) continue;
+					const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (shown % BACKPACK_COLS) * 35);
+					const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (shown / BACKPACK_COLS) * 35);
+					if (Rectangle<int16_t>(Point<int16_t>(px, py),
+						Point<int16_t>(px + cell, py + cell)).contains(cursor_relative))
+					{
+						const size_t skip = PURCH_ROWS * PURCH_COLS;
+						cellid = -static_cast<int16_t>(skip + shown + 1);
+						static CashInvEntry bag_entry; // 真实背包格的伪entry（仅取itemid/cash_id）
+						bag_entry.itemid = iid;
+						bag_entry.cash_id = static_cast<int64_t>(pinv.get_cash_id(btype, sl));
+						hit_entry = &bag_entry;
+						break;
+					}
+					++shown;
+				}
+			}
+			if (hit_entry && hit_entry->cash_id == 0 && cellid < 0)
+			{
+				// 2026-12-04 原生sub_472820：非cash道具无cash slot，双击被吞。
+				// 本端补提示，避免"静默不可选"；图标已叠灰罩表示不可选。
+				UI::get().emplace<UIOk>(Locale::text("cashshop.only_cash_selectable"), [](bool) {});
+			}
+			if (hit_entry && hit_entry->cash_id != 0)
+			{
+				const uint32_t now = SDL_GetTicks();
+				if (cellid == last_dbl_cell && now - last_dbl_tick < 500)
+				{
+					// 2026-12-03 对齐原生双击存取校验（CCSWnd_Locker/Inventory OnMouseButton）。
+					// 锁超时兜底：服务端静默拒收(如 findByCashId 未命中)无回执，3s后自动解锁，
+					// 杜绝永久卡死导致"取不出"（前版本 bug）。
+					if (dbl_req_lock && now - dbl_lock_tick > 800) { dbl_req_lock = false; } // 2026-12-03 缩短静默回执等待
+					if (dbl_req_lock) { last_dbl_cell = -1; last_dbl_tick = 0; }
+					else if (cellid >= 0)
+					{
+						// 取出：背包满→切到目标类型tab + SP_5603（原生 0x4b06d9），不发包。
+						const InventoryType::Id itype = InventoryType::by_item_id(hit_entry->itemid);
+						const Inventory& inv = Stage::get().get_player().get_inventory();
+						if (inv.find_free_slot(itype) < 0)
+						{
+							if (auto w = UI::get().get_element<UIItemInventory>()) w->change_tab(itype);
+							UI::get().emplace<UIOk>(Locale::text("cashshop.inv_full"), [](bool) {});
+						}
+						else
+						{
+							set_pending_take(hit_entry->cash_id); // 2026-12-03 记locker id供0x68回执删项
+							CashShopTakePacket(static_cast<int32_t>(hit_entry->cash_id)).dispatch();
+							dbl_req_lock = true; dbl_lock_tick = now; // 收0x0D回执应清（见下）
+						}
+					}
+					else
+					{
+						// 存入：noMoveToLocker(原生SP_2507)→拒；invType用道具类型(非clamp推算)。
+						const ItemData& idata = ItemData::get(hit_entry->itemid);
+						if (idata && idata.is_no_move_to_locker())
+							UI::get().emplace<UIOk>(Locale::text("cashshop.cannot_store"), [](bool) {});
+						else
+						{
+							const InventoryType::Id itype = InventoryType::by_item_id(hit_entry->itemid);
+							CashShopPutPacket(static_cast<int32_t>(hit_entry->cash_id), static_cast<int8_t>(itype)).dispatch();
+							dbl_req_lock = true; dbl_lock_tick = now;
+						}
+					}
+					LOG(LOG_DEBUG, "UICashShop: dblclick cashId=" << hit_entry->cash_id << " cell=" << cellid);
+					last_dbl_cell = -1; last_dbl_tick = 0;
+				}
+				else { last_dbl_cell = cellid; last_dbl_tick = now; }
+			}
+		}
 
 		return UIElement::send_cursor(clicked, cursorpos);
+	}
+
+	void UICashShop::send_scroll(double yoffset)
+	{
+		// 2026-12-04：滚轮分区处理——商品列表区上下翻页，背包区滚滑动条。
+		const Point<int16_t> cur = UI::get().get_cursor_position() - position;
+		// 2026-12-04 已购区 x∈[21,231) y∈[349,419)：滚轮翻已购列表（每行6格）。
+		const bool in_purch = cur.x() >= PURCH_X0 && cur.x() < PURCH_X0 + PURCH_COLS * PURCH_DX
+			&& cur.y() >= PURCH_Y0 && cur.y() < PURCH_Y0 + PURCH_ROWS * PURCH_DY;
+		if (in_purch)
+		{
+			// 2026-12-06：走slider自身滚动，滑块位置与purch_offset同步更新（原直接改offset致滑块不滚）。
+			purch_slider.send_scroll(yoffset);
+			return;
+		}
+		const bool in_list = cur.x() >= WND_LIST_X && cur.x() < WND_LIST_X + 420
+			&& cur.y() >= WND_LIST_Y && cur.y() < WND_LIST_Y + 410;
+		if (in_list)
+		{
+			// 2026-12-04：SDL wheel.y 上滚=+1→上一页(-1)，下滚=-1→下一页(+1)。
+			if (yoffset > 0)
+				change_list_page(-1);
+			else if (yoffset < 0)
+				change_list_page(1);
+			return;
+		}
+		// 2026-12-06：只有落在背包区才滚背包，避免已购/列表边界外误触发背包。
+		const bool in_backpack = cur.x() >= BACKPACK_X0 && cur.x() < BACKPACK_X0 + BACKPACK_COLS * 35
+			&& cur.y() >= BACKPACK_Y0 && cur.y() < BACKPACK_Y0 + BACKPACK_ROWS * 35;
+		if (in_backpack)
+			backpack_slider.send_scroll(yoffset);
+	}
+	void UICashShop::remove_cursor()
+	{
+		backpack_slider.remove_cursor();
+		purch_slider.remove_cursor(); // 2026-12-05
 	}
 
 	void UICashShop::send_key(int32_t keycode, bool pressed, bool escape)
@@ -1262,11 +1762,16 @@ namespace ms
 					std::string name;
 					if (auto ci = UI::get().get_element<UICharInfo>())
 						name = ci->get_target_name();
-					auto give = [sn](const std::string& n) {
-						if (!n.empty()) CashShopGiftPacket(0, sn, n, "").dispatch();
+					// 2026-12-03 P0漏网修复：s9 CashOperationHandler:201 message.isEmpty()静默丢弃，
+					// msg不可写死空串——输完名字再输留言(msg非空)。
+					auto ask_msg = [sn](const std::string& n) {
+						if (n.empty()) return;
+						UI::get().emplace<UISoftKey>([sn, n](const std::string& msg) {
+							if (!msg.empty()) CashShopGiftPacket::gift_for_sn(0, sn, n, msg).dispatch(); // 2026-12-04 三档
+						}, []() {}, Locale::text("cashshop.gift_msg_hint"));
 					};
-					if (!name.empty()) give(name);
-					else UI::get().emplace<UISoftKey>([give](const std::string& n) { give(n); },
+					if (!name.empty()) ask_msg(name);
+					else UI::get().emplace<UISoftKey>([ask_msg](const std::string& n) { ask_msg(n); },
 						[]() {}, Locale::text("cashshop.gift_name_hint"));
 				} catch (...) {}
 			}, []() {}, "SN");
@@ -1324,6 +1829,16 @@ namespace ms
 		{
 			open_window_gated<UIRemoteGachapon>("RemoteGachapon", "RemoteGachapon");
 		}
+		else if (keycode == 'N' || keycode == 'n')
+		{
+			// 2026-12-04：改名窗（改名券商品购买成功后用；规则查询回执0x149会用）
+			open_window_gated<UICashNameChange>("CashNameChange", "CashNameChange");
+		}
+		else if (keycode == 'T' || keycode == 't')
+		{
+			// 2026-12-04：转服窗（世界列表由回执下发）
+			open_window_gated<UICashTransferWorld>("CashTransferWorld", "CashTransferWorld");
+		}
 	}
 
 	UIElement::Type UICashShop::get_type() const
@@ -1333,24 +1848,39 @@ namespace ms
 
 	void UICashShop::refresh_identity()
 	{
-		// Angel CCashShop 顶栏用本角色职业名 + 角色名；禁止 stub 占位。
+		// 2026-12-03 用户确认：角色ID=角色名称；账号ID=登录账号中间脱敏（如 admin→ad**n）；黑色字。
 		try
 		{
 			const CharStats& st = Stage::get().get_player().get_stats();
-			std::string job = st.get_jobname();
-			std::string name = st.get_name();
-			if (job.empty())
-				job = Locale::text("cashshop.job_unknown");
-			if (name.empty())
-				name = Locale::text("cashshop.name_unknown");
-			job_label.change_text(job);
-			name_label.change_text(name);
+			std::string charname = st.get_name();              // 角色ID = 角色名
+			std::string account = Configuration::get().get_auto_acc(); // 账号ID = 登录账号
+			if (charname.empty()) charname = Locale::text("cashshop.name_unknown");
+			// 脱敏：保留前2后1，中间以 * 代替（admin→ad**n）；长度<=3全显。
+			std::string masked;
+			if (account.size() <= 3) masked = account;
+			else masked = account.substr(0, 2) + std::string(account.size() - 3, '*') + account.substr(account.size() - 1);
+			job_label.change_text(charname);
+			name_label.change_text(masked.empty() ? Locale::text("cashshop.name_unknown") : masked);
 		}
 		catch (...)
 		{
-			job_label.change_text(Locale::text("cashshop.job_unknown"));
+			job_label.change_text(Locale::text("cashshop.name_unknown"));
 			name_label.change_text(Locale::text("cashshop.name_unknown"));
 		}
+	}
+
+	// 2026-12-03：扩栏按钮可用性（原生 EnableExTrunkButton@0x4b16b5 slots+4<=48）。
+	// 槽位数据 CashShopHandlers.cpp:361-372 已 set_slotmax；抵用券 cash_nx_prepaid。
+	bool UICashShop::ext_available(uint8_t idx) const
+	{
+		// 2026-12-04：去掉余额一刀切——之前prepaid<4000把5个钮全置灰（与slotmax无关），
+		// 现在只按各栏slotmax判上限；余额不足让服务端拒绝时给反馈，不再客户端全灰。
+		if (idx < 4)
+		{
+			const InventoryType::Id type = static_cast<InventoryType::Id>(idx + 1); // 1..4
+			return static_cast<int32_t>(Stage::get().get_player().get_inventory().get_slotmax(type)) + 4 <= 96; // 2026-12-03 服务端inventory_slot_limit=96
+		}
+		return static_cast<int32_t>(UIStateCashShop::cash_storage_slots) + 4 <= 48; // 2026-12-04 原生EnableExTrunkButton@0x4b16b5上限48
 	}
 
 	void UICashShop::refresh_cs_meta()
@@ -1374,13 +1904,34 @@ namespace ms
 		// 仅 active 时重建：构造期 refresh_cs_meta 不调本方法，避免 items 未就绪崩溃。
 		if (!is_active())
 			return;
-		rebuild_items();
+		// 2026-12-04：背包/已购变化不重置商品列表页（rebuild_items()无参会list_offset=0）。
+		rebuild_items(true);
 		update_items();
 	}
 
 	// ---- 购买回执状态机（MinMS B3 移植；仅客户端状态，不新增 opcode） ----
 	// static 定义放在 UICashShop.cpp，供 Net/Handlers 经 UICashShop:: 静态方法访问。
 	int32_t UICashShop::pending_buy_sn = 0;
+
+	// 2026-12-03 取出回执状态机（MinMS 移植）：发包时记 locker cash_id，回执用它删 locker 项。
+	int64_t UICashShop::pending_take_cash_id = 0;
+	void UICashShop::set_pending_take(int64_t cash_id)
+	{
+		pending_take_cash_id = cash_id;
+		LOG(LOG_DEBUG, "UICashShop: pending_take_cash_id=" << cash_id);
+	}
+	void UICashShop::confirm_take_from_locker()
+	{
+		if (pending_take_cash_id == 0)
+			return;
+		auto& inv = UIStateCashShop::cash_inventory;
+		const auto before = inv.size();
+		inv.erase(std::remove_if(inv.begin(), inv.end(),
+			[](const CashInvEntry& x) { return x.cash_id == pending_take_cash_id; }), inv.end());
+		if (inv.size() != before)
+			LOG(LOG_DEBUG, "UICashShop: removed locker item cashId=" << pending_take_cash_id);
+		pending_take_cash_id = 0;
+	}
 
 	void UICashShop::set_pending_buy(int32_t sn)
 	{
@@ -1410,7 +1961,7 @@ namespace ms
 		// 仅当本 UI 处于 active 时重建，杜绝后台/关闭态的无效重绘。
 		if (is_active())
 		{
-			rebuild_items();
+			rebuild_items(true); // 2026-12-04 购买后保持当前页
 			update_items();
 		}
 		LOG(LOG_DEBUG, "UICashShop: purchase confirmed sn=" << sn
@@ -1447,18 +1998,52 @@ namespace ms
 
 		// 角色装备 1xxxxxx；跳过宠物装 180–183
 		if (prefix == 1 && !(type >= 180 && type <= 183))
+		{
+			// 2026-12-04 性别校验（原生 WearCommodity/GetCommodityGender@0x4bb716）：
+			// 商品性别非通用(2)且≠玩家性别→不可试穿。玩家get_female()(CharStats.cpp:421)，
+			// 道具get_gender()(ItemData.cpp:306，口径id/1000%10 与原生一致)。
+			const int8_t itemg = ItemData::get(item_id).get_gender();
+			if (itemg != 2)
+			{
+				const bool female = Stage::get().get_player().get_stats().get_female();
+				const int8_t want = female ? 1 : 0;
+				if (itemg != want)
+					return false; // 调用点给"性别不符"提示
+			}
 			return true;
+		}
 
 		return false;
 	}
 
-	void UICashShop::reset_preview_to_baseline()
+	void UICashShop::reset_preview_to_prototype()
+{
+	// 2026-12-04 原型按钮：角色初始裸装（MinMS UICashShop.cpp:1792-1813）。
+	avatar_look = avatar_baseline;
+	avatar_look.set_stance(Stance::Id::STAND1);
+	avatar_look.set_expression(Expression::Id::DEFAULT);
+	for (EquipSlot::Id slot : EquipSlot::values)
+	{
+		if (slot == EquipSlot::Id::NONE || slot == EquipSlot::Id::LENGTH) continue;
+		avatar_look.remove_equip(slot);
+	}
+	avatar_look.add_equip(Clothing::TOP_DEFAULT_ID);
+	avatar_look.add_equip(Clothing::BOTTOM_DEFAULT_ID);
+	preview_try_on_items.clear();
+	preview_try_on_sns.clear(); // 2026-12-04 SN映射与集合成对清理
+	clear_preview_pet();
+	clear_preview_effect();
+	LOG(LOG_DEBUG, "UICashShop: reset_preview_to_prototype");
+}
+
+void UICashShop::reset_preview_to_baseline()
 	{
 		avatar_look = avatar_baseline;
 		avatar_look.set_direction(false);
 		avatar_look.set_stance(Stance::Id::STAND1);
 		avatar_look.set_expression(Expression::Id::DEFAULT);
 		preview_try_on_items.clear();
+		preview_try_on_sns.clear(); // 2026-12-04 SN映射与集合成对清理
 		clear_preview_pet();
 		clear_preview_effect();
 		init_preview_sandbox();
@@ -1629,7 +2214,42 @@ namespace ms
 		avatar_look.set_direction(preview_actor.getflip());
 	}
 
-	void UICashShop::clear_conflicting_try_ons(int32_t item_id)
+	void UICashShop::untry_one_equip_slot(int32_t item_id)
+{
+	// 2026-12-04 试穿取消：只还原该道具占用的槽到baseline，其它槽不动。
+	// 对齐 MinMS untry_on_item:1833-1876 / IDA OnWear@0x4ac405 的单槽操作语义。
+	const int32_t type = item_id / 10000;
+	// 脸/发：本端Face/Hair无id getter，取消时回baseline整体再重放剩余装备试穿项。
+	if (type == 2 || type == 3)
+	{
+		avatar_look = avatar_baseline;
+		avatar_look.set_direction(false);
+		clear_preview_pet();
+		clear_preview_effect();
+		for (int32_t id : preview_try_on_items)
+		{
+			const int32_t t = id / 10000;
+			if (t == 2) avatar_look.set_face(id);
+			else if (t == 3) avatar_look.set_hair(id);
+			else if (t == 500) set_preview_pet(id);
+			else if (has_cash_item_effect(id)) set_preview_effect(id);
+			else avatar_look.add_equip(id);
+		}
+		return;
+	}
+	if (type == 500) { clear_preview_pet(); return; }
+	if (has_cash_item_effect(item_id)) { clear_preview_effect(); return; }
+	const EquipData& ed = EquipData::get(item_id);
+	if (!ed) return;
+	const EquipSlot::Id slot = ed.get_eqslot();
+	if (slot == EquipSlot::Id::NONE || slot == EquipSlot::Id::LENGTH) return;
+	avatar_look.remove_equip(slot);
+	const int32_t base_id = avatar_baseline.get_equips().get_equip(slot);
+	if (base_id > 0)
+		avatar_look.add_equip(base_id);
+}
+
+void UICashShop::clear_conflicting_try_ons(int32_t item_id)
 	{
 		const int32_t type = item_id / 10000;
 
@@ -1638,7 +2258,10 @@ namespace ms
 			for (auto it = preview_try_on_items.begin(); it != preview_try_on_items.end();)
 			{
 				if ((*it) / 10000 == type)
+				{
+					untry_one_equip_slot(*it);
 					it = preview_try_on_items.erase(it);
+				}
 				else
 					++it;
 			}
@@ -1651,7 +2274,10 @@ namespace ms
 			for (auto it = preview_try_on_items.begin(); it != preview_try_on_items.end();)
 			{
 				if ((*it) / 10000 == 500)
+				{
+					untry_one_equip_slot(*it);
 					it = preview_try_on_items.erase(it);
+				}
 				else
 					++it;
 			}
@@ -1664,7 +2290,10 @@ namespace ms
 			for (auto it = preview_try_on_items.begin(); it != preview_try_on_items.end();)
 			{
 				if (has_cash_item_effect(*it))
+				{
+					untry_one_equip_slot(*it);
 					it = preview_try_on_items.erase(it);
+				}
 				else
 					++it;
 			}
@@ -1680,7 +2309,10 @@ namespace ms
 		{
 			const EquipData& other = EquipData::get(*it);
 			if (other && other.get_eqslot() == slot)
+			{
+				untry_one_equip_slot(*it);
 				it = preview_try_on_items.erase(it);
+			}
 			else
 				++it;
 		}
@@ -1694,24 +2326,22 @@ namespace ms
 		clear_conflicting_try_ons(item_id);
 		preview_try_on_items.insert(item_id);
 
-		// 回基线后按集合重放，保证同槽只留最后一件。
-		avatar_look = avatar_baseline;
+		// 2026-12-04：在当前预览look上叠加试穿（原生OnWear/MinMS apply_try_on_item语义），
+		// 不再回baseline——否则原型(裸装)后试穿会变"我的现状+试穿装"。
+		// 冲突旧项已由 clear_conflicting_try_ons 逐槽还原，这里只对新item操作。
 		avatar_look.set_direction(false);
-		clear_preview_pet();
-		clear_preview_effect();
-		for (int32_t id : preview_try_on_items)
 		{
-			const int32_t type = id / 10000;
+			const int32_t type = item_id / 10000;
 			if (type == 2)
-				avatar_look.set_face(id);
+				avatar_look.set_face(item_id);
 			else if (type == 3)
-				avatar_look.set_hair(id);
+				avatar_look.set_hair(item_id);
 			else if (type == 500)
-				set_preview_pet(id);
-			else if (has_cash_item_effect(id))
-				set_preview_effect(id);
+				set_preview_pet(item_id);
+			else if (has_cash_item_effect(item_id))
+				set_preview_effect(item_id);
 			else
-				avatar_look.add_equip(id);
+				avatar_look.add_equip(item_id);
 		}
 
 		avatar_look.set_stance(Stance::Id::STAND1);
@@ -1720,32 +2350,33 @@ namespace ms
 			<< " stack=" << preview_try_on_items.size());
 	}
 
-	void UICashShop::toggle_try_on_item(int32_t item_id)
+	void UICashShop::set_try_on_sn(int32_t item_id, int32_t sn)
+{
+	if (item_id > 0 && sn > 0)
+		preview_try_on_sns[item_id] = sn;
+}
+
+void UICashShop::toggle_try_on_item(int32_t item_id)
 	{
 		if (!can_try_on(item_id))
+		{
+			// 2026-12-04：失败给提示（旧静默return），性别不符最常见。
+			const int8_t itemg = item_id > 0 ? ItemData::get(item_id).get_gender() : 2;
+			if (itemg != 2)
+			{
+				const bool female = Stage::get().get_player().get_stats().get_female();
+				if (itemg != (female ? 1 : 0))
+					UI::get().emplace<UIOk>(Locale::text("cashshop.tryon_gender_mismatch"), [](bool) {});
+			}
 			return;
+		}
 
 		if (preview_try_on_items.count(item_id) > 0)
 		{
 			preview_try_on_items.erase(item_id);
-			avatar_look = avatar_baseline;
+			// 2026-12-04：取消试穿只还原该槽，不再全量回baseline。
+			untry_one_equip_slot(item_id);
 			avatar_look.set_direction(false);
-			clear_preview_pet();
-			clear_preview_effect();
-			for (int32_t id : preview_try_on_items)
-			{
-				const int32_t type = id / 10000;
-				if (type == 2)
-					avatar_look.set_face(id);
-				else if (type == 3)
-					avatar_look.set_hair(id);
-				else if (type == 500)
-					set_preview_pet(id);
-				else if (has_cash_item_effect(id))
-					set_preview_effect(id);
-				else
-					avatar_look.add_equip(id);
-			}
 			avatar_look.set_stance(Stance::Id::STAND1);
 			avatar_look.set_expression(Expression::Id::DEFAULT);
 			LOG(LOG_DEBUG, "UICashShop: untry item=" << item_id);
@@ -1775,11 +2406,22 @@ namespace ms
 			if (!icon_hit.contains(cursor_relative))
 				continue;
 
-			// 083 三态语义：仅「购买试穿」模式(mode=1)点卡片才试穿；
-			// 热点推荐/我的现状/原型模式点卡片只显示 tooltip，不改立绘。
-			// 旧实现无条件试穿，导致 mode tab 形同虚设。
-			if (clicked && mode_tab == 1)
-				toggle_try_on_item(items[static_cast<size_t>(index)].get_item_id());
+			// 2026-12-04 按原生 sub_4B70CE@0x4b70ce（msg==515 双击即试穿）：
+			// 单击只选中显示 tooltip；双击同格(<500ms)才试穿，且不受 mode 限制。
+			if (clicked)
+			{
+				const uint32_t now = SDL_GetTicks();
+				if (static_cast<int16_t>(index) == last_plate_idx && now - last_plate_tick < 500)
+				{
+					{
+						const int32_t tid = items[static_cast<size_t>(index)].get_item_id();
+						set_try_on_sn(tid, items[static_cast<size_t>(index)].get_sn());
+						toggle_try_on_item(tid);
+					}
+					last_plate_idx = -1; last_plate_tick = 0;
+				}
+				else { last_plate_idx = static_cast<int16_t>(index); last_plate_tick = now; }
+			}
 
 			return true;
 		}
@@ -1847,21 +2489,30 @@ namespace ms
 	// 判定 NEW/SALE/EVENT 等标签，故其余一律 NONE——不臆测，避免误导玩家。
 	// 判定内联在 rebuild_items 成员上下文：Item 是 UICashShop 私有嵌套类，
 	// 若抽成命名空间级自由函数，其签名里的 Item::Label 会在类外作用域解析而触发 C2248。
-	void UICashShop::rebuild_items()
+	void UICashShop::rebuild_items(bool keep_page)
 	{
+		// 2026-12-04：购买回执保页——旧无条件 list_offset=0 使购买后跳回第一页。
+		const int16_t old_offset = list_offset;
 		refresh_best_icons();
-		list_offset = 0;
+		if (!keep_page)
+			list_offset = 0;
 		items.clear();
 		const int8_t want_cat = TAB_CATEGORY[menu_index < 9 ? menu_index : 0];
 
 		if (want_cat == -1)
 		{
-			// 购物车：已购未取（0x4B showCashInventory 落地的 cash_inventory）。
-			for (const CashInvEntry& e : UIStateCashShop::cash_inventory)
+			// 2026-12-04 购物车tab（对齐MinMS）：显示本地待购清单 local_cart_sns，
+			// 按SN回查 cashshop_commodities 保留真实价格（不再显示 locker 的 x1 持有数）。
+			// 已购未取数据不丢——背包区已从真实Inventory取，此处专用于购物车。
+			for (int32_t sn : UIStateCashShop::local_cart_sns)
 			{
-				if (e.itemid <= 0)
-					continue;
-				items.emplace_back(e.itemid, e.sn, 0, Item::Label::NONE, 0, static_cast<uint16_t>(e.qty > 0 ? e.qty : 1));
+				if (sn <= 0) continue;
+				for (const CashCommodity& c : UIStateCashShop::cashshop_commodities)
+				{
+					if (c.sn != sn) continue;
+					items.emplace_back(c.itemid, c.sn, c.price, Item::Label::NONE, 0, 1);
+					break;
+				}
 			}
 			return;
 		}
@@ -1908,6 +2559,13 @@ namespace ms
 			const Item::Label label = c.priority >= 8 ? Item::HOT : Item::NONE;
 			items.emplace_back(c.itemid, c.sn, c.price, label, 0, static_cast<uint16_t>(c.count));
 		}
+		// 2026-12-04：保页时按新 items.size() 钳制旧页，防止购买后条目增减导致越界空白页。
+		if (keep_page)
+		{
+			const int16_t maxoff = static_cast<int16_t>(std::max<int32_t>(
+				0, static_cast<int32_t>(items.size()) - MAX_ITEMS));
+			list_offset = static_cast<int16_t>(std::clamp<int16_t>(old_offset, 0, maxoff));
+		}
 		sync_page_chrome();
 	}
 
@@ -1921,28 +2579,36 @@ namespace ms
 	{
 		const int16_t pages = list_page_count();
 		const int16_t cur = static_cast<int16_t>(list_offset / MAX_ITEMS);
-		// H 页码列表串：当前页 <N> / 其它页 [M]，最多当前页附近 5 个 + 末页。
-		// 前后翻页仍由现有箭头按钮承担，change_list_page 不变。
+		// 2026-11-30 对齐 083：可点数字条 "1|2|3|4|5"（无箭头、无 < > 括号）。
+		// 最多当前页附近 5 页，填 page_hits 供 send_cursor 命中跳页。
 		{
 			std::string label;
-			int16_t page_total = pages < 1 ? 1 : pages;
-			// 窗口：优先以当前页居中取 5 页，夹到 [0, page_total)。
+			// 2026-12-04 纠错：GraphicsGL里 #b=蓝色(不是加粗!)、#e=加粗、#n=普通。
+			// 前几轮误用#b导致页码被染蓝且"加粗"从未生效——改用#e/#n，颜色保持构造WHITE。
+			label += "#n";
+			const int16_t page_total = pages < 1 ? 1 : pages;
 			int16_t from = static_cast<int16_t>(std::max<int16_t>(0, cur - 2));
 			int16_t to = static_cast<int16_t>(std::min<int16_t>(page_total - 1, from + 4));
 			from = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(from, to - 4)));
-			for (int16_t p = from; p <= to; p++)
+			page_hit_count = 0;
+			for (int16_t p = from; p <= to && page_hit_count < 8; p++)
 			{
-				if (!label.empty())
-					label += " ";
-				if (p == cur)
-					label += "<" + std::to_string(p + 1) + ">";
-				else
-					label += "[" + std::to_string(p + 1) + "]";
+				if (page_hit_count > 0)
+					label += "|";
+				label += (p == cur ? "#e" : "#n") + std::to_string(p + 1);
+				++page_hit_count;
 			}
-			// 末页不在窗口内时补上（例：16 页第 1 页 → "<1> [2] [3] [4] [5] [16]"）。
-			if (to < page_total - 1)
-				label += " [" + std::to_string(page_total) + "]";
 			page_label.change_text(label);
+			// 2026-12-04：命中区按实际渲染宽度均分（原固定20px与字体advance不符→难点中）。
+			if (page_hit_count > 0)
+			{
+				const int16_t cell_w = static_cast<int16_t>(page_label.width() / page_hit_count);
+				for (int8_t k = 0; k < page_hit_count; ++k)
+				{
+					const int16_t page_no = static_cast<int16_t>(from + k);
+					page_hits[k] = { page_no, static_cast<int16_t>(k * cell_w), cell_w };
+				}
+			}
 		}
 		if (auto it = buttons.find(Buttons::BtPagePrev); it != buttons.end() && it->second)
 			it->second->set_state(cur <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
@@ -2069,30 +2735,35 @@ namespace ms
 	// 选中态用不同底色。位置在预览井底 y≈214，避开 BtBuyAvatar(237)/Default(260)。
 	void UICashShop::draw_mode_tabs() const
 	{
-		for (uint8_t i = 0; i < 4; i++)
+		// 2026-11-30 对齐 083：参考端仅 3 按钮（购买试穿/我的现状/原型），
+		// 无"热点推荐"。旧实现 4 个是自创；改为 3 个（显示 mode_labels[1..3]）。
+		// 3 个按钮均分预览井宽 212（MODE_TAB_W 保持 53，起点与间距不变）。
+		for (uint8_t slot = 0; slot < 3; slot++)
 		{
-			const int16_t tx = static_cast<int16_t>(WND_CHAR_X + MODE_TAB_X + MODE_TAB_W * i);
+			const uint8_t label_idx = slot + 1; // 跳过 mode_labels[0]=热点推荐
+			const int16_t tx = static_cast<int16_t>(WND_CHAR_X + MODE_TAB_X + MODE_TAB_W * slot);
 			// 选中 = 不透明黄底 + 黑字；未选 = 半透明白底 + 黄字。不是资源贴图而是运行时几何。
 			ColorBox bg(MODE_TAB_W - 2, MODE_TAB_H,
-				i == mode_tab ? Color::Name::YELLOW : Color::Name::WHITE,
-				i == mode_tab ? 0.55f : 0.18f);
+				label_idx == mode_tab ? Color::Name::YELLOW : Color::Name::WHITE,
+				label_idx == mode_tab ? 0.55f : 0.18f);
 			bg.draw(DrawArgument(position + Point<int16_t>(tx, MODE_TAB_Y)));
-			mode_labels[i].draw(position + Point<int16_t>(
+			mode_labels[label_idx].draw(position + Point<int16_t>(
 				static_cast<int16_t>(tx + MODE_TAB_W / 2),
-				static_cast<int16_t>(MODE_TAB_Y + MODE_TAB_H / 2 - mode_labels[i].height() / 2)));
+				static_cast<int16_t>(MODE_TAB_Y + MODE_TAB_H / 2 - mode_labels[label_idx].height() / 2)));
 		}
 	}
 
 	int8_t UICashShop::hit_mode_tab(Point<int16_t> cursor_relative) const
 	{
+		// 2026-11-30：3 按钮，命中返回 mode_labels 下标 1/2/3（跳过热点推荐 0）。
 		const int16_t x = cursor_relative.x();
 		const int16_t y = cursor_relative.y();
 		if (y < WND_CHAR_Y + MODE_TAB_Y || y >= WND_CHAR_Y + MODE_TAB_Y + MODE_TAB_H)
 			return -1;
 		const int16_t left = static_cast<int16_t>(WND_CHAR_X + MODE_TAB_X);
-		if (x < left || x >= left + MODE_TAB_W * 4)
+		if (x < left || x >= left + MODE_TAB_W * 3)
 			return -1;
-		return static_cast<int8_t>((x - left) / MODE_TAB_W);
+		return static_cast<int8_t>((x - left) / MODE_TAB_W + 1);
 	}
 
 	// G tooltip：商城态用 SHOP 父类型（Tooltip::Parent 无 CASHSHOP 枚举）。
@@ -2150,42 +2821,83 @@ namespace ms
 		}
 	}
 
-	void UICashShop::show_inventory_tooltip(Point<int16_t> cursor_relative) const
+	// 2026-12-04 已购区滚动helper：可见项序号→inv下标（与原生GetLockerRect的index-6*scrollPos同源）。
+int16_t UICashShop::purch_visible_inv_index(size_t visible_index) const
+{
+	const auto& inv = UIStateCashShop::cash_inventory;
+	size_t shown = 0;
+	for (size_t i = 0; i < inv.size(); ++i)
+	{
+		if (inv[i].itemid <= 0) continue;
+		if (shown == visible_index) return static_cast<int16_t>(i);
+		++shown;
+	}
+	return -1;
+}
+int16_t UICashShop::purch_visible_count() const
+{
+	const auto& inv = UIStateCashShop::cash_inventory;
+	int16_t n = 0;
+	for (const auto& e : inv) if (e.itemid > 0) ++n;
+	return n;
+}
+void UICashShop::change_purch_page(int16_t delta_rows)
+{
+	const int16_t total = purch_visible_count();
+	const int16_t perpage = static_cast<int16_t>(PURCH_ROWS * PURCH_COLS); // 12
+	// 2026-12-06: maxoff按行(6)对齐，避免offset卡在非行对齐值致滑块回弹/滚不动。
+	const int16_t maxoff = static_cast<int16_t>(std::max<int32_t>(0, total - perpage) / PURCH_COLS * PURCH_COLS);
+	purch_offset = static_cast<int16_t>(std::clamp<int16_t>(
+		static_cast<int16_t>(purch_offset + delta_rows * PURCH_COLS), 0, maxoff)); // 每行6格，对齐原生
+}
+
+void UICashShop::show_inventory_tooltip(Point<int16_t> cursor_relative) const
 	{
 		// 与 draw() 的两区渲染同源：已购 2×6 = inv[0..11]，背包 4×3 = inv[12..]。
 		// 命中白格（31×31）即按该条目的 itemid 挂 tooltip（装备号段自动走 EquipTooltip）。
 		const auto& inv = UIStateCashShop::cash_inventory;
 		const int16_t cell = 31;
 		// 已购道具区
-		for (uint8_t i = 0; i < PURCH_ROWS * PURCH_COLS && i < inv.size(); i++)
+		for (uint8_t slot = 0; slot < PURCH_ROWS * PURCH_COLS; slot++)
 		{
-			const int16_t px = static_cast<int16_t>(PURCH_X0 + (i % PURCH_COLS) * PURCH_DX);
-			const int16_t py = static_cast<int16_t>(PURCH_Y0 + (i / PURCH_COLS) * PURCH_DY);
+			const int16_t idx = purch_visible_inv_index(static_cast<size_t>(purch_offset) + slot);
+			if (idx < 0) break;
+			const int16_t px = static_cast<int16_t>(PURCH_X0 + (slot % PURCH_COLS) * PURCH_DX);
+			const int16_t py = static_cast<int16_t>(PURCH_Y0 + (slot / PURCH_COLS) * PURCH_DY);
 			Rectangle<int16_t> hit(Point<int16_t>(px, py),
 			                       Point<int16_t>(static_cast<int16_t>(px + cell),
 			                                      static_cast<int16_t>(py + cell)));
 			if (hit.contains(cursor_relative))
 			{
-				if (inv[i].itemid > 0)
-					UI::get().show_item(Tooltip::Parent::SHOP, inv[i].itemid);
+				if (idx >= 0 && inv[static_cast<size_t>(idx)].itemid > 0)
+					UI::get().show_item(Tooltip::Parent::SHOP, inv[static_cast<size_t>(idx)].itemid);
 				return;
 			}
 		}
-		// 背包区（inv 第 12 件起，与 draw() 的 skip 一致）
-		const size_t skip = PURCH_ROWS * PURCH_COLS;
-		for (uint8_t i = 0; i < BACKPACK_ROWS * BACKPACK_COLS && (skip + i) < inv.size(); i++)
+		// 2026-12-04 背包区 tooltip 同步 draw()：取角色真实 Inventory（不是 cash_inventory 后12项）。
 		{
-			const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (i % BACKPACK_COLS) * 35);
-			const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (i / BACKPACK_COLS) * 35);
-			Rectangle<int16_t> hit(Point<int16_t>(px, py),
-			                       Point<int16_t>(static_cast<int16_t>(px + cell),
-			                                      static_cast<int16_t>(py + cell)));
-			if (hit.contains(cursor_relative))
+			static const InventoryType::Id TAB2TYPE[5] = {
+				InventoryType::Id::EQUIP, InventoryType::Id::USE, InventoryType::Id::SETUP,
+				InventoryType::Id::ETC, InventoryType::Id::CASH };
+			const Inventory& pinv = Stage::get().get_player().get_inventory();
+			const auto type = TAB2TYPE[backpack_tab < 5 ? backpack_tab : 0];
+			const int16_t slotmax = pinv.get_slotmax(type);
+			uint8_t shown = 0;
+			// 2026-12-04：tooltip起点与draw/双击同偏移，修滚页后错位。
+			for (int16_t slot = 1 + backpack_scroll_row * 4; slot <= slotmax && shown < BACKPACK_ROWS * BACKPACK_COLS; ++slot)
 			{
-				const CashInvEntry& e = inv[skip + i];
-				if (e.itemid > 0)
-					UI::get().show_item(Tooltip::Parent::SHOP, e.itemid);
-				return;
+				const int32_t itemid = pinv.get_item_id(type, slot);
+				if (itemid <= 0) continue;
+				const int16_t px = static_cast<int16_t>(BACKPACK_X0 + (shown % BACKPACK_COLS) * 35);
+				const int16_t py = static_cast<int16_t>(BACKPACK_Y0 + (shown / BACKPACK_COLS) * 35);
+				Rectangle<int16_t> hit(Point<int16_t>(px, py),
+				                       Point<int16_t>(px + cell, py + cell));
+				if (hit.contains(cursor_relative))
+				{
+					UI::get().show_item(Tooltip::Parent::SHOP, itemid);
+					return;
+				}
+				++shown;
 			}
 		}
 	}
@@ -2212,13 +2924,20 @@ namespace ms
 		{
 			const int16_t sx = static_cast<int16_t>(strip_x + i * strip_w / count);
 			const int16_t sw = static_cast<int16_t>(strip_x + (i + 1) * strip_w / count - sx);
-			if (i == category_sub)
+			const bool selected = (i == category_sub);
+			// 2026-12-03 真机对照参考端：二级分类"未选中=浅色字、选中=深色粗体+高亮底块"。
+			// 未选中白字压深蓝烘焙带；选中态深色字+底块（深灰压深蓝看不清，故改此）。
+			if (selected)
 				select_bg.draw(DrawArgument(position + Point<int16_t>(sx, strip_abs_y),
 				                            Point<int16_t>(sw, SUB_ROW_H)));
-			Text label(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::BLACK,
+			Text label(Text::Font::A13B, Text::Alignment::CENTER,
+			           selected ? Color::Name::BLACK : Color::Name::WHITE,
 			           SUB_LABELS[menu_index][i]);
-			const int16_t label_y = static_cast<int16_t>(
-				strip_abs_y + SUB_ROW_H / 2 - (label.height() + 3) / 2);
+			// 2026-12-03：按"文字在有颜色背景矩形里垂直居中"原则，用墨迹API精确居中，
+			// 不再用手抄的宋体行高 height()+3（字体切换后行高≠墨迹高导致偏高）。
+			const int16_t ink_h = static_cast<int16_t>(label.height() - label.ink_offset());
+			const int16_t ink_top = static_cast<int16_t>(strip_abs_y + (SUB_ROW_H - ink_h) / 2);
+			const int16_t label_y = label.y_for_ink_top(ink_top);
 			label.draw(position + Point<int16_t>(static_cast<int16_t>(sx + sw / 2), label_y));
 		}
 	}
@@ -2244,14 +2963,15 @@ namespace ms
 
 	int8_t UICashShop::hit_bag_tab(Point<int16_t> cursor_relative) const
 	{
+		// 2026-11-30：横排命中（与 draw 一致）。
 		const int16_t x = cursor_relative.x();
 		const int16_t y = cursor_relative.y();
-		if (x < BAG_TAB_X || x >= BAG_TAB_X + BAG_TAB_W)
+		if (y < BAG_TAB_Y0 || y >= BAG_TAB_Y0 + BAG_TAB_H)
 			return -1;
 		for (uint8_t t = 0; t < 5; t++)
 		{
-			const int16_t ty = static_cast<int16_t>(BAG_TAB_Y0 + BAG_TAB_DY * t);
-			if (y >= ty && y < ty + BAG_TAB_H)
+			const int16_t tx = static_cast<int16_t>(BAG_TAB_X + BAG_TAB_DX * t);
+			if (x >= tx && x < tx + BAG_TAB_W)
 				return static_cast<int8_t>(t);
 		}
 		return -1;

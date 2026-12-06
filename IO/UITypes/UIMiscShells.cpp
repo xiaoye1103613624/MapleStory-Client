@@ -6396,7 +6396,7 @@ void UIGameMenu::send_key(int32_t keycode, bool pressed, bool escape)
 		// UITreasureBox.cpp:24 "no usable skin — SoftKey shell 预留"，实际打不开，
 		// 占用 F9 无实际功能损失）。BT_BAG 按钮同款 toggle 语义（UIItemInventory.cpp:849-865）。
 		if (auto bag = UI::get().get_element<UIBagWindow>()) {
-			if (bag->is_active()) UI::get().remove(UIElement::Type::BAGWINDOW);
+			if (bag->is_active()) bag->request_close(); // 2026-12-05 P0 UAF safe path
 		} else {
 			UI::get().emplace<UIBagWindow>();
 		}

@@ -18,6 +18,8 @@
 #include "CashShopHandlers.h"
 
 #include "Helpers/CashShopParser.h"
+#include "../Packets/CashShopPackets.h" // 2026-12-04 买券规则查询
+#include "Helpers/ItemParser.h" // 2026-12-03 0x68 用 parse_item 正确解析
 
 #include "../../Character/Inventory/InventoryType.h"
 #include "../../Configuration.h"
@@ -26,6 +28,7 @@
 #include "../../IO/UIStateCashShop.h"
 #include "../../IO/UITypes/UICashGachapon.h"
 #include "../../IO/UITypes/UICashShop.h"
+#include "../../IO/UITypes/UIMiscShells.h" // 2026-12-04 改名/转服窗
 #include "../../IO/UITypes/UIChatBar.h"
 #include "../../IO/UITypes/UIItemInventory.h"
 #include "../../IO/UITypes/UIMiscShells.h"
@@ -242,6 +245,8 @@ namespace ms
 					if (recv.length() >= 13) recv.skip(13);
 					if (recv.length() >= 8) recv.skip(8);
 					if (recv.length() >= 8) recv.skip(8);
+					// 2026-12-03：过滤解析失败/空占位项(itemid<=0)，否则已购区出现空洞。
+					if (e.itemid <= 0) continue;
 					UIStateCashShop::cash_inventory.push_back(e);
 				}
 				UIStateCashShop::cash_storage_slots = recv.length() >= 2 ? recv.read_short() : 0;
@@ -251,6 +256,7 @@ namespace ms
 					<< " chars=" << UIStateCashShop::cash_char_slots);
 				if (auto ui = UI::get().get_element<UICashShop>())
 				{
+					ui->clear_dbl_lock(); // 2026-12-03 0x6A存入回执→清双击锁
 					ui->refresh_cs_meta();
 					ui->refresh_inventory_view(); // 购物车/背包页签实时重建
 				}
@@ -316,6 +322,13 @@ namespace ms
 				LOG(LOG_DEBUG, "CashShopOp: bought item=" << e.itemid << " sn=" << e.sn);
 				while (recv.available())
 					recv.skip_byte();
+				// 2026-12-04：买改名/转服券后主动发规则查询（原生 op16/op18），
+				// 服务端回 0x149/0x14B→对应handler开窗。cid=0(TransferNameHandler:48读了不用)、
+				// birthday=0(按0x04送礼线上跑通先例，checkBirthDate放行占位)。
+				if (e.sn == 50600000)
+					CashShopNameTransferPacket(0, 0).dispatch();
+				else if (e.sn == 50600001)
+					CashShopWorldTransferPacket(0, 0).dispatch();
 				// s9 buy 成功回执：确认本次 pending 购买，刷新"购物车"栏 UI。
 				if (auto ui = UI::get().get_element<UICashShop>())
 					ui->confirm_purchase_success();
@@ -405,34 +418,24 @@ namespace ms
 				cs_tip(Locale::format("cashshop.char_slots", std::to_string(slots)));
 				break;
 			}
-			case 0x68: // takeFromCashInventory — short pos + cashItemInfo
+			case 0x68: // takeFromCashInventory — short 背包槽位 + addItemInfo（MinMS 原生）
 			{
-				int16_t pos = recv.read_short();
-				CashInvEntry e;
-				e.cash_id = recv.length() >= 8 ? recv.read_long() : 0;
-				if (recv.length() >= 8) { recv.skip(4); recv.skip(4); }
-				e.itemid = recv.length() >= 4 ? recv.read_int() : 0;
-				e.sn = recv.length() >= 4 ? recv.read_int() : 0;
-				e.qty = recv.length() >= 2 ? recv.read_short() : 0;
-				if (recv.length() >= 13) recv.skip(13);
-				if (recv.length() >= 8) recv.skip(8);
-				if (recv.length() >= 8) recv.skip(8);
-				auto& inv = UIStateCashShop::cash_inventory;
-				if (pos >= 0 && static_cast<size_t>(pos) < inv.size())
-					inv.erase(inv.begin() + pos);
-				else if (e.cash_id != 0)
-				{
-					inv.erase(std::remove_if(inv.begin(), inv.end(),
-						[&](const CashInvEntry& x) { return x.cash_id == e.cash_id; }),
-						inv.end());
-				}
-				LOG(LOG_DEBUG, "CashShopOp: takeFromCash pos=" << pos << " id=" << e.itemid);
+				// 2026-12-03 修复：原实现误把 addItemInfo 当 locker 条目格式解析（字节全错位），
+				// pos 是背包槽位(1~192)被当 locker 下标→删不掉图标；且没 parse_item→本地背包没即时加道具。
+				// 照 MinMS CashShopHandlers.cpp:233-247：parse_item 按 addItemInfo 正确解析+加入本地背包；
+				// locker 项删除用发包时记录的 pending_take_cash_id（不靠错位回执字段）。
+				const int16_t slot = recv.read_short();
+				Inventory& inventory = Stage::get().get_player().get_inventory();
+				ItemParser::parse_item(recv, InventoryType::Id::NONE, slot, inventory);
+				LOG(LOG_DEBUG, "CashShopOp: takeFromCash slot=" << slot);
 				while (recv.available())
 					recv.skip_byte();
 				if (auto ui = UI::get().get_element<UICashShop>())
 				{
+					UICashShop::confirm_take_from_locker();
+					ui->clear_dbl_lock();
 					ui->refresh_cs_meta();
-					ui->refresh_inventory_view(); // 取出后购物车/背包实时重建
+					ui->refresh_inventory_view();
 				}
 				break;
 			}
@@ -449,6 +452,28 @@ namespace ms
 				if (recv.length() >= 8) recv.skip(8);
 				UIStateCashShop::cash_inventory.push_back(e);
 				LOG(LOG_DEBUG, "CashShopOp: putIntoCash id=" << e.itemid);
+				// 2026-12-04：服务端 put(0x0E) 只发0x6A、不同步MODIFY_INVENTORY，
+				// 客户端须按 cash_id 反查真实Inventory槽位删除，否则背包里道具不消失。
+				if (e.cash_id != 0)
+				{
+					Inventory& inv = Stage::get().get_player().get_inventory();
+					const InventoryType::Id types[5] = {
+						InventoryType::Id::EQUIP, InventoryType::Id::USE, InventoryType::Id::SETUP,
+						InventoryType::Id::ETC, InventoryType::Id::CASH };
+					for (auto t : types)
+					{
+						const int16_t sm = inv.get_slotmax(t);
+						for (int16_t sl = 1; sl <= sm; ++sl)
+						{
+							if (inv.get_cash_id(t, sl) == e.cash_id)
+							{
+								inv.modify(t, sl, Inventory::Modification::REMOVE, sl,
+								           Inventory::Movement::MOVE_INTERNAL);
+								break;
+							}
+						}
+					}
+				}
 				while (recv.available())
 					recv.skip_byte();
 				if (auto ui = UI::get().get_element<UICashShop>())
@@ -620,6 +645,10 @@ namespace ms
 		cs_tip(in_use
 			? Locale::format("cashshop.name_in_use", name)
 			: Locale::format("cashshop.name_available", name));
+		// 2026-12-04：检查通过名落地到改名UI，驱动确认按钮。
+		if (!in_use)
+			if (auto ui = UI::get().get_element<UICashNameChange>())
+				ui->set_checked_name(name);
 	}
 
 	void CashShopNameChangePossibleHandler::handle(InPacket& recv) const
@@ -631,6 +660,9 @@ namespace ms
 		while (recv.available())
 			recv.skip_byte();
 		cs_tip(error ? Locale::format("cashshop.name_change_err", std::to_string(error)) : Locale::text("cashshop.name_change_ok"));
+		// 2026-12-04：规则允许→打开改名输入框。
+		if (error == 0 && !UI::get().get_element<UICashNameChange>())
+			UI::get().emplace<UICashNameChange>();
 	}
 
 	void CashShopTransferWorldPossibleHandler::handle(InPacket& recv) const
@@ -639,13 +671,25 @@ namespace ms
 		int8_t error = recv.read_byte();
 		recv.read_int();
 		bool list = recv.read_bool();
+		std::vector<std::string> world_list;
 		if (list && error == 0)
 		{
 			int32_t n = recv.read_int();
 			if (n < 0) n = 0;
 			if (n > 32) n = 32;
 			for (int32_t i = 0; i < n; i++)
-				recv.read_string();
+				world_list.push_back(recv.read_string());
+		}
+		// 2026-12-04：世界列表落地到转服UI并开窗。
+		if (error == 0 && list)
+		{
+			if (auto ui = UI::get().get_element<UICashTransferWorld>())
+				ui->set_worlds(world_list);
+			else {
+				UI::get().emplace<UICashTransferWorld>();
+				if (auto ui2 = UI::get().get_element<UICashTransferWorld>())
+					ui2->set_worlds(world_list);
+			}
 		}
 		LOG(LOG_DEBUG, "CashShopTransferWorld: error=" << (int)error << " list=" << list);
 		while (recv.available())
@@ -814,6 +858,37 @@ namespace ms
 		catalog.erase(std::remove_if(catalog.begin(), catalog.end(),
 			[](const CashCommodity& c) { return !c.onsale; }), catalog.end());
 
+		// 2026-12-05 首页重复商品去重：本服Commodity.img有19行"完全同构"(同itemid/价/周期/性别,
+		// 仅SN不同)导致首页成对显示。按复合键(itemid,period,gender,price)去重保留SN最小者；
+		// 111行合法变体(不同价/周期,如1天1700 vs 7天5900)不误删。原生按SN全显示,这是本服脏数据兜底。
+		{
+			struct DedupKey { int32_t itemid; int32_t period; int16_t gender; int32_t price;
+				bool operator<(const DedupKey& o) const {
+					if (itemid != o.itemid) return itemid < o.itemid;
+					if (period != o.period) return period < o.period;
+					if (gender != o.gender) return gender < o.gender;
+					return price < o.price;
+				} };
+			std::map<DedupKey, size_t> seen;
+			std::vector<CashCommodity> deduped;
+			deduped.reserve(catalog.size());
+			for (const CashCommodity& c : catalog)
+			{
+				DedupKey k{ c.itemid, c.period, c.gender, c.price };
+				auto it = seen.find(k);
+				if (it == seen.end())
+				{
+					seen[k] = deduped.size();
+					deduped.push_back(c);
+				}
+				else if (c.sn < deduped[it->second].sn)
+				{
+					deduped[it->second] = c; // 保留SN最小者
+				}
+			}
+			catalog.swap(deduped);
+		}
+
 		while (recv.available())
 			recv.skip_byte();
 
@@ -835,9 +910,9 @@ namespace ms
 		// Angel CCashShop 画布 = CashShop.img/Base/backgrnd 800×600（非 1024×768）。
 		// 旧强制 1024 会让 800 宽控件相对视口漂浮，并露出底图外的双 EXIT 错觉。
 		// 商城态视口锁定：丢弃排队中的游戏档位，退出后由 SET_FIELD 恢复 game_*。
-		ResolutionTiers::clear_deferred_viewsize();
-		ResolutionTiers::apply_viewsize(
-			ResolutionTiers::CASHSHOP_W, ResolutionTiers::CASHSHOP_H);
+		// 2026-12-04：不改分辨率——商城作为800x600浮层居中于当前视口（对齐参考端/原生）。
+		// ResolutionTiers::clear_deferred_viewsize();
+		// ResolutionTiers::apply_viewsize(CASHSHOP_W, CASHSHOP_H);
 
 		// 商城进出是纯状态切换（不装地图），黑场只服务观感；与换图同批提速
 		// 0.025→0.04（25 拍 ×8ms = 200ms/侧），Wave P 丝滑批。

@@ -175,7 +175,7 @@ namespace ms
 			tooltip->draw(cursor + Point<int16_t>(0, 22));
 			// 2026-12-02：同槽双件——下件(普通)垂直堆叠在主件(时装)下方，gap=4px（对齐 MinMS）。
 			if (dual_equip_tooltip)
-				eqtooltip_under.draw(cursor + Point<int16_t>(0, 22 + eqtooltip.get_height() + 4));
+				eqtooltip_under.draw(cursor + Point<int16_t>(0, 22 + eqtooltip.get_height() + 10)); // 2026-12-06 gap 4->10统一口径后可视间距
 
 		if (draggedicon)
 			draggedicon->dragdraw(cursor);

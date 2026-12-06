@@ -66,11 +66,33 @@ void UIArtMegaphone::send_key(int32_t keycode, bool pressed, bool escape)
 		button_pressed(BtPreView);
 }
 UIElement::Type UIArtMegaphone::get_type() const { return TYPE; }
+void UIArtMegaphone::begin_send(int16_t slot, int32_t itemid)
+{
+	send_slot = slot;
+	send_itemid = itemid;
+	UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+	const bool triple = (itemid / 1000) % 10 == 7; // 5077 三行
+	UI::get().emplace<UISoftKey>(
+		[this, triple](const std::string& text)
+		{
+			if (text.empty()) return;
+			if (triple)
+			{
+				// 三行喇叭：一次输入按 '|' 拆成 3 行（不足补空），对齐服务端 case7。
+				std::string l[3] = { "", "", "" };
+				int n = 0; std::string cur;
+				for (char c : text) { if (c == '|' && n < 2) { l[n++] = cur; cur.clear(); } else cur += c; }
+				l[n] = cur;
+				UseTripleMegaphonePacket(send_slot, send_itemid, l[0], l[1], l[2], false).dispatch();
+			}
+			else
+				UseMegaphonePacket(send_slot, send_itemid, text, false).dispatch();
+		},
+		[]() {}, triple ? u8"请输入三行喇叭（用 | 分行）" : u8"请输入喇叭内容", UISoftKey::Mode::TextNoPanel);
+}
 Button::State UIArtMegaphone::button_pressed(uint16_t id) {
 	if (id == BtEx) deactivate();
-	if (id == BtPreView) {
-		
-	}
+	if (id == BtPreView) begin_send(send_slot, send_itemid);
 	return Button::State::NORMAL;
 }
 
@@ -96,6 +118,19 @@ UIAvatarMegaphone::UIAvatarMegaphone()
 #endif
 }
 void UIAvatarMegaphone::set_tip(const std::string& tip) { tip_label.change_text(tip); }
+void UIAvatarMegaphone::begin_send(int16_t slot, int32_t itemid)
+{
+	// 2026-12-01：双击 539x 头像喇叭 → 弹 SoftKey 输入一行，确认后发 UseAvatarMegaphonePacket。
+	// 服务端 UseCashItemHandler itemType==539 收 slot+id+line0+3空行+whisper，全服广播头像窗。
+	UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+	UI::get().emplace<UISoftKey>(
+		[slot, itemid](const std::string& text)
+		{
+			if (!text.empty())
+				UseAvatarMegaphonePacket(slot, itemid, text, false).dispatch();
+		},
+		[]() {}, u8"请输入头像喇叭内容", UISoftKey::Mode::TextNoPanel);
+}
 void UIAvatarMegaphone::draw(float inter) const {
 	if (!has_assets) return;
 	if (backgrnd) backgrnd.draw(position);

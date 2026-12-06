@@ -174,6 +174,15 @@ namespace ms
 				Point<int16_t>(BT_ENTER_X, BT_ENTER_Y)
 			);
 		}
+		// 2026-12-03：三态按钮 Basic.img/BtMin(248,6)/BtMax(262,6)（原生 SetCtrl@0x8505e2）。
+		{
+			nl::node bmin = nl::nx::UI["Basic.img"]["BtMin"];
+			nl::node bmax = nl::nx::UI["Basic.img"]["BtMax"];
+			if (UiAssetResolve::usable(bmin))
+				buttons[Buttons::BtMin] = std::make_unique<MapleButton>(bmin, Point<int16_t>(248, 6));
+			if (UiAssetResolve::usable(bmax))
+				buttons[Buttons::BtMax] = std::make_unique<MapleButton>(bmax, Point<int16_t>(262, 6));
+		}
 
 		// blink：标题条注意标（Angel 083 CUIMessenger::OnCreate @ 0x84ddb0 经 StringPool 取 SP_1858_UI_UIWINDOWIMG_MESSENGER_BLINK；本包单帧 12×10 橙泡）
 		if (root["blink"])
@@ -192,6 +201,8 @@ namespace ms
 		// backgrnd 的 295x364），不再按 dimension 反推。
 		chat_input.set_state(Textfield::State::NORMAL);
 		center_if_position_unset(dimension);
+		// 2026-12-03：初始化三态按钮显隐/位置（state0 展开态应隐藏 BtMax）。
+		set_state(0);
 #endif
 	}
 
@@ -403,10 +414,26 @@ namespace ms
 		LOG(LOG_DEBUG, "UIMessenger: clear pos=" << static_cast<int>(pos));
 	}
 
+	// 2026-12-03：mouseover 滚轮查看历史（对齐原生 CCtrlScrollBar id1006 回溯）。
+	void UIMessenger::send_scroll(double yoffset)
+	{
+		if (state != 0 || !has_assets)
+			return;
+		const size_t maxscroll = chat_labels.size() > CHAT_LOG_VISIBLE
+			? chat_labels.size() - CHAT_LOG_VISIBLE : 0;
+		if (maxscroll == 0)
+			return;
+		const int16_t step = static_cast<int16_t>(std::clamp(yoffset * 3.0, -8.0, 8.0));
+		// yoffset>0 = 向上滚 = 看更早消息 = chat_scroll 增大。
+		chat_scroll = static_cast<size_t>(std::clamp<int16_t>(
+			static_cast<int16_t>(chat_scroll) + step, 0, static_cast<int16_t>(maxscroll)));
+	}
+
 	void UIMessenger::append_chat(const std::string& line)
 	{
 		chat_log.push_back(line);
 		chat_labels.emplace_back(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, line);
+		chat_scroll = 0; // 2026-12-03 新消息贴底
 
 		while (chat_log.size() > CHAT_LINES)
 		{
@@ -496,65 +523,76 @@ namespace ms
 		if (!has_assets)
 			return;
 
-		if (backgrnd)
-			backgrnd.draw(position);
-
-		if (backgrnd2)
-			backgrnd2.draw(position);
-
-		if (backgrnd3)
-			backgrnd3.draw(position + Point<int16_t>(55, 22));
-
-		for (size_t i = 0; i < NAMEBAR_COUNT; i++)
+		// 2026-12-03 三态：0展开全叠画 / 1最小化只backgrnd2 / 2最最小化只backgrnd3。
+		if (state == 0)
 		{
-			if (namebars[i])
-				namebars[i].draw(position + namebar_pos[i]);
+			if (backgrnd) backgrnd.draw(position);
+			if (backgrnd2) backgrnd2.draw(position);
+			if (backgrnd3) backgrnd3.draw(position + Point<int16_t>(55, 22));
+		}
+		else if (state == 1)
+		{
+			if (backgrnd2) backgrnd2.draw(position);
+		}
+		else
+		{
+			if (backgrnd3) backgrnd3.draw(position);
 		}
 
-		for (size_t i = 0; i < SLOT_COUNT; i++)
+		// 2026-12-03：成员/聊天/输入仅展开态显示。
+		if (state == 0)
 		{
-			if (!slots[i].occupied)
-				continue;
-			// 立绘：脚点 = NameBar 中线上方 LOOK_FOOT_*；缩放 LOOK_SCALE（见头文件注释）
-			Point<int16_t> look_pos = position + namebar_pos[i]
-				+ Point<int16_t>(LOOK_FOOT_DX, LOOK_FOOT_DY);
-			if (slots[i].charlook)
+			for (size_t i = 0; i < NAMEBAR_COUNT; i++)
 			{
-				slots[i].charlook->set_stance(Stance::Id::STAND1);
-				slots[i].charlook->set_expression(Expression::Id::DEFAULT);
-				slots[i].charlook->draw(
-					DrawArgument(look_pos, LOOK_SCALE, LOOK_SCALE), 1.0f);
+				if (namebars[i])
+					namebars[i].draw(position + namebar_pos[i]);
 			}
-			// chatBalloon：打字中循环播；相对脚点 BALLOON_DX/DY（按 Angel 083 SetAvatar 的图层位移 × 0.70 缩放近似）
-			if (slots[i].typing)
+
+			for (size_t i = 0; i < SLOT_COUNT; i++)
 			{
-				slots[i].balloon.draw(
-					DrawArgument(look_pos + Point<int16_t>(BALLOON_DX, BALLOON_DY)),
-					1.0f);
+				if (!slots[i].occupied)
+					continue;
+				// 立绘：脚点 = NameBar 中线上方 LOOK_FOOT_*；缩放 LOOK_SCALE（见头文件注释）
+				Point<int16_t> look_pos = position + namebar_pos[i]
+					+ Point<int16_t>(LOOK_FOOT_DX, LOOK_FOOT_DY);
+				if (slots[i].charlook)
+				{
+					slots[i].charlook->set_stance(Stance::Id::STAND1);
+					slots[i].charlook->set_expression(Expression::Id::DEFAULT);
+					slots[i].charlook->draw(
+						DrawArgument(look_pos, LOOK_SCALE, LOOK_SCALE), 1.0f);
+				}
+				// chatBalloon：打字中循环播；相对脚点 BALLOON_DX/DY（按 Angel 083 SetAvatar 的图层位移 × 0.70 缩放近似）
+				if (slots[i].typing)
+				{
+					slots[i].balloon.draw(
+						DrawArgument(look_pos + Point<int16_t>(BALLOON_DX, BALLOON_DY)),
+						1.0f);
+				}
+				slot_labels[i].draw(
+					position + namebar_pos[i] + Point<int16_t>(LOOK_NAME_DX, LOOK_NAME_DY));
 			}
-			slot_labels[i].draw(
-				position + namebar_pos[i] + Point<int16_t>(LOOK_NAME_DX, LOOK_NAME_DY));
+
+			// 只画最近 CHAT_LOG_VISIBLE 行，落在 backgrnd2 之下露出的白框 y240..301 里；
+			// deque 仍保留 CHAT_LINES 行做滚动缓冲。
+			size_t maxfirst = chat_labels.size() > CHAT_LOG_VISIBLE
+				? chat_labels.size() - CHAT_LOG_VISIBLE : 0;
+			size_t first = (chat_scroll < maxfirst) ? (maxfirst - chat_scroll) : 0;
+			size_t row = 0;
+
+			for (size_t i = first; i < chat_labels.size(); i++, row++)
+			{
+				chat_labels[i].draw(
+					position
+					+ Point<int16_t>(
+						16,
+						static_cast<int16_t>(CHAT_LOG_TOP + static_cast<int16_t>(row) * CHAT_LOG_LINE_H)
+					)
+				);
+			}
+
+			chat_input.draw(Point<int16_t>(0, 0));
 		}
-
-		// 只画最近 CHAT_LOG_VISIBLE 行，落在 backgrnd2 之下露出的白框 y240..301 里；
-		// deque 仍保留 CHAT_LINES 行做滚动缓冲。
-		size_t first = chat_labels.size() > CHAT_LOG_VISIBLE
-			? chat_labels.size() - CHAT_LOG_VISIBLE
-			: 0;
-		size_t row = 0;
-
-		for (size_t i = first; i < chat_labels.size(); i++, row++)
-		{
-			chat_labels[i].draw(
-				position
-				+ Point<int16_t>(
-					16,
-					static_cast<int16_t>(CHAT_LOG_TOP + static_cast<int16_t>(row) * CHAT_LOG_LINE_H)
-				)
-			);
-		}
-
-		chat_input.draw(Point<int16_t>(0, 0));
 		UIElement::draw_buttons(inter);
 
 		// blink：blink_ticks 在 (HALF, TICKS] 显、在 (0, HALF] 隐（对齐 ToggleBlink 半周期）
@@ -702,6 +740,28 @@ namespace ms
 		UIElement::update_screen(new_width, new_height);
 	}
 
+	// 2026-12-03 三态（对齐 Angel SetState@0x84eb68 / SetCtrl@0x8505e2）。
+	// state0=295x364展开、state1=295x240最小化、state2=184x22最最小化。
+	void UIMessenger::set_state(uint8_t s)
+	{
+		state = s % 3;
+		dimension = (state == 0) ? Point<int16_t>(295, 364)
+			: (state == 1) ? Point<int16_t>(295, 240) : Point<int16_t>(184, 22);
+		dragarea = Point<int16_t>(dimension.x(), 20);
+		auto cfg = [&](uint16_t id, bool active, int16_t x, int16_t y) {
+			auto it = buttons.find(id);
+			if (it != buttons.end() && it->second)
+			{
+				it->second->set_active(active);
+				it->second->set_position(Point<int16_t>(x, y));
+			}
+		};
+		cfg(Buttons::BtClose, true, state == 2 ? 166 : 276, 6);
+		cfg(Buttons::BtMin, state != 2, state == 2 ? 138 : 248, 6);
+		cfg(Buttons::BtMax, state != 0, state == 2 ? 152 : 262, 6);
+		cfg(Buttons::BtEnter, state == 0, BT_ENTER_X, BT_ENTER_Y);
+	}
+
 	Button::State UIMessenger::button_pressed(uint16_t buttonid)
 	{
 		switch (buttonid)
@@ -711,8 +771,13 @@ namespace ms
 					toggle_active();
 				break;
 			case Buttons::BtEnter:
-				// 输入框旁 Enter：发聊天；邀请走空槽点击 / I 键 SoftKey
 				send_chat(chat_input.get_text());
+				break;
+			case Buttons::BtMin: // 2026-12-03 state-1（%3，原生0x84e607）
+				set_state(static_cast<uint8_t>((state + 2) % 3));
+				break;
+			case Buttons::BtMax: // 2026-12-03 state+1
+				set_state(static_cast<uint8_t>((state + 1) % 3));
 				break;
 			default:
 				break;

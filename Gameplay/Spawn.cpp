@@ -234,7 +234,7 @@ namespace ms
 		return std::make_unique<ItemDrop>(oid, owner, start, dest, droptype, mode, id, playerdrop, icon, grade);
 	}
 
-	CharSpawn::CharSpawn(int32_t cid, const LookEntry& look, uint16_t level, int16_t job, const std::string& name, int8_t stance, Point<int16_t> position) : cid(cid), look(look), level(level), job(job), name(name), stance(stance), position(position) {}
+	CharSpawn::CharSpawn(int32_t cid, const LookEntry& look, uint16_t level, int16_t job, const std::string& name, int8_t stance, Point<int16_t> position, int32_t combat_power) : cid(cid), look(look), level(level), job(job), name(name), stance(stance), position(position), combat_power(combat_power) {}
 
 	int32_t CharSpawn::get_cid() const
 	{

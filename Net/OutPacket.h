@@ -270,6 +270,8 @@ namespace ms
 			CASHSHOP_OPERATION = 229,
 			/// s9 RecvOpcode.COUPON_CODE = 0xE6
 			COUPON_CODE = 230,
+			/// s9 RecvOpcode.CASHSHOP_SURPRISE = 0xA1（现金商店扭蛋/惊喜）
+			CASHSHOP_SURPRISE = 161,
 			/// s9 RecvOpcode.TROCK_ADD_MAP = 0x66（缩地石收藏）
 			TROCK_ADD_MAP = 102,
 			/// s9 RecvOpcode.REPORT = 0x6A

@@ -139,8 +139,8 @@ namespace ms
 			}
 			input.number_min_digits = 0; // 线路径恒 0；tip 820 路径已接但默认不触发
 			input.edit_maxlen = 10;
-			if (recv.length() >= 4)
-				recv.read_int(); // s9 getNPCTalkNum 尾 pad（客户端 IDA 不读）
+			// 2026-12-05：删原第4个read_int——原生OnAskNumber@0x746dff只读def/min/max三个int。
+			// s9多发的尾pad(4B)残留随单条消息销毁，不读安全（InPacket单消息视图）。
 			show_ui = true;
 			break;
 

@@ -41,6 +41,9 @@ namespace ms
 
 		void draw(Point<int16_t> position) const;
 		void draw(Point<int16_t> position, Point<int16_t> marker_adjust) const;
+		// 2026-12-02 IME：返回最近一次 update(position,dimensions) 写入的屏幕绝对 bounds，
+		// 供 SDL_SetTextInputRect 定位中文候选框（全局输入法修复）。
+		Rectangle<int16_t> get_bounds() const { return bounds; }
 		void update();
 		void update(Point<int16_t> position, Point<int16_t> dimensions);
 		void send_key(KeyType::Id type, int32_t action, bool pressed);

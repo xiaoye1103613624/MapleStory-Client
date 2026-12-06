@@ -161,6 +161,10 @@ namespace ms
 		Text fame;
 		Text guild;
 		Text alliance;
+		// 2026-12-02：原生083 A类真功能——结婚图标(SP_2577/2578) + BOSS宠物皇冠(SP_4682)
+		Texture marry_married;
+		Texture marry_unmarried;
+		Texture boss_pet_crown;
 
 		Char* target_character;
 		int32_t target_cid;

@@ -8,6 +8,8 @@
 #include "../Components/MapleButton.h"
 #include "../../Graphics/DrawArgument.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Character/PartyModel.h" // 2026-12-03 队长前置
+#include "UINotice.h" // 2026-12-03 非队长提示
 #include "../../Net/Packets/PartySearchPackets.h"
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/Misc.h"
@@ -92,8 +94,10 @@ namespace ms
 		}
 
 		// 底排 5 钮：留左右安全边距，避免贴框裁切（真机 305 宽窗左缘曾切掉「开始」）。
-		const int16_t by = static_cast<int16_t>(dimension.y() - 36);
-		const int16_t btn_xs[5] = { 18, 74, 130, 186, 242 };
+		// 2026-12-03 按原生 OnCreate@0x87796a：Start(5)/Pause(73)/Stop(141) y=[top]-34，
+		// 原生顺序 Start→Pause→Stop（此前 Stop/Pause 互换且整体偏移+13px）。
+		const int16_t by = static_cast<int16_t>(dimension.y() - 34);
+		const int16_t btn_xs[5] = { 5, 73, 141, 186, 242 };
 		auto place = [&](Buttons id, nl::node n, int16_t x)
 		{
 			if (n)
@@ -101,8 +105,8 @@ namespace ms
 		};
 
 		place(Buttons::BtStart, root["BtStart"], btn_xs[0]);
-		place(Buttons::BtStop, root["BtStop"], btn_xs[1]);
-		place(Buttons::BtPause, root["BtPause"], btn_xs[2]);
+		place(Buttons::BtPause, root["BtPause"], btn_xs[1]);
+		place(Buttons::BtStop, root["BtStop"], btn_xs[2]);
 		place(Buttons::BtReg, root["BtReg"], btn_xs[3]);
 		place(Buttons::BtCancel, root["BtCancel"], btn_xs[4]);
 
@@ -174,6 +178,18 @@ namespace ms
 
 	void UIPartySearch::start_search()
 	{
+		// 2026-12-03 按原生083还原：TabPartySearch::StartSearch@0x8791c7 无队伍或非队长
+		// → SP_323"你不是队伍的队长"→CUtilDlg::Notice 弹窗（客户端前置，非服务端下发）。
+		{
+			const Party& pt = PartyModel::get().data();
+			const int32_t self = Stage::get().get_player().get_oid();
+			if (!pt.in_party() || pt.leader != self)
+			{
+				UI::get().emplace<UIOk>(Locale::text("partysearch.not_leader"), [](bool) {});
+				LOG(LOG_DEBUG, "UIPartySearch: not leader, start blocked");
+				return;
+			}
+		}
 		sync_fields();
 		recompute_jobs_mask();
 		LOG(LOG_DEBUG, "UIPartySearch: START min=" << min_level << " max=" << max_level << " jobs=" << jobs_mask);

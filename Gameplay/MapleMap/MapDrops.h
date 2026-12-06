@@ -52,6 +52,9 @@ namespace ms
 		// Find a drop which can be picked up at the specified position
 		using Loot = std::pair<int32_t, Point<int16_t>>;
 		Loot find_loot_at(Point<int16_t> playerpos);
+		// 2026-12-04 宠物自动拾取：按位置+半径找最近可拾取掉落，不消耗 lootenabled 门
+		// （手动Z与宠物互不抢门）。want_meso/want_item/excluded/owner 由服务端 PetLootHandler 裁决。
+		Loot find_pet_loot_at(Point<int16_t> pos, int16_t radius);
 
 	private:
 		MapObjects drops;

@@ -22,6 +22,8 @@
 #include "../Components/Charset.h"
 #include "../Components/Gauge.h"
 #include "../Components/Slider.h"
+#include "../Components/Textfield.h" // 2026-12-03 预览发言输入框
+#include "../Components/ChatBalloon.h" // 2026-12-03 预览角色发言气泡
 
 #include "../../Character/Look/CharLook.h"
 #include "../../Character/Look/PetLook.h"
@@ -54,6 +56,8 @@ namespace ms
 		Button::State button_pressed(uint16_t buttonid);
 
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
+		void send_scroll(double yoffset) override; // 2026-12-04 背包滚轮
+		void remove_cursor() override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 
 		UIElement::Type get_type() const override;
@@ -68,6 +72,7 @@ namespace ms
 		/// 页码，使购物车/背包页签(menu_index==8)实时反映到货/取出/删除。
 		/// 与 refresh_cs_meta 分离，避免构造期(items 未就绪)误触发重建。
 		void refresh_inventory_view();
+		void clear_dbl_lock() { dbl_req_lock = false; } // 2026-12-03 双击回执清锁
 		/// 用进店角色职业/名字刷新顶栏（替换 stub 文案）。
 		void refresh_identity();
 
@@ -81,6 +86,10 @@ namespace ms
 		static void set_pending_buy(int32_t sn);
 		void confirm_purchase_success();
 		void clear_pending_buy();
+		// 2026-12-03 取出回执状态机（MinMS：发包时记 locker cash_id，回执用它删 locker 项）。
+		static int64_t pending_take_cash_id;
+		static void set_pending_take(int64_t cash_id);
+		static void confirm_take_from_locker();
 
 	private:
 		void update_items();
@@ -88,8 +97,13 @@ namespace ms
 		int16_t list_page_count() const;
 		void sync_page_chrome();
 		void change_list_page(int16_t delta);
+		// 2026-11-30：可点数字分页条——sync_page_chrome 填充每项 {目标页, x 偏移}，
+		// send_cursor 命中后直接跳页（对齐 083 参考端 1|2|3|4|5 可点数字条）。
+		struct PageHit { int16_t page; int16_t x; int16_t w; };
+		PageHit page_hits[8];
+		uint8_t page_hit_count = 0;
 		/// 按当前页签重建 items（目录 → 过滤/排序 → 展示序列）。
-		void rebuild_items();
+		void rebuild_items(bool keep_page = false); // 2026-12-04 购买回执保页
 		/// 用服务端榜单 SN 回查目录，重建右侧热销榜 5 个道具图标。
 		/// 数据在进店后由 openCashShop 包异步落到 cash_best_sellers，
 		/// 故不可只在构造期取一次，须随 rebuild_items 一起刷新。
@@ -123,9 +137,12 @@ namespace ms
 		void set_preview_pet(int32_t item_id);
 		bool can_try_on(int32_t item_id) const;
 		void reset_preview_to_baseline();
+		void reset_preview_to_prototype(); // 2026-12-04 原型=角色初始裸装（MinMS reset_preview_to_prototype）
 		void apply_try_on_item(int32_t item_id);
 		void toggle_try_on_item(int32_t item_id);
+		void set_try_on_sn(int32_t item_id, int32_t sn); // 2026-12-04 试穿时记录SN
 		void clear_conflicting_try_ons(int32_t item_id);
+		void untry_one_equip_slot(int32_t item_id); // 2026-12-04 试穿取消：还原单槽到baseline
 		bool try_on_plate_at(Point<int16_t> cursor_relative, bool clicked);
 
 		void init_preview_sandbox();
@@ -169,9 +186,9 @@ namespace ms
 		static constexpr int16_t PLATE_DX = 206;
 		static constexpr int16_t PLATE_DY = 81;
 		// 二级分类栏布局（2026-11-18 按 live CSTab/Tab/N 508x78 像素实测重定）
-		// 贴图下半部 y=42..65 是烘焙的绿/粉/紫色带，二级分类标签必须落在这条带上。
-		// 旧值 SUB_ROW_Y=62 / 宽 412 导致标签压在带下沿且窄 96px —— 即"偏上且不在背景中"。
-		static constexpr int16_t SUB_ROW_Y = 42;   // 贴图局部 y（相对 CSTab 原点）
+		// 2026-12-03 orange-wz 实测 CSTab/Tab/N 508x78：二级色带局部 y=52..76（非旧注的 42..65）。
+		// 旧值 42 使带顶设在绝对59，比真实带顶69高10px，标签压带顶外→"偏高未居中"。
+		static constexpr int16_t SUB_ROW_Y = 52;   // 贴图局部 y（相对 CSTab 原点，实测带顶）
 		static constexpr int16_t SUB_ROW_H = 24;   // 与 MinMS SUB_ROW_H 一致
 		static constexpr int16_t SUB_STRIP_W = 508; // 与 CSTab/Tab 贴图同宽（非旧的 412）
 		static constexpr int16_t SUB_HIT_PAD_Y = 4; // 命中区上下各扩 4px（MinMS 同口径）
@@ -194,9 +211,11 @@ namespace ms
 		static constexpr int16_t BUY_SELECT_X = 150;
 		static constexpr int16_t BUY_SELECT_Y = 322;
 		// CSInventory 扩栏五钮：竖排在背包格右侧 x≈196，BtEx* 间距 22。
-		static constexpr int16_t EXT_BTN_X = 196;
-		static constexpr int16_t EXT_BTN_Y0 = 478;
-		static constexpr int16_t EXT_BTN_DY = 22;
+		// 2026-12-03 对齐原生 CCSWnd_Inventory::OnCreate@0x4b0986 + Init@0x468f3e：
+		// 子窗原点(0,426)、钮局部(176,27/54/81/108/135) → 绝对 x=176,y=453,DY=27。
+		static constexpr int16_t EXT_BTN_X = 176;
+		static constexpr int16_t EXT_BTN_Y0 = 453;
+		static constexpr int16_t EXT_BTN_DY = 27;
 		static constexpr int16_t PURCH_Y0 = 349;
 		static constexpr int16_t PURCH_DX = 35;
 		static constexpr int16_t PURCH_DY = 35;
@@ -207,12 +226,17 @@ namespace ms
 		static constexpr uint8_t BACKPACK_COLS = 4;
 		static constexpr uint8_t BACKPACK_ROWS = 3;
 		// 背包类型切换页签：Base/Tab2/Enable|Disable/0..4（5 类）。
-		// 实测位于背包格右侧 x≈176 起、竖排 5 个，高约 22。
-		static constexpr int16_t BAG_TAB_X = 176;
-		static constexpr int16_t BAG_TAB_Y0 = 470;
-		static constexpr int16_t BAG_TAB_W = 56;
-		static constexpr int16_t BAG_TAB_H = 22;
-		static constexpr int16_t BAG_TAB_DY = 25;
+		// 2026-11-30 对齐 083 原生（WZ backgrnd + 参考视频）：横排在背包格上方，
+		// 从 x≈21 起、间距约 31（贴图 27×16），y≈470。旧实现竖排在右侧 x=176 是错的。
+		static constexpr int16_t BAG_TAB_X = 21;
+		// 2026-12-03 真机量位：原468(+16高=484)压住背包格顶481(重叠3px)、离标题46px偏下。
+		// 上移到455→tab落[455,471]，与格顶留10px呼吸、紧邻"背包"标题下方。
+		static constexpr int16_t BAG_TAB_Y0 = 455;
+		static constexpr int16_t BAG_TAB_W = 27;   // 文字层宽（Enable 27×16）
+		static constexpr int16_t BAG_TAB_PLATE_W = 34; // 背板宽（Item/New/Tab0|1 34×18/19）
+		static constexpr int16_t BAG_TAB_PLATE_Y0 = 454; // 背板比文字层上移1px
+		static constexpr int16_t BAG_TAB_H = 16;
+		static constexpr int16_t BAG_TAB_DX = 31;  // 横排步进（5 个占 x≈21..176）
 
 		// CSTab/Tab 1..9 命中区（相对 CSTab 子窗原点，实测自图元亮块边界）：
 		// 首页 热卖 装备 消耗 设置 其他 宠物 礼包 | 购物车
@@ -342,19 +366,27 @@ namespace ms
 			BtExtEtc,
 			BtExtTrunk,
 			// CSItemSearch/BtSearch：点击弹 UISoftKey 本地输入，不发明搜索包。
-			BtSearch
+			BtSearch,
+			BtCartPanel // 2026-12-04 顶层购物车钮（Base/BtCart，WZ现成76x18）
 		};
 
 		Point<int16_t> BestNew_dim;
 
+		// 2026-12-04：商城外围全屏背景（MapleEzorsiaV2wzfiles.img/Base/backgrnd 1280x720）。
+		Sprite fullbg_sprite;
 		Sprite preview_sprites[3];
 		uint8_t preview_index;
+		// 2026-12-03：原生 PreviewOnOff 预览控制开关（独立状态，不复用 preview_index/mode_tab）。
+		Sprite preview_onoff_on;   // On.png 230x226 黄框+ON标签
+		Sprite preview_onoff_off;  // Off.png 35x21 OFF标签
+		bool preview_control_enabled = false;
 
 		/// CUIAvatar 等价：进店角色立绘（构造时拷贝 player look）。
 		CharLook avatar_look;
 		/// 进店快照；「我的现状 / 脱下试穿」还原用。
 		CharLook avatar_baseline;
 		std::unordered_set<int32_t> preview_try_on_items;
+		std::unordered_map<int32_t, int32_t> preview_try_on_sns; // 2026-12-04 itemid→SN（整套购买用）
 
 		/// 预览沙盒：独立地板 + 预览 Player（仅物理，不发包）。
 		Physics preview_physics;
@@ -367,6 +399,20 @@ namespace ms
 		bool preview_hold_up = false;
 		bool preview_hold_down = false;
 
+		// 2026-12-03：预览角色发言（Angel CCSWnd_Char OnKeyRet@0x4ad20b → CChatBalloon::MakeBalloon@0x48a935）。
+		// 输入框 ID=1003 @(50,214,182x15)；Enter 发言→气泡(5000ms)，Esc/失焦清空。
+		Textfield preview_chat_field;
+		ChatBalloon preview_balloon;
+		// 2026-12-03：已购↔背包双击（原生 CCSWnd_Locker/Inventory msg==515）。
+		int16_t last_dbl_cell = -1; // >=0 已购格索引；<0 背包格 => -(idx+1)
+		bool dbl_req_lock = false; // 2026-12-03 防重复请求锁（对齐原生 *(this+6)）
+		uint32_t dbl_lock_tick = 0; // 2026-12-03 锁置位时刻，用于3s超时兜底
+		bool dbl_prev_clicked = false; // 2026-12-03 点击沿检测（避免CLICKING逐帧误判双击）
+		// 2026-12-04 商品格双击试穿（原生 sub_4B70CE msg==515）
+		int16_t last_plate_idx = -1;
+		uint32_t last_plate_tick = 0;
+		uint32_t last_dbl_tick = 0;
+
 		Sprite menu_tabs[9];
 		uint8_t menu_index;
 
@@ -375,7 +421,22 @@ namespace ms
 		/// 背包类型切换页签（Base/Tab2/Enable|Disable/0..4）与当前选中类。
 		Sprite bag_tab_enable[5];
 		Sprite bag_tab_disable[5];
+		// 2026-12-04 背包分类tab背板（UIWindow.img/Item/New/Tab0灰/Tab1粉），
+		// 参考端同一资源有厚底板，本端之前只画Tab2文字层漏了背板。
+		Texture bag_tab_plate_idle[5];
+		Texture bag_tab_plate_selected[5];
 		uint8_t backpack_tab = 0;
+		// 2026-12-04 背包滑动条（原生 CCSWnd_Inventory CCtrlScrollBar 1001,160,54,102）。
+		mutable Slider backpack_slider; // 2026-12-04 draw(const)内setrows
+		mutable int16_t backpack_scroll_row = 0; // 起始行（每行4格）
+		mutable int16_t backpack_rowmax = 0; // 2026-12-06 P0 背包可滚行数上界
+		// 2026-12-04 已购区滚动（原生CCSWnd_Locker独立scrollbar，按行6格）：
+		// 本端draw跳空项挨个排列，用"可见项序号"统一draw/hit/tooltip，杜绝空项错位。
+		int16_t purch_offset = 0; // 起始可见项序号（每次±6，对齐原生按行滚）
+		mutable Slider purch_slider; // 2026-12-05 已购区可见滑动块（原生Locker独立scrollbar）
+		int16_t purch_visible_inv_index(size_t visible_index) const;
+		int16_t purch_visible_count() const;
+		void change_purch_page(int16_t delta_rows);
 
 		/// 右侧热销榜的道具图标：下标 i 对应名次 i+1，空 SN 为 invalid Texture。
 		/// 数据来自 UIStateCashShop::cash_best_sellers（服务端 openCashShop 榜单）。
@@ -383,6 +444,7 @@ namespace ms
 
 		/// 把一张道具图标等比缩放居中填进给定矩形槽（复用于货板/热销榜/已购/背包）。
 		/// DrawArgument 以 origin*scale 为锚，必须补 origin 抵消贴图原点漂移。
+		void draw_cash_badge(Point<int16_t> slot_tl, int16_t slot_size) const; // 2026-12-05 现金角标
 		static void draw_icon_in_slot(const Texture& icon, Point<int16_t> slot_pos,
 		                              int16_t slot_size);
 		/// A4：把商品标签映射到 CSEffect 语义子组（new/sale/hot/event/time/effect）。
@@ -395,6 +457,11 @@ namespace ms
 		// A5 余额图标（083 原生）：CSIcon/0=点券 / CSIcon/1=枫叶点数 /
 		// PrepaidCashItem/0=抵用券；画在三币种文字左侧。
 		Texture cash_icons[3];
+		// 2026-12-03：扩栏五钮显式贴图（真机 buttons map 未画出，绕开 draw_buttons 直接绘制）。
+		Texture ext_slot_icons[5];
+		Texture ext_slot_disabled[5]; // 2026-12-03 扩栏置灰帧
+		// 2026-12-03：扩栏按钮可用性（原生 EnableExTrunkButton@0x4b16b5: slots+4<=48 且抵用券>=4000）。
+		bool ext_available(uint8_t idx) const;
 
 		// A6 折扣数字：CSDiscount 是 w/e/0..9/arrow/bonus 数字贴图族，
 		// 本端用 Text（A13B + split_number + (N%)）等价呈现，语义一致且无坐标回归，
@@ -434,12 +501,15 @@ namespace ms
 		Text item_discount[MAX_ITEMS];
 		Text item_percent[MAX_ITEMS];
 		Text item_empty_notice;
+		// 2026-12-04 购物车列表浮层（顶层BtCart钮toggle显示）。
+		mutable Text cart_notice; // 2026-12-04 draw(const)内需change_text
+		bool cart_panel_open = false;
 
 		int16_t list_offset;
 		Text page_label;
 
 		// 4 模式 tab 当前选中态：0=热点推荐(默认) 1=购买试穿 2=我的现状 3=原型。
-		uint8_t mode_tab = 0;
+		uint8_t mode_tab = 1; // 2026-11-30：默认"购买试穿"（原 0=热点推荐已删）
 		Text mode_labels[4];
 
 		// 2026-11-23 全量补齐：本地搜索过滤串（BtSearch 写，rebuild_items 读）与预览背景页（BtSaveAvatar）。
