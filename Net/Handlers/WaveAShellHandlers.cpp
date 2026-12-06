@@ -5512,6 +5512,15 @@ namespace ms
 		if (recv.available() >= 1) starForce = static_cast<uint8_t>(recv.read_byte()); // starForce
 		if (recv.available() >= 4) { recv.read_short(); recv.read_short(); } // vicious/slots
 
+		// [TMS282 2026-12-06] 动画/概率/消耗尾部扩展（门控兼容旧服：缺字段则全 0）。
+		uint8_t animType = 0;
+		int32_t successRate = 0, cost = 0;
+		uint8_t bonus = 0;
+		if (recv.available() >= 1) animType = static_cast<uint8_t>(recv.read_byte());
+		if (recv.available() >= 4) successRate = recv.read_int();
+		if (recv.available() >= 4) cost = recv.read_int();
+		if (recv.available() >= 1) bonus = static_cast<uint8_t>(recv.read_byte());
+
 		if (auto ui = UI::get().get_element<UIEnhance>())
 		{
 			if (ui->get_action() == action || action == 0)
@@ -5529,6 +5538,8 @@ namespace ms
 		{
 			if (uni->get_action() == action || action == 0)
 				uni->apply_result(result, p1, p2, p3, starForce);
+			// [TMS282 2026-12-06] 播放强化演出 + 显示服务端权威概率/消耗。
+			uni->play_enhance_fx(animType, successRate, cost, bonus);
 		}
 
 		LOG(LOG_DEBUG, "[DBG-ENH] result action=" << static_cast<int>(action)

@@ -186,6 +186,10 @@ namespace ms
 		, status(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
 		, equip_name(Text::Font::A13B, Text::Alignment::LEFT, Color::Name::WHITE, "")
 		, result_detail(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW, "")
+		, prob_cost(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
+		, gradeup_frame(0)
+		, gradeup_delay(0)
+		, gradeup_playing(false)
 		, empty_notice(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE,
 			u8"强化面板资源缺失（该族 live Enchant.img 未导入）— 按 Esc 关闭")
 	{
@@ -234,6 +238,18 @@ namespace ms
 			nl::node item_node = root["item"];
 			item_icon_pos = read_vector(item_node["vector:itemIcon"], Point<int16_t>(166, 112));
 			item_name_pos = read_vector(item_node["vector:itemName"], Point<int16_t>(200, 155));
+
+			// [2026-12-06-2] 潜能升阶演出帧：UIWindow2Enh.img/<族>/Effect/GradeUp（orange-wz 实测
+			// Cube_Red/Cube_Black 等 10 组有该节点；仿 UIBreakthroughStone.cpp:45 逐帧 Texture）。
+			nl::node u2 = nl::nx::UI["UIWindow2Enh.img"];
+			nl::node gu = u2 ? u2[resolved_node]["Effect"]["GradeUp"] : nl::node();
+			if (gu && gu.size() > 0) {
+				for (size_t i = 0; i < 40; ++i) {  // 上限 40 帧，节点有几帧读几帧
+					nl::node fr = gu[std::to_string(i)];
+					if (UiAssetResolve::usable(fr))
+						gradeup_frames.emplace_back(fr);
+				}
+			}
 
 			// 【G4】确认按钮 fallback 链（orange-wz 实测：common 无 button:confirm，
 			// common/commonButton 是按钮集合 LIST，没有 normal/0 帧 → try_maple_btn 会建出
@@ -428,6 +444,11 @@ namespace ms
 		equip_name.draw(position + item_name_pos);
 		// 结果区（0x371E 回包的潜能/星力数值）画在窗口下部。
 		result_detail.draw(position + Point<int16_t>(12, 78));
+		// [2026-12-06-2] 成功率/消耗（服务端权威）。
+		prob_cost.draw(position + Point<int16_t>(12, 96));
+		// [2026-12-06-2] 潜能升阶演出帧：画在装备槽区（与 UIBreakthroughStone 同层把关）。
+		if (gradeup_playing && gradeup_frame < gradeup_frames.size())
+			gradeup_frames[gradeup_frame].draw(position + item_icon_pos);
 
 		UIElement::draw_buttons(inter);
 		// 【G4】has_assets 分支：若 confirm 走了 AreaButton 兜底，画上"确认"文字。
@@ -535,5 +556,46 @@ namespace ms
 			if (p3) detail += "/" + std::to_string(p3);
 		}
 		result_detail.change_text(detail);
+	}
+
+	void UIEnchantUnified::play_enhance_fx(uint8_t animType, int32_t successRate, int32_t cost, uint8_t bonus)
+	{
+		// [2026-12-06-2] 成功率/消耗来自服务端权威回包（与扣费同源），非客户端臆造。
+		// 魔方族概率是"社区初值非官方"，标注"参考"口径（EnhanceConfig.java:4-6）。
+		std::string txt;
+		if (successRate > 0) {
+			txt = "成功率 " + std::to_string(successRate / 10) + "." + std::to_string(successRate % 10) + "%";
+			if (animType == 1) txt += "(参考)";  // 魔方概率非官方，标注参考
+		}
+		if (cost > 0) {
+			if (!txt.empty()) txt += "  ";
+			txt += "消耗 " + std::to_string(cost);
+		}
+		if (bonus > 0) {
+			if (!txt.empty()) txt += "  ";
+			txt += "保底";
+		}
+		prob_cost.change_text(txt);
+
+		// 潜能升阶(animType=1)播 GradeUp 帧；其它类型本端无专属帧，仅显示数值。
+		if (animType == 1 && !gradeup_frames.empty()) {
+			gradeup_frame = 0;
+			gradeup_delay = 0;
+			gradeup_playing = true;
+		}
+	}
+
+	void UIEnchantUnified::update()
+	{
+		UIElement::update();
+		if (gradeup_playing) {
+			if (++gradeup_delay >= 3) {  // ~50ms/帧@60fps
+				gradeup_delay = 0;
+				if (++gradeup_frame >= gradeup_frames.size()) {
+					gradeup_playing = false;
+					gradeup_frame = 0;
+				}
+			}
+		}
 	}
 }

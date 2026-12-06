@@ -65,6 +65,10 @@ namespace ms
 		// 结果回写：0=失败 / 1=成功 / 2=破坏（与 UIEnhance::apply_result 同语义）。
 		// p1/p2/p3=回包潜能值（0x371E），用于结果区显示实际强化结果；star=星力等级。
 		void apply_result(uint8_t result, int16_t p1 = 0, int16_t p2 = 0, int16_t p3 = 0, uint8_t star = 0);
+		// [TMS282 2026-12-06] 强化演出：animType 1=潜能升阶 2=星力 3=卷轴；
+		// successRate 千分比、cost 消耗数、bonus 保底——来自服务端权威回包。
+		void play_enhance_fx(uint8_t animType, int32_t successRate, int32_t cost, uint8_t bonus);
+		void update() override;
 
 		void set_status(const std::string& msg);
 		// 双字段 getter：幂等重建判定（G5）用 action+family+node_override 三元组。
@@ -120,6 +124,12 @@ namespace ms
 		bool has_close_label;
 		Text equip_name;      // [2026-12-06] 装备名（item/vector:itemName 锚点）
 		Text result_detail;   // [2026-12-06] 结果区：回包潜能/星力数值显示
+		Text prob_cost;       // [2026-12-06-2] 成功率/消耗（服务端权威回包）
+		// [2026-12-06-2] 强化升阶演出：从 UIWindow2Enh.img/<族>/Effect/GradeUp 逐帧加载。
+		std::vector<Texture> gradeup_frames;
+		size_t gradeup_frame = 0;      // 当前帧
+		uint32_t gradeup_delay = 0;    // 帧延时计数器
+		bool gradeup_playing = false;
 
 		Rectangle<int16_t> drop_area() const;
 		void send_action();   // 统一构造并 dispatch EnhanceActionPacket（零协议改动）
