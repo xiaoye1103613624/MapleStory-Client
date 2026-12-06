@@ -75,7 +75,7 @@ namespace ms
 	void UICooldownList::update_screen(int16_t new_width, int16_t)
 	{
 		// Buff 条约 y=55；CD 行在其下（MinMS y=78）。
-		position = Point<int16_t>(static_cast<int16_t>(new_width - 35), 90);
+		position = Point<int16_t>(static_cast<int16_t>(new_width - 35), 78);
 		dimension = Point<int16_t>(32, 32);
 	}
 

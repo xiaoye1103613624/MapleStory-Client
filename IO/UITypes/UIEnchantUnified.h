@@ -47,23 +47,28 @@ namespace ms
 		static constexpr bool FOCUSED = false;
 		static constexpr bool TOGGLED = true;
 
-		// action = 族 id 1..27，对应 Enchant.img 顶层 27 类；越界退到族 1（starForce）。
+		// 【G2 双字段模型】action = 服务端操作号 1..22（EnhanceHandler.java:76-102），
+		// family = Enchant.img 面板族 1..27（cpp FAMILIES[]）。二者坐标系不同，禁止互推：
+		// 例：family 18~22 是结果页/资源族，与 action 18~22（物品罐/铁砧/灵魂/星力/火焰）纯属撞号。
 		// node_override：可选，覆盖 Enchant.img 节点名（192 变体面板）；空串=按族默认节点。
-		// 与 UIEnhance 同款签名，便于 UIItemInventory.cpp 双击分派直接替换 emplace 目标。
-		explicit UIEnchantUnified(uint8_t action = 1, const std::string& node_override = "");
+		// 双击分派按道具同时传入两个号（UIItemInventory.cpp §4/§5 映射表），发包只用 action，开面板只用 family。
+		// 默认值仅供 FeatureRegistry 无参注册（:100）使用；双击分派必须显式传双号。
+		explicit UIEnchantUnified(uint8_t action = 1, uint8_t family = 1, const std::string& node_override = "");
 
 		void draw(float inter) const override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 		bool send_icon(const Icon& icon, Point<int16_t> cursor_position) override;
+		// 【G1】面板内双击装备槽：命中 item_lt..item_rb 时从背包读选中 EQUIP 槽放入。
+		void doubleclick(Point<int16_t> cursorpos) override;
 		UIElement::Type get_type() const override;
 
 		// 结果回写：0=失败 / 1=成功 / 2=破坏（与 UIEnhance::apply_result 同语义）。
 		void apply_result(uint8_t result);
 
 		void set_status(const std::string& msg);
-		// 与 UIEnhance 同款 getter（双击分派/结果回写用）。
-		uint8_t get_action() const { return family; }
-		uint8_t get_family() const { return family; }  // 兼容旧调用
+		// 双字段 getter：幂等重建判定（G5）用 action+family+node_override 三元组。
+		uint8_t get_action() const { return action; }
+		uint8_t get_family() const { return family; }
 		const std::string& get_node_override() const { return node_override; }
 		// is_active()/makeactive() 继承自 UIElement public 区（UIElement.h:342-344），直接可用。
 
@@ -81,7 +86,8 @@ namespace ms
 		static const char* cn_name_for(uint8_t family);
 		static Color::Name color_for(uint8_t family);  // tab 语义配色（星力黄/卷轴紫/潜能蓝/bonus绿/exceptional红）
 
-		uint8_t family;
+		uint8_t action;             // 服务端操作号 1..22，唯一用于 EnhanceActionPacket 第 1 字段
+		uint8_t family;             // Enchant.img 面板族 1..27，唯一用于 FAMILIES[] 索引
 		std::string node_override;  // 非空时覆盖族默认 Enchant.img 节点名（192 变体面板）
 		int16_t equip_slot;
 		int32_t equip_itemid;
@@ -103,6 +109,10 @@ namespace ms
 		Text hint;            // 族提示（属性文字近似 A11M）
 		Text status;          // 动态状态：槽位 / 发包 / 结果
 		Text empty_notice;    // 空态：资源缺失提示（A13B / WHITE 居中）
+		Text confirm_label;   // 【G4】确认按钮兜底文字（裸 AreaButton 时覆盖"确认"，禁止空长条）
+		bool has_confirm_label;  // confirm_label 是否已赋值（空 Text 无 get_text 布尔语义）
+		Text close_label;     // 【2026-12-06】关闭按钮兜底文字"X"（AreaButton 空 draw 不可见时覆盖）
+		bool has_close_label;
 
 		Rectangle<int16_t> drop_area() const;
 		void send_action();   // 统一构造并 dispatch EnhanceActionPacket（零协议改动）

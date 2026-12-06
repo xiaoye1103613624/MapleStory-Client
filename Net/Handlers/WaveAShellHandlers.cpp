@@ -5526,7 +5526,7 @@ namespace ms
 		// 族 id 与 EnhanceActionPacket 的 action 同字段；零协议改动。
 		if (auto uni = UI::get().get_element<UIEnchantUnified>())
 		{
-			if (uni->get_family() == action || action == 0)
+			if (uni->get_action() == action || action == 0)
 				uni->apply_result(result);
 		}
 
