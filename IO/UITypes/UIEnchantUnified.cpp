@@ -266,9 +266,6 @@ namespace ms
 				has_close_label = true;
 			}
 
-			LOG(LOG_DEBUG, "[DBG-ENCU] UIEnchantUnified: open family=" << static_cast<int>(f)
-				<< " node=" << resolved_node << " dim=" << dimension.x() << "x" << dimension.y()
-				<< " close_art=" << has_close_art);
 		}
 		else
 		{
@@ -282,7 +279,7 @@ namespace ms
 			buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(dimension.x() - 40, 8), Point<int16_t>(32, 28));
 			close_label = Text(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE, u8"X");
 			has_close_label = true;
-			LOG(LOG_WARN, "[DBG-ENCU] UIEnchantUnified: family=" << static_cast<int>(f)
+			LOG(LOG_WARN, "UIEnchantUnified: family=" << static_cast<int>(f)
 				<< " node=" << resolved_node << " missing — empty-state shell");
 		}
 #endif
@@ -487,10 +484,6 @@ namespace ms
 	void UIEnchantUnified::send_action()
 	{
 		// 零协议改动：字段顺序严格仿 UIEnhance.cpp:455（EnhancePackets.h:19-24）。
-		LOG(LOG_DEBUG, "[DBG-ENCU] dispatch action=" << static_cast<int>(action)
-			<< " family=" << static_cast<int>(family)
-			<< " cashSlot=" << cashSlot << " cashId=" << cashId
-			<< " equipSlot=" << equip_slot << " matSlot=" << matSlot << " mode=0");
 		// [2026-12-06] 前置校验：无装备不发无效包（服务端 needsEquip 族会 RESULT_FAIL，
 		// 但客户端先可见提示，颗粒度到"缺什么"）。概率/消耗数值回包无字段，不作臆造展示。
 		if (equip_slot <= 0)
@@ -542,7 +535,5 @@ namespace ms
 			if (p3) detail += "/" + std::to_string(p3);
 		}
 		result_detail.change_text(detail);
-		LOG(LOG_DEBUG, "[DBG-ENCU] apply_result=" << static_cast<int>(result)
-			<< " action=" << static_cast<int>(action) << " family=" << static_cast<int>(family));
 	}
 }
