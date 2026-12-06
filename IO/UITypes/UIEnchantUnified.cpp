@@ -178,10 +178,14 @@ namespace ms
 		, has_close_label(false)
 		, item_lt(9, 32)
 		, item_rb(418, 251)
+		, item_icon_pos(166, 112)   // 280/282 Enchant.img/<族>/item/vector:itemIcon 权威值
+		, item_name_pos(200, 155)   // vector:itemName 权威值
 		// 字体近似：装备名 A13B（粗黑近似「黑體14」），属性/状态 A11M（可读近似「MD摩利斯9」）。
 		, title(Text::Font::A13B, Text::Alignment::LEFT, color_for(f), cn_name_for(f))
 		, hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, hint_for(meta_for(f)))
 		, status(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
+		, equip_name(Text::Font::A13B, Text::Alignment::LEFT, Color::Name::WHITE, "")
+		, result_detail(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW, "")
 		, empty_notice(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE,
 			u8"强化面板资源缺失（该族 live Enchant.img 未导入）— 按 Esc 关闭")
 	{
@@ -225,6 +229,11 @@ namespace ms
 			};
 			item_lt = read_vector(root["vector:itemLT"], Point<int16_t>(9, 32));
 			item_rb = read_vector(root["vector:itemRB"], Point<int16_t>(418, 251));
+			// [2026-12-06] 装备图标/名字锚点：item/vector:itemIcon(166,112) / itemName(200,155)。
+			// 原图标画在 item_lt+(8,8)=(17,40) 跑到窗口左上外 → 截图里装备槽空。
+			nl::node item_node = root["item"];
+			item_icon_pos = read_vector(item_node["vector:itemIcon"], Point<int16_t>(166, 112));
+			item_name_pos = read_vector(item_node["vector:itemName"], Point<int16_t>(200, 155));
 
 			// 【G4】确认按钮 fallback 链（orange-wz 实测：common 无 button:confirm，
 			// common/commonButton 是按钮集合 LIST，没有 normal/0 帧 → try_maple_btn 会建出
@@ -328,6 +337,7 @@ namespace ms
 				equip_slot = icon.get_inventory_slot();
 				equip_itemid = icon.get_item_id();
 				equip_icon = ItemData::get(equip_itemid).get_icon(false);
+				equip_name.change_text(ItemData::get(equip_itemid).get_name());
 				set_status(slot_text(u8"装备槽 ", equip_slot));
 			}
 		}
@@ -377,6 +387,7 @@ namespace ms
 		equip_slot = from_inv;
 		equip_itemid = Stage::get().get_player().get_inventory().get_item_id(InventoryType::Id::EQUIP, from_inv);
 		equip_icon = ItemData::get(equip_itemid).get_icon(false);
+				equip_name.change_text(ItemData::get(equip_itemid).get_name());
 		// 防串料：换装备时清掉上一件的消耗材料槽。
 		cashSlot = 0;
 		cashId = 0;
@@ -408,13 +419,18 @@ namespace ms
 		hint.draw(position + Point<int16_t>(12, 30));
 		status.draw(position + Point<int16_t>(12, 46));
 
-		// 图标绘制在装备槽区内（itemLT + 偏移，clip 语义由槽位矩形约束）。
+		// [2026-12-06] 图标绘制用 280/282 权威锚点 item/vector:itemIcon(166,112)：
+		// 原 item_lt+(8,8)=(17,40) 把图标画到窗口左上外，截图里装备槽才显示为空。
 		if (equip_icon)
-			equip_icon.draw(position + item_lt + Point<int16_t>(8, 8));
+			equip_icon.draw(position + item_icon_pos);
 		if (cash_icon)
-			cash_icon.draw(position + item_lt + Point<int16_t>(64, 8));
+			cash_icon.draw(position + item_icon_pos + Point<int16_t>(56, 0));
 		if (mat_icon)
-			mat_icon.draw(position + item_lt + Point<int16_t>(120, 8));
+			mat_icon.draw(position + item_icon_pos + Point<int16_t>(112, 0));
+		// 装备名画在 item/vector:itemName(200,155) 锚点。
+		equip_name.draw(position + item_name_pos);
+		// 结果区（0x371E 回包的潜能/星力数值）画在窗口下部。
+		result_detail.draw(position + Point<int16_t>(12, 78));
 
 		UIElement::draw_buttons(inter);
 		// 【G4】has_assets 分支：若 confirm 走了 AreaButton 兜底，画上"确认"文字。
@@ -456,6 +472,7 @@ namespace ms
 				equip_itemid = Stage::get().get_player().get_inventory()
 					.get_item_id(InventoryType::Id::EQUIP, from_inv);
 				equip_icon = ItemData::get(equip_itemid).get_icon(false);
+				equip_name.change_text(ItemData::get(equip_itemid).get_name());
 				set_status(slot_text(u8"装备 #", from_inv));
 			}
 			else
@@ -474,6 +491,13 @@ namespace ms
 			<< " family=" << static_cast<int>(family)
 			<< " cashSlot=" << cashSlot << " cashId=" << cashId
 			<< " equipSlot=" << equip_slot << " matSlot=" << matSlot << " mode=0");
+		// [2026-12-06] 前置校验：无装备不发无效包（服务端 needsEquip 族会 RESULT_FAIL，
+		// 但客户端先可见提示，颗粒度到"缺什么"）。概率/消耗数值回包无字段，不作臆造展示。
+		if (equip_slot <= 0)
+		{
+			set_status(u8"请先放入装备");
+			return;
+		}
 		// 【G2】发包只用服务端 action；family 只用于面板族索引，绝不互推。
 		EnhanceActionPacket(action, cashSlot, cashId, equip_slot, matSlot, 0).dispatch();
 		set_status(u8"已发送强化请求");
@@ -495,7 +519,7 @@ namespace ms
 		return Button::State::NORMAL;
 	}
 
-	void UIEnchantUnified::apply_result(uint8_t result)
+	void UIEnchantUnified::apply_result(uint8_t result, int16_t p1, int16_t p2, int16_t p3, uint8_t star)
 	{
 		// 结果语义与 UIEnhance.cpp:483-524 一致：0=失败 / 1=成功 / 2=破坏。
 		switch (result)
@@ -505,6 +529,19 @@ namespace ms
 			case 2: set_status(u8"装备已破坏"); break;
 			default: set_status(u8"未知结果"); break;
 		}
+		// [2026-12-06] 结果区显示 0x371E 回包的实际数值（潜能选项/星力）。
+		// 概率与消耗不在回包字段内（PacketCreator.sendEnhanceResult 无此字段），如实不臆造。
+		std::string detail;
+		if (star > 0) {
+			detail += "★" + std::to_string(static_cast<int>(star));
+		}
+		if (p1 || p2 || p3) {
+			if (!detail.empty()) detail += "  ";
+			detail += "潜能 " + std::to_string(p1);
+			if (p2) detail += "/" + std::to_string(p2);
+			if (p3) detail += "/" + std::to_string(p3);
+		}
+		result_detail.change_text(detail);
 		LOG(LOG_DEBUG, "[DBG-ENCU] apply_result=" << static_cast<int>(result)
 			<< " action=" << static_cast<int>(action) << " family=" << static_cast<int>(family));
 	}

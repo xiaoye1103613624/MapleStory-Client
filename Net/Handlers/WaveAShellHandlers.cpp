@@ -5508,7 +5508,8 @@ namespace ms
 			bp2 = recv.read_short();
 		}
 		if (recv.available() >= 4) { recv.read_short(); recv.read_short(); } // spark/soul
-		if (recv.available() >= 1) recv.read_byte();                         // starForce
+		uint8_t starForce = 0;
+		if (recv.available() >= 1) starForce = static_cast<uint8_t>(recv.read_byte()); // starForce
 		if (recv.available() >= 4) { recv.read_short(); recv.read_short(); } // vicious/slots
 
 		if (auto ui = UI::get().get_element<UIEnhance>())
@@ -5527,7 +5528,7 @@ namespace ms
 		if (auto uni = UI::get().get_element<UIEnchantUnified>())
 		{
 			if (uni->get_action() == action || action == 0)
-				uni->apply_result(result);
+				uni->apply_result(result, p1, p2, p3, starForce);
 		}
 
 		LOG(LOG_DEBUG, "[DBG-ENH] result action=" << static_cast<int>(action)

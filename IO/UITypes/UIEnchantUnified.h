@@ -63,7 +63,8 @@ namespace ms
 		UIElement::Type get_type() const override;
 
 		// 结果回写：0=失败 / 1=成功 / 2=破坏（与 UIEnhance::apply_result 同语义）。
-		void apply_result(uint8_t result);
+		// p1/p2/p3=回包潜能值（0x371E），用于结果区显示实际强化结果；star=星力等级。
+		void apply_result(uint8_t result, int16_t p1 = 0, int16_t p2 = 0, int16_t p3 = 0, uint8_t star = 0);
 
 		void set_status(const std::string& msg);
 		// 双字段 getter：幂等重建判定（G5）用 action+family+node_override 三元组。
@@ -104,6 +105,10 @@ namespace ms
 		// 装备槽原生矢量坐标 vector:itemLT / vector:itemRB（live 节点有则读取，缺省用 9,32 / 418,251）
 		Point<int16_t> item_lt;
 		Point<int16_t> item_rb;
+		// [2026-12-06] 装备图标/名字锚点：280/282 Enchant.img/<族>/item/vector:itemIcon(166,112)
+		// 与 vector:itemName(200,155)。原代码画在 item_lt+(8,8)=(17,40) → 图标跑到窗口外看不见。
+		Point<int16_t> item_icon_pos;
+		Point<int16_t> item_name_pos;
 
 		Text title;           // 族中文名（黑體近似 A13B / WHITE）
 		Text hint;            // 族提示（属性文字近似 A11M）
@@ -113,6 +118,8 @@ namespace ms
 		bool has_confirm_label;  // confirm_label 是否已赋值（空 Text 无 get_text 布尔语义）
 		Text close_label;     // 【2026-12-06】关闭按钮兜底文字"X"（AreaButton 空 draw 不可见时覆盖）
 		bool has_close_label;
+		Text equip_name;      // [2026-12-06] 装备名（item/vector:itemName 锚点）
+		Text result_detail;   // [2026-12-06] 结果区：回包潜能/星力数值显示
 
 		Rectangle<int16_t> drop_area() const;
 		void send_action();   // 统一构造并 dispatch EnhanceActionPacket（零协议改动）
