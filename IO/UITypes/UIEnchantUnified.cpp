@@ -281,19 +281,20 @@ namespace ms
 				}
 			}
 
-			// 【G4】确认按钮 fallback 链（orange-wz 实测：common 无 button:confirm，
-			// common/commonButton 是按钮集合 LIST，没有 normal/0 帧 → try_maple_btn 会建出
-			// 无贴图的空长条 MapleButton，正是"空长条"根因）。链改为：
-			//   本族 button:confirm → starForce/button:confirm（各族通用标准按钮）→ 带文字 AreaButton。
-			nl::node confirm = root["button:confirm"];
+			// [2026-12-07 布局QA] 确认按钮用 280/282 权威真位图，放权威坐标：
+			//   button:confirm1/normal/0(119x35) @ vector:mesoConfirm1(145,660)
+			//   button:confirm3/normal/0(121x38) @ vector:mesoConfirm3(272,660)
+			// 原自绘"确认"@(308,680) 位置/外观都不对。confirm1 为单次重置主按钮。
+			nl::node confirm = root["button:confirm1"];
 			if (!UiAssetResolve::usable(confirm))
-				confirm = img["starForce"]["button:confirm"];  // 不用 common/commonButton（无 normal 帧）
-			const int16_t by = static_cast<int16_t>(dimension.y() - 40);
-			const int16_t bx = static_cast<int16_t>(dimension.x() - 110);
-			if (!try_maple_btn(buttons, BtConfirm, confirm, Point<int16_t>(bx, by), "EnchantUnified confirm"))
+				confirm = root["button:confirm"];
+			if (!UiAssetResolve::usable(confirm))
+				confirm = img["starForce"]["button:confirm"];
+			const int16_t by = 660;  // vector:mesoConfirm1/3/100 权威 y
+			const int16_t bx = 145;  // vector:mesoConfirm1 权威 x
+			if (!try_maple_btn(buttons, BtConfirm, confirm, Point<int16_t>(bx, by), "EnchantUnified confirm1"))
 			{
-				buttons[BtConfirm] = std::make_unique<AreaButton>(Point<int16_t>(bx, by), Point<int16_t>(96, 32));
-				// 兜底按钮必须有可见文字，禁止裸空长条（G4 验收信号）。
+				buttons[BtConfirm] = std::make_unique<AreaButton>(Point<int16_t>(bx, by), Point<int16_t>(119, 35));
 				confirm_label = Text(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE, u8"确认");
 				has_confirm_label = true;
 			}
@@ -457,25 +458,25 @@ namespace ms
 			return;
 		}
 
-		// 标题 + 状态（按族语义配色：tab 近似色）。
-		title.draw(position + Point<int16_t>(12, 12));
-		hint.draw(position + Point<int16_t>(12, 30));
-		status.draw(position + Point<int16_t>(12, 46));
+		// [2026-12-07 布局QA] 按 280/282 权威分区重排。背景已烘焙"POTENTIAL"标题，
+		// 不再重复画 title；状态/结果/概率移到各自权威区，禁止堆在左上。
+		hint.draw(position + Point<int16_t>(12, 218));        // 提示放装备格下方、道具名横条上方
+		status.draw(position + Point<int16_t>(12, 236));      // 动态状态（槽位/发包/结果）
 
-		// [2026-12-06] 图标绘制用 280/282 权威锚点 item/vector:itemIcon(166,112)：
-		// 原 item_lt+(8,8)=(17,40) 把图标画到窗口左上外，截图里装备槽才显示为空。
+		// 装备图标：权威锚点 item/vector:itemIcon(166,112)；图标 32x32 居中于虚线框(155~263,55~163)。
 		if (equip_icon)
 			equip_icon.draw(position + item_icon_pos);
 		if (cash_icon)
 			cash_icon.draw(position + item_icon_pos + Point<int16_t>(56, 0));
 		if (mat_icon)
 			mat_icon.draw(position + item_icon_pos + Point<int16_t>(112, 0));
-		// 装备名画在 item/vector:itemName(200,155) 锚点。
+		// 装备名画在背景烘焙的道具名横条内（y≈178~208，居中）。
 		equip_name.draw(position + item_name_pos);
-		// 结果区（0x371E 回包的潜能/星力数值）画在窗口下部。
-		result_detail.draw(position + Point<int16_t>(12, 78));
-		// [2026-12-06-2] 成功率/消耗（服务端权威）。
-		prob_cost.draw(position + Point<int16_t>(12, 96));
+
+		// 属性区：vector:statL(105,347) + atkPow(209,409)，回包潜能数值。
+		result_detail.draw(position + Point<int16_t>(105, 347));
+		// 概率区：vector:wz2Prob(209,595)，成功率/消耗（服务端权威）。
+		prob_cost.draw(position + Point<int16_t>(150, 595));
 		// [2026-12-06-2] 潜能升阶演出帧：画在装备槽区（与 UIBreakthroughStone 同层把关）。
 		if (gradeup_playing && gradeup_frame < gradeup_frames.size())
 			gradeup_frames[gradeup_frame].draw(position + item_icon_pos);
@@ -484,11 +485,12 @@ namespace ms
 			extra_fx_frames[extra_fx_frame].draw(position + item_icon_pos);
 
 		UIElement::draw_buttons(inter);
-		// 【G4】has_assets 分支：若 confirm 走了 AreaButton 兜底，画上"确认"文字。
+		// [2026-12-07] 兜底"确认"文字对齐 confirm1 权威按钮中心(145+59,660+17)。
 		if (has_confirm_label)
-			confirm_label.draw(position + Point<int16_t>(dimension.x() - 110 + 48, dimension.y() - 40 + 16));
+			confirm_label.draw(position + Point<int16_t>(145 + 59, 660 + 17));
+		// 关闭钮 X：背景标题条右上（背景宽418），自绘兜底。
 		if (has_close_label)
-			close_label.draw(position + Point<int16_t>(dimension.x() - 40 + 16, 8 + 14));
+			close_label.draw(position + Point<int16_t>(dimension.x() - 30, 14));
 	}
 
 	void UIEnchantUnified::send_key(int32_t keycode, bool pressed, bool escape)
