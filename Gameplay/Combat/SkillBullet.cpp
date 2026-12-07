@@ -72,4 +72,18 @@ namespace ms
 			return iter->second.rotate_period;
 		return 0;
 	}
+
+	// [2026-12-07] 高版本V技能弹道：shootobj/layerList/b1/<帧> 是真的弹道贴图 LIST。
+	// 取整个 b1 LIST 构造 Animation（帧 origin/delay 由 Animation 逐帧读），交 Bullet 飞行渲染。
+	VSkillBullet::VSkillBullet(nl::node src, int32_t)
+	{
+		nl::node b1 = src["shootobj"]["layerList"]["b1"];
+		if (b1 && b1.size() > 0)
+			animation = Animation(b1);
+	}
+
+	Animation VSkillBullet::get(const Char&, int32_t) const
+	{
+		return animation;
+	}
 }

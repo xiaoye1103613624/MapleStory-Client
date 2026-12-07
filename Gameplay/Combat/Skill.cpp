@@ -211,10 +211,17 @@ namespace ms
 			action = std::make_unique<NoAction>();
 		}
 
+		// [2026-12-07] 高版本V技能弹道在 shootobj/layerList/b1（非传统 ball）：优先检测，
+		// 命中则用 VSkillBullet 取弹道贴图，交 Bullet 飞行系统渲染（外观/命中闭环）。
+		bool hasshootobj = src["shootobj"]["layerList"]["b1"].size() > 0;
 		bool hasball = src["ball"].size() > 0;
 		bool bylevelball = src["level"]["1"]["ball"].size() > 0;
 
-		if (bylevelball)
+		if (hasshootobj)
+		{
+			bullet = std::make_unique<VSkillBullet>(src, skillid);
+		}
+		else if (bylevelball)
 		{
 			bullet = std::make_unique<BySkillLevelBullet>(src, skillid);
 		}

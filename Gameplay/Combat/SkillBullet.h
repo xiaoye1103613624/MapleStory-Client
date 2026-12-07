@@ -81,4 +81,18 @@ namespace ms
 		std::unordered_map<int32_t, Ball> bullets;
 		int32_t skillid;
 	};
+
+	// [2026-12-07] 高版本V技能弹道：282/192 把飞行体放在 shootobj/layerList/b1/<帧>
+	// （而非本端传统的 ball 节点）。get() 返回该弹道贴图 Animation，交给 Bullet 飞行系统渲染。
+	// moveList(速度驱动 pos/v) 由本端 Bullet 直线飞行近似——路径语义简化，外观/命中闭环。
+	class VSkillBullet : public SkillBullet
+	{
+	public:
+		VSkillBullet(nl::node src, int32_t skillid);
+
+		Animation get(const Char& user, int32_t bulletid) const override;
+
+	private:
+		Animation animation;
+	};
 }
