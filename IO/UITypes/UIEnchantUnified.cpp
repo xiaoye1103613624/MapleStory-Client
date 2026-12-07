@@ -193,6 +193,9 @@ namespace ms
 		, extra_fx_frame(0)
 		, extra_fx_delay(0)
 		, extra_fx_playing(false)
+		, firework_frame(0)
+		, firework_delay(0)
+		, firework_playing(false)
 		, empty_notice(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE,
 			u8"强化面板资源缺失（该族 live Enchant.img 未导入）— 按 Esc 关闭")
 	{
@@ -263,6 +266,18 @@ namespace ms
 					nl::node fr = magsucc[std::to_string(i)];
 					if (UiAssetResolve::usable(fr))
 						extra_fx_frames.emplace_back(fr);
+				}
+			}
+
+			// [2026-12-07] 烟花真帧：live CharacterEff.img/event_fireworks/0/0..23
+			// （192 源 Effect_002.wz 121 帧真像素移植，转 GMS key verify 通过）。
+			nl::node ce = nl::nx::Effect["CharacterEff.img"];  // Data/Effect/CharacterEff.img
+			nl::node fw = ce ? ce["event_fireworks"]["0"] : nl::node();
+			if (fw && fw.size() > 0) {
+				for (size_t i = 0; i < 32; ++i) {
+					nl::node fr = fw[std::to_string(i)];
+					if (UiAssetResolve::usable(fr))
+						firework_frames.emplace_back(fr);
 				}
 			}
 
