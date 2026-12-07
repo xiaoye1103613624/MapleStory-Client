@@ -245,6 +245,21 @@ namespace ms
 			item_icon_pos = read_vector(item_node["vector:itemIcon"], Point<int16_t>(166, 112));
 			item_name_pos = read_vector(item_node["vector:itemName"], Point<int16_t>(200, 155));
 
+			// [2026-12-07] 高版本权威控件：live Enchant.img 均有真 canvas，加载并 origin 归零。
+			auto load_tex = [](nl::node n, Texture& out) {
+				if (UiAssetResolve::usable(n)) {
+					out = Texture(n);
+					Point<int16_t> o = out.get_origin();
+					if (o.x() || o.y()) out.shift(o);  // origin 归零：draw 用窗口局部左上角坐标
+				}
+			};
+			load_tex(root["summaryBox"]["layer:summaryRare"], summary_box);
+			load_tex(root["costItem"]["layer:costItemBox"], cost_box);
+			load_tex(root["layer:wz2ProbBox"], prob_box);
+			load_tex(root["tierUpgrade"]["rare"], tier_up);
+			load_tex(root["tab"]["normal"]["0"], tab_normal);
+			load_tex(root["statIcon"], stat_icons);
+
 			// [2026-12-06-2] 潜能升阶演出帧：UIWindow2Enh.img/<族>/Effect/GradeUp（orange-wz 实测
 			// Cube_Red/Cube_Black 等 10 组有该节点；仿 UIBreakthroughStone.cpp:45 逐帧 Texture）。
 			nl::node u2 = nl::nx::UI["UIWindow2Enh.img"];
@@ -457,6 +472,13 @@ namespace ms
 				close_label.draw(position + Point<int16_t>(dimension.x() - 40 + 16, 8 + 14));
 			return;
 		}
+
+		// [2026-12-07] 高版本权威控件框：画在文字下层，填实原本空白的下半面板。
+		// summaryBox(396x25)@结果区、costItemBox(396x116)@(11,472)、wz2ProbBox(398x33)@(10,595)。
+		if (summary_box) summary_box.draw(position + Point<int16_t>(11, 270));
+		if (cost_box) cost_box.draw(position + Point<int16_t>(11, 472));
+		if (prob_box) prob_box.draw(position + Point<int16_t>(10, 595));
+		if (tab_normal) tab_normal.draw(position + Point<int16_t>(0, -20));
 
 		// [2026-12-07 布局QA] 按 280/282 权威分区重排。背景已烘焙"POTENTIAL"标题，
 		// 不再重复画 title；状态/结果/概率移到各自权威区，禁止堆在左上。

@@ -106,6 +106,13 @@ namespace ms
 		Texture equip_icon;
 		Texture cash_icon;
 		Texture mat_icon;
+		// [2026-12-07] 高版本权威控件（live Enchant.img 均有真 canvas）：
+		Texture summary_box;    // summaryBox/layer:summaryRare 396x25（结果品级框）
+		Texture cost_box;       // costItem/layer:costItemBox 396x116（消耗道具框）
+		Texture prob_box;       // layer:wz2ProbBox（概率框）
+		Texture tier_up;        // tierUpgrade/rare|epic|unique（品级升级指示）
+		Texture tab_normal;     // tab/normal/0 120px（页签）
+		Texture stat_icons;     // statIcon（属性图标）
 		// 装备槽原生矢量坐标 vector:itemLT / vector:itemRB（live 节点有则读取，缺省用 9,32 / 418,251）
 		Point<int16_t> item_lt;
 		Point<int16_t> item_rb;
