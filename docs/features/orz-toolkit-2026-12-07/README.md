@@ -35,3 +35,11 @@ python tools/orz_toolkit.py find  <keyword> --roots DIR [DIR...] [--volumes N] [
 python tools/orz_toolkit.py hash  <root> <node1> <node2>... [--latest]
 python tools/orz_toolkit.py port  <src> <node> --out DIR --name NAME [--src-latest] [--to TSPHKw==|AAAAAA==] [--leaf]
 ```
+
+## 2026-12-07 补：diff 子命令（批量对比两版本同名节点 SHA）
+用户要求："补一个批量对比两版本同名节点 SHA 差异的子命令（审计多次手工做过）"。
+- `diff <rootA> <rootB> [--nodes N...] [--nodes-b N...] [--latest-a] [--latest-b]`
+- `--nodes-b` 省略=同名对比（两版本同节点是否一致）；指定=可对比"不同技能的同名子节点"（如 004/screen vs 027/screen 是否共用同一份素材）。
+- 复用 `_node_sha`（hash/diff 共用），结构化取 png 算 SHA，杜绝 regex 误匹配。
+- 实测：004/icon vs 054/icon → DIFF(2261ce62… vs 2e3132ca…)；同名 → SAME。GBK 控制台把 ↔ 改 ASCII `<->`。
+- 注意：orange-wz 不认 `.bak` 扩展名，对比备份文件需先复制成 `.img`（已知限制）。

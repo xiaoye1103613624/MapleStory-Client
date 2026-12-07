@@ -198,23 +198,68 @@ def cmd_find(a, o):
     print("[find] 合计命中 %d" % len(hits))
 
 
+def _node_sha(o, root, node_path):
+    """结构化取节点 png 算 SHA256 —— 供 hash/diff 复用，杜绝 regex 跨技能误匹配。
+    返回 dict: {ok, sha, w, h, bytes, type}"""
+    d = o.js("get_node_detail", {"rootPath":root, "nodePath":node_path})
+    val = d.get("detail",{}).get("value",{}) if isinstance(d,dict) else {}
+    png = val.get("png")
+    if not png:
+        return {"ok":False, "type":val.get("_dirType","NO_NODE"), "sha":None,
+                "w":val.get("width"), "h":val.get("height"), "bytes":0}
+    import base64
+    raw = base64.b64decode(png)
+    return {"ok":True, "sha":hashlib.sha256(raw).hexdigest(),
+            "w":val.get("width"), "h":val.get("height"), "bytes":len(raw),
+            "type":val.get("pngFormat","CANVAS")}
+
 def cmd_hash(a, o):
     """结构化取节点 png 算 SHA256 —— 杜绝 regex 跨技能字符串误匹配"""
     iv = "AAAAAA==" if a.latest else "TSPHKw=="
     o.load([a.root], iv, key_for(iv))
     try:
         for np_ in a.nodes:
-            d = o.js("get_node_detail", {"rootPath":a.root, "nodePath":np_})
-            val = d.get("detail",{}).get("value",{}) if isinstance(d,dict) else {}
-            png = val.get("png")
-            if not png:
-                print("%s : NO_PNG (type=%s)" % (np_, val.get("_dirType","?")))
+            r = _node_sha(o, a.root, np_)
+            if not r["ok"]:
+                print("%s : NO_PNG (type=%s)" % (np_, r["type"]))
                 continue
-            import base64
-            raw = base64.b64decode(png)
-            sha = hashlib.sha256(raw).hexdigest()
-            print("%s : %sx%s %s bytes sha256=%s" % (
-                np_, val.get("width"), val.get("height"), len(raw), sha))
+            print("%s : %sx%s %s bytes sha256=%s" % (np_, r["w"], r["h"], r["bytes"], r["sha"]))
+    finally:
+        o.unload()
+
+def cmd_diff(a, o):
+    """批量对比两个 img/版本同名节点 SHA 差异（审计多次手工做过，固化成命令）。
+    典型：live vs 282 源同节点是否一致；或同一 img 内多技能是否共用同一份素材。
+    --nodes 省略时自动取 rootA 顶层所有子节点名做对比。"""
+    iv_a = "AAAAAA==" if a.latest_a else "TSPHKw=="
+    iv_b = "AAAAAA==" if a.latest_b else "TSPHKw=="
+    o.load([a.root_a], iv_a, key_for(iv_a))
+    o.load([a.root_b], iv_b, key_for(iv_b))  # 两次 load 同会话，key 不同（分属两版本）
+    try:
+        nodes = a.nodes
+        nodes_b = a.nodes_b if a.nodes_b else nodes  # --nodes-b 省略则同名对比
+        if not nodes:
+            tr = o.js("get_node_tree_json", {"rootPath":a.root_a, "maxDepth":0})
+            nodes = [c["name"] for c in tr.get("tree",{}).get("children",[])]
+            nodes_b = nodes
+            print("[diff] --nodes 未指定，自动取 rootA 顶层 %d 个节点" % len(nodes))
+        if len(nodes_b) != len(nodes):
+            print("[diff] 错误: --nodes 与 --nodes-b 数量必须一致"); return
+        same = diff = missing = 0
+        print("%-40s %-12s %-12s %s" % ("NODE(A vs B)", "A", "B", "判定"))
+        for np_, np_b in zip(nodes, nodes_b):
+            ra = _node_sha(o, a.root_a, np_)
+            rb = _node_sha(o, a.root_b, np_b)
+            if not ra["ok"] or not rb["ok"]:
+                tag = "NO_PNG(A=%s,B=%s)" % (ra["type"], rb["type"]); missing += 1
+            elif ra["sha"] == rb["sha"]:
+                tag = "SAME"; same += 1
+            else:
+                tag = "DIFF(尺寸 %sx%s vs %sx%s)" % (ra["w"],ra["h"],rb["w"],rb["h"]); diff += 1
+            label = np_ if np_b == np_ else (np_ + " <-> " + np_b)
+            print("%-40s %-12s %-12s %s" % (
+                label, (ra["sha"] or "-")[:10], (rb["sha"] or "-")[:10], tag))
+        print("[diff] 合计 SAME=%d DIFF=%d NO_PNG=%d" % (same, diff, missing))
     finally:
         o.unload()
 
@@ -297,6 +342,12 @@ def main():
     sp.add_argument("--path-contains", default=""); common(sp)
     sp = sub.add_parser("hash", help="节点像素 SHA256（结构化，杜绝跨技能误匹配）")
     sp.add_argument("root"); sp.add_argument("nodes", nargs="+"); common(sp)
+    sp = sub.add_parser("diff", help="批量对比两 img/版本同名节点 SHA 差异")
+    sp.add_argument("root_a"); sp.add_argument("root_b")
+    sp.add_argument("--nodes", nargs="*", default=[], help="要对比的节点路径；省略=自动取 rootA 顶层全部")
+    sp.add_argument("--nodes-b", nargs="*", default=[], help="rootB 对应节点路径（省略=与 --nodes 同名对比）")
+    sp.add_argument("--latest-a", action="store_true", help="rootA 用 LATEST IV AAAAAA==")
+    sp.add_argument("--latest-b", action="store_true", help="rootB 用 LATEST IV AAAAAA==")
     sp = sub.add_parser("port", help="一条龙移植（父节点保元数据 + 转key verify）")
     sp.add_argument("src"); sp.add_argument("node")
     sp.add_argument("--to", dest="dst_iv", choices=["TSPHKw==","AAAAAA=="], default="TSPHKw==")
@@ -308,7 +359,8 @@ def main():
     o = Orz(a.timeout)
     try:
         o.init()
-        {"probe":cmd_probe,"tree":cmd_tree,"find":cmd_find,"hash":cmd_hash,"port":cmd_port}[a.cmd](a, o)
+        {"probe":cmd_probe,"tree":cmd_tree,"find":cmd_find,"hash":cmd_hash,
+         "diff":cmd_diff,"port":cmd_port}[a.cmd](a, o)
     except Exception as e:
         print("ERROR:", e, file=sys.stderr)
         sys.exit(1)
