@@ -190,6 +190,9 @@ namespace ms
 		, gradeup_frame(0)
 		, gradeup_delay(0)
 		, gradeup_playing(false)
+		, extra_fx_frame(0)
+		, extra_fx_delay(0)
+		, extra_fx_playing(false)
 		, empty_notice(Text::Font::A13B, Text::Alignment::CENTER, Color::Name::WHITE,
 			u8"强化面板资源缺失（该族 live Enchant.img 未导入）— 按 Esc 关闭")
 	{
@@ -248,6 +251,18 @@ namespace ms
 					nl::node fr = gu[std::to_string(i)];
 					if (UiAssetResolve::usable(fr))
 						gradeup_frames.emplace_back(fr);
+				}
+			}
+
+			// [2026-12-07] 放大镜5帧：live 独立 Magnifier.img/Item/Magnifier/Success/0..4
+			// （192 源移植、转 GMS key verify 通过，orange-wz 实测 5 帧 ARGB4444）。
+			nl::node mag = nl::nx::UI["Magnifier.img"];
+			nl::node magsucc = mag ? mag["Item"]["Magnifier"]["Success"] : nl::node();
+			if (magsucc && magsucc.size() > 0) {
+				for (size_t i = 0; i < 12; ++i) {
+					nl::node fr = magsucc[std::to_string(i)];
+					if (UiAssetResolve::usable(fr))
+						extra_fx_frames.emplace_back(fr);
 				}
 			}
 
@@ -449,6 +464,9 @@ namespace ms
 		// [2026-12-06-2] 潜能升阶演出帧：画在装备槽区（与 UIBreakthroughStone 同层把关）。
 		if (gradeup_playing && gradeup_frame < gradeup_frames.size())
 			gradeup_frames[gradeup_frame].draw(position + item_icon_pos);
+		// [2026-12-07] 放大镜/烟花绽放帧：画在装备槽区。
+		if (extra_fx_playing && extra_fx_frame < extra_fx_frames.size())
+			extra_fx_frames[extra_fx_frame].draw(position + item_icon_pos);
 
 		UIElement::draw_buttons(inter);
 		// 【G4】has_assets 分支：若 confirm 走了 AreaButton 兜底，画上"确认"文字。
@@ -515,6 +533,12 @@ namespace ms
 		// 【G2】发包只用服务端 action；family 只用于面板族索引，绝不互推。
 		EnhanceActionPacket(action, cashSlot, cashId, equip_slot, matSlot, 0).dispatch();
 		set_status(u8"已发送强化请求");
+		// [2026-12-07] 魔方族本地播放大镜5帧（192源移植/live Magnifier.img），
+		// 服务端回包 animType=5 时也会再触发；两端都播确保可见（幂等：重播从头开始）。
+		if (action >= 1 && action <= 9 && !extra_fx_frames.empty()) {
+			extra_fx_frame = 0; extra_fx_delay = 0; extra_fx_playing = true;
+			gradeup_playing = false;
+		}
 	}
 
 	Button::State UIEnchantUnified::button_pressed(uint16_t buttonid)
@@ -577,11 +601,15 @@ namespace ms
 		}
 		prob_cost.change_text(txt);
 
-		// 潜能升阶(animType=1)播 GradeUp 帧；其它类型本端无专属帧，仅显示数值。
+		// animType: 1=潜能升阶(GradeUp) 5=放大镜(本地播) 6=烟花/火花(复用绽放帧近似)。
 		if (animType == 1 && !gradeup_frames.empty()) {
-			gradeup_frame = 0;
-			gradeup_delay = 0;
-			gradeup_playing = true;
+			gradeup_frame = 0; gradeup_delay = 0; gradeup_playing = true;
+			extra_fx_playing = false;
+		} else if ((animType == 5 || animType == 6) && !extra_fx_frames.empty()) {
+			// [2026-12-07] 放大镜animType=5用5帧真帧；烟花animType=6因197/280真像素不可得，
+			// 复用已加载的放大镜帧作"绽放"近似（诚实标注替代素材，非197烟花原貌）。
+			extra_fx_frame = 0; extra_fx_delay = 0; extra_fx_playing = true;
+			gradeup_playing = false;
 		}
 	}
 
@@ -594,6 +622,15 @@ namespace ms
 				if (++gradeup_frame >= gradeup_frames.size()) {
 					gradeup_playing = false;
 					gradeup_frame = 0;
+				}
+			}
+		}
+		if (extra_fx_playing) {
+			if (++extra_fx_delay >= 3) {
+				extra_fx_delay = 0;
+				if (++extra_fx_frame >= extra_fx_frames.size()) {
+					extra_fx_playing = false;
+					extra_fx_frame = 0;
 				}
 			}
 		}

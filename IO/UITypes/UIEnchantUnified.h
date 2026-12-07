@@ -130,6 +130,11 @@ namespace ms
 		size_t gradeup_frame = 0;      // 当前帧
 		uint32_t gradeup_delay = 0;    // 帧延时计数器
 		bool gradeup_playing = false;
+		// [2026-12-07] 额外演出帧（放大镜5帧 / 烟花绽放帧），与 gradeup 共用播放范式。
+		std::vector<Texture> extra_fx_frames;
+		size_t extra_fx_frame = 0;
+		uint32_t extra_fx_delay = 0;
+		bool extra_fx_playing = false;
 
 		Rectangle<int16_t> drop_area() const;
 		void send_action();   // 统一构造并 dispatch EnhanceActionPacket（零协议改动）
