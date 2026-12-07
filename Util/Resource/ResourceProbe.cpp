@@ -533,6 +533,21 @@ namespace ms
 				probe_tex("ui_backgrnd (as coded)", ui_backgrnd);
 				probe_tex("Skill/backgrnd (fallback)", Skill["backgrnd"]);
 				probe_tex("Skill/main/backgrnd", Skill["main"]["backgrnd"]);
+
+				// [2026-12-07] DXT5 烟花帧验证：192 源移植的 event_fireworks 是 DXT5，
+				// 083/live 多为 ARGB4444，probe 显式测本端能否解码该格式（valid=1 即通过）。
+				// [2026-12-07] img 后端 Effect 是懒根：probe 只调 init() 未触发 heavy load，
+				// 必须显式 ensure_root 才能读到 nl::nx::Effect（游戏正常运行会 heavy load）。
+				ms::res::ResourceService::get().ensure_root(ms::res::RootId::Effect);
+				nl::node fx = nl::nx::Effect["CharacterEff.img"];
+				nl::node be = nl::nx::Effect["BasicEff.img"];
+				report.line(std::string("Effect/CharacterEff.img: exists=") + (fx ? "yes" : "no")
+					+ " children=" + std::to_string(fx ? static_cast<int>(fx.size()) : 0));
+				report.line(std::string("Effect/BasicEff.img    : exists=") + (be ? "yes" : "no")
+					+ " children=" + std::to_string(be ? static_cast<int>(be.size()) : 0));
+				nl::node fw0 = fx ? fx["event_fireworks"]["0"]["0"] : nl::node();
+				report.line(std::string("event_fireworks        : exists=") + (fx && fx["event_fireworks"] ? "yes" : "no"));
+				probe_tex("event_fireworks/0/0 (DXT5)", fw0);
 			}
 
 
