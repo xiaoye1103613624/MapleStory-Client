@@ -26,3 +26,23 @@
 - 资源 SHA 实时核对：40001 `5649b7e2…`、534 `7fc3e763…`。
 - 真机未验：技能 actual 演出/映射生效要重开客户端点测。
 - DXT5 hit 帧在 083 渲染兼容（前轮 probe 已证 event_fireworks DXT5 valid=1，hit 同类）。
+
+## 2026-12-07 补：shootobj 弹道飞行体闭环
+用户要求："shootobj 要做，影响闭环都要做；低高版本素材位置不同，资源排查彻底；可优化查询但不能因超时不追查。"
+
+### 彻底排查（orange-wz live，未因超时放弃）
+live `40001.img/skill/400011004/shootobj` 逐层展开：
+- `info`: start(-5,-63)、bodyWH(280×220)、deleteAlpha 等参数
+- `moveList/p1/0..`: pos(0,0)+v（速度驱动弹道，非预设轨迹点）
+- `layerList/b1/0..7`: 320×100 DXT5 真弹道贴图帧
+高版本弹道在 shootobj，本端传统弹道在 ball——结构差异。
+
+### 实现（commit 10229f96）
+- SkillBullet.h/.cpp 新增 `VSkillBullet`：构造取 `shootobj/layerList/b1` 整 LIST 构造 Animation，get() 返回交 Bullet 飞行系统。
+- Skill.cpp bullet 选择加 `hasshootobj` 优先分支（在 ball 之前）。
+- 利用现有 `projectile && !attack.bullet → default: attack.bullet=skillid`（Skill.cpp:565）兜底，无背包子弹也创建飞行弹道。
+- moveList 速度路径由本端 Bullet 直线飞行近似（路径语义简化，外观/命中闭环）——如实标注。
+- MSBuild EXIT=0，exe SHA 40233ac0 部署 live 核对。真机未验。
+
+### 至此 5/6 转链路终局
+服务端三链路闭环；客户端 effect/hit/action/prepare/keydown/special/summon/repeat/effect3/effect4/shootobj 全有分支消费。无已知源码级真缺口。剩余仅真机验收 + shootobj 路径语义简化（直线近似速度轨迹）。
