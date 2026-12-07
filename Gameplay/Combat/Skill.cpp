@@ -86,6 +86,8 @@ namespace ms
 			vskill_anim_id = "summoned";       // 5转召唤入场帧（192 summon/summoned）
 		else if (is_vskill && has_vskill_hit)
 			vskill_anim_id = "0";              // 6转 hit 组号（282 hit/0/0..10，get_animation("0")→hit/0 8帧）
+		// [2026-12-07] effect3/effect4(从1起帧)在下方 extra_nodes 段走 VSkillUseEffect 整LIST播放，
+		// 不在此处设 vskill_anim_id，避免与 TwoHandedUseEffect(effect/1) 重复挂同一技能。
 
 		bool byleveleffect = src["CharLevel"]["10"]["effect"].size() > 0;
 		bool multieffect = src["effect0"].size() > 0;
@@ -255,7 +257,10 @@ namespace ms
 		{
 			auto composite = std::make_unique<CompositeUseEffect>();
 			static const char* extra_nodes[] = {
-				"prepare", "keydown", "keydownend", "screen", "special", "tile", "finish"
+				"prepare", "keydown", "keydownend", "screen", "special", "tile", "finish",
+				// [2026-12-07 终局审计] 400011047 的 repeat/0(208x204 真CANVAS)连招持续段；
+				// 1341502 的 effect3/effect4 从1起帧(17+7帧,672x380)。原数组无名→有素材不播。
+				"repeat", "effect3", "effect4"
 			};
 			int added = 0;
 			for (const char* node_name : extra_nodes)
@@ -263,6 +268,15 @@ namespace ms
 				nl::node extra = src[node_name];
 				if (!extra || extra.size() == 0)
 					continue;
+
+				// [2026-12-07] effect3/effect4 从1起帧，无 ["0"]，ExtraNodeUseEffect 取第0帧会空。
+				// 走 VSkillUseEffect(整LIST动画)，与 screen 一样在选帧前分流。
+				if (std::strcmp(node_name, "effect3") == 0 || std::strcmp(node_name, "effect4") == 0)
+				{
+					composite->add(std::make_unique<VSkillUseEffect>(skillid, node_name));
+					++added;
+					continue;
+				}
 
 				// 5/6转 screen 节点 = 全屏场地技演出（IDA 192/282 证实，PLAN §3）。
 				// 必须在 extra["0"] 选帧之前分流：screen 的 extra["0"] 是 1×1 透明占位帧，
