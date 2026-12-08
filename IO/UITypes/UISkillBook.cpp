@@ -1203,7 +1203,17 @@ namespace ms
 
 				bool invisible = SkillData::get(skill_id).is_invisible();
 
-				if (invisible && masterlevel == 0)
+				// 轮回碑石技能（各职业线尾号 1021）：装备授予后才显示。
+				// 该技能由服务端按装备状态动态授予/回收，协议不写 masterlevel（job%10!=2），
+				// 客户端 masterlevel 恒 0，旧过滤 `invisible && masterlevel==0` 会让它永久隐藏。
+				// 特例：仅在已学 level>0 时显示；未装备（level=0）保持隐藏，消除空白技能格。
+				const bool reincarn = (skill_id % 10000 == 1021);
+				if (reincarn)
+				{
+					if (level <= 0)
+						continue;
+				}
+				else if (invisible && masterlevel == 0)
 					continue;
 
 				skills.emplace_back(skill_id, level, classic);
