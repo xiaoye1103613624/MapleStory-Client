@@ -17,8 +17,18 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "Portal.h"
 
+#include "../../Util/Misc.h"
+
+#ifdef USE_NX
+#include <nlnx/nx.hpp>
+#endif
+
 namespace ms
 {
+	// 2026-12-07：目的地名牌相对门锚点的 y 偏移。
+	// 门 bounds 下沿 +25（Portal.cpp:110-115），名牌再下移 1px 避免贴边。
+	static constexpr int16_t PORTAL_LABEL_DY = 26;
+
 	Portal::Portal(const Animation* a, HideAnims hide, Type t, std::string nm, bool intramap, Point<int16_t> p, int32_t tid, std::string tnm)
 		: regular(a), hide_src(hide), type(t), name(nm), position(p),
 		  warpinfo(tid, intramap, tnm, nm,
@@ -26,6 +36,18 @@ namespace ms
 	{
 		touched = false;
 		phase = HidePhase::NONE;
+
+		// 2026-12-07：显式可见门常驻显示目的地地图名（黄字 + NAMETAG 底板）。
+		// 一次性构造，避免逐帧 NX 查询；跨图且有效才显示（同图门/无效门留空）。
+		if (is_explicit_visible(type) && warpinfo.valid && !intramap && tid > 0)
+		{
+#ifdef USE_NX
+			const std::string dest = NxHelper::Map::get_map_info_by_id(tid).name;
+			if (!dest.empty())
+				dest_label = Text(Text::Font::A11M, Text::Alignment::CENTER,
+					Color::Name::YELLOW, Text::Background::NAMETAG, dest);
+#endif
+		}
 	}
 
 	Portal::Portal() : Portal(nullptr, {}, SPAWN, "", false, Point<int16_t>(), 0, "") {}
@@ -90,6 +112,10 @@ namespace ms
 
 		// 旧语义：HIDDEN 未触碰不画——已迁到 hide 家族；TOUCH 始终画。
 		regular->draw(position + viewpos, inter);
+
+		// 2026-12-07：门下方常驻目的地地图名牌（与角色名片同款黄字+底板）。
+		if (!dest_label.empty())
+			dest_label.draw(position + viewpos + Point<int16_t>(0, PORTAL_LABEL_DY));
 	}
 
 	std::string Portal::get_name() const

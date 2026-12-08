@@ -18,6 +18,7 @@
 #pragma once
 
 #include "../../Graphics/Animation.h"
+#include "../../Graphics/Text.h"
 
 namespace ms
 {
@@ -102,6 +103,15 @@ namespace ms
 			return t == HIDDEN || t == SCRIPTED_HIDDEN;
 		}
 
+		// 2026-12-07：显式可见门（常驻画目的地名牌）集合。
+		// 依据 MapPortals.cpp:64-68/:155 REGULAR/TOUCH/WARP/SCRIPTED/SCRIPTED_TOUCH 均显式可见；
+		// SPAWN/INVISIBLE/HIDDEN/SCRIPTED_HIDDEN/SPRING 不是常驻可见门。
+		static bool is_explicit_visible(Type t)
+		{
+			return t == REGULAR || t == TOUCH || t == WARP
+				|| t == SCRIPTED || t == SCRIPTED_TOUCH;
+		}
+
 	private:
 		void set_phase(HidePhase next, const Animation* src);
 
@@ -114,5 +124,8 @@ namespace ms
 		std::string name;
 		Point<int16_t> position;
 		WarpInfo warpinfo;
+		// 2026-12-07：门下方目的地地图名牌（黄字 + NAMETAG 半透明底板）。
+		// 仅显式可见、跨图、有效门的 dest_label 非空；其余为空 Text 不绘制。
+		Text dest_label;
 	};
 }
