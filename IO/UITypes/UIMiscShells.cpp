@@ -6795,7 +6795,32 @@ void UIUtilDlgExPet::send_key(int32_t keycode, bool pressed, bool escape)
 	if (pressed && escape) { deactivate(); return; }
 	if (!pressed) return;
 	if (keycode == 'R' || keycode == 'r' || keycode == 'N' || keycode == 'n') {
-		
+		// 2026-12-09: 宠物改名——双击 517 取名道具已打开本窗（UIItemInventory.cpp:1257-1258），
+		// 按 R/N 弹文本输入，确认后发 UsePetNameTagPacket(cash_slot, 517xxxx, 新名字)。
+		// 服务端 UseCashItemHandler:418-435 itemType==517 消费道具+改名+广播 PET_NAMECHANGE。
+		{
+			const Inventory& inv = Stage::get().get_player().get_inventory();
+			int16_t cash_slot = 0;
+			int32_t name_item_id = 0;
+			// 517 段取名道具：找 CASH 栏里第一个 517xxxxx。
+			for (int16_t s = 1; s <= 100; ++s)
+			{
+				int32_t iid = inv.get_item_id(InventoryType::Id::CASH, s);
+				if (iid / 10000 == 517) { cash_slot = s; name_item_id = iid; break; }
+			}
+			if (cash_slot > 0 && name_item_id > 0)
+			{
+				UI::get().remove(UIElement::Type::SOFTKEYBOARD);
+				UI::get().emplace<UISoftKey>(
+					[cash_slot, name_item_id](const std::string& text)
+					{
+						if (!text.empty())
+							UsePetNameTagPacket(cash_slot, name_item_id, text).dispatch();
+					},
+					[]() {},
+					"请输入宠物新名字");
+			}
+		}
 	} else if (keycode == 'M' || keycode == 'm') {
 		softkey_open_gated<UIUtilDlgExMultiPet>("UtilDlgEx_MultiPetEquip", "UtilDlgEx_MultiPetEquip");
 	} else if (keycode == 'C' || keycode == 'c') {
