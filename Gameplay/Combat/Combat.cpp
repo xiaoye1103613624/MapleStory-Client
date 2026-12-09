@@ -218,6 +218,13 @@ namespace ms
 		if (player.get_char_state() == Char::State::DIED || player.is_attacking())
 			return;
 
+		// 技能等级为负（服务端 newLevel=-1 回收语义）时不得施放。
+		// 轮回碑石 1021 系登录清理→重授窗口期曾有 level=-1 空壳被键位取到，
+		// 进而 get_stats(-1) 全 0 + apply_actions 空帧 → 双击/按键闪退。
+		// level==0 保持原行为（部分无等级技能/普攻衍生仍走施放）。
+		if (move_id != 0 && player.get_skills().get_level(move_id) < 0)
+			return;
+
 		const SpecialMove& move = get_move(move_id);
 
 		// MinMS Combat::use_move：仅普攻/攻击技能走 can_attack / can_cast_attack；

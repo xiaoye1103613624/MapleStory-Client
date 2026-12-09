@@ -28,6 +28,9 @@ namespace ms
 	{
 	public:
 		void set_skill(int32_t id, int32_t level, int32_t masterlevel, int64_t expiration);
+		// 服务端 changeSkillLevel(newLevel=-1) 表示技能被回收：必须从 skillbook 移除条目，
+		// 否则 level=-1 残留会被技能栏/键位施放路径取到（-1 级 Stats 空壳 → 施放崩溃）。
+		void remove_skill(int32_t id);
 
 		bool has_skill(int32_t id) const;
 		int32_t get_level(int32_t id) const;

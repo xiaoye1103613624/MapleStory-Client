@@ -28,6 +28,11 @@ namespace ms
 		skillentries[id] = { level, mlevel, expire };
 	}
 
+	void SkillBook::remove_skill(int32_t id)
+	{
+		skillentries.erase(id);
+	}
+
 	bool SkillBook::has_skill(int32_t id) const
 	{
 		return skillentries.count(id) > 0;

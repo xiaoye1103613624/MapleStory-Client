@@ -1164,7 +1164,14 @@ namespace ms
 	void Player::change_skill(int32_t skill_id, int32_t skill_level, int32_t masterlevel, int64_t expiration)
 	{
 		int32_t old_level = skillbook.get_level(skill_id);
-		skillbook.set_skill(skill_id, skill_level, masterlevel, expiration);
+		// s9 Character.changeSkillLevel(newLevel=-1) 是技能回收（skills.remove）。
+		// 旧实现仍把 level=-1 写进 skillbook，技能栏/键位据此取到 -1 级空壳：
+		// 轮回碑石（1021 系）登录清理→重授之间若被读到，双击/按键施放会崩。
+		// 对齐服务端语义：level<=0 直接移除条目，不保留 -1 残留。
+		if (skill_level <= 0)
+			skillbook.remove_skill(skill_id);
+		else
+			skillbook.set_skill(skill_id, skill_level, masterlevel, expiration);
 
 		if (old_level != skill_level)
 			recalc_stats(false);
