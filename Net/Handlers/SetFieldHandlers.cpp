@@ -356,10 +356,9 @@ namespace ms
 			return;
 		}
 
-		// 换频道后 loadplayer 会重建 Player，GAME 态下的状态栏/商城等引用
-		// 需要重新锚定（对齐 MinMS：was_ingame 时 change_state(GAME)）。
-		if (was_ingame)
-			UI::get().change_state(UI::State::GAME);
+		// 2026-12-07: 删除 was_ingame 的提前 change_state——loadplayer(:362)后
+		// enter_game(:216)已用新player重建HUD；此处用旧player引用重建是纯浪费，
+		// 且会导致出商城时HUD重建2次。
 
 		enter_game_log("[SetField] set_field get_character ok id=" + std::to_string(playerentry->id));
 		try

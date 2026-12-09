@@ -137,7 +137,9 @@ namespace ms
 
 	private:
 		std::unique_ptr<UIState> state;
-		State current_state = State::LOGIN;
+		// 2026-12-07: 初值必须是无效态——构造函数里state=UIStateNull但旧初值LOGIN，
+		// 导致change_state幂等把首次change_state(LOGIN)拦掉，UIStateLogin从不构造=启动纯黑。
+		State current_state = static_cast<State>(-1);
 		Keyboard keyboard;
 		Cursor cursor;
 		ScrollingNotice scrollingnotice;

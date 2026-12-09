@@ -25,6 +25,7 @@
 #include "Window.h"
 
 #include "../Configuration.h"
+#include "../Gameplay/Stage.h"   // 2026-12-08 stuck-key 修复：方向键 keyup 补发 Stage
 #include "../Character/SkillId.h"
 #include "../Net/Packets/CashShopPackets.h"
 #include "../Net/Packets/GameplayPackets.h"   // EnterCashShopPacket（open_cashshop_entry 原生分支）
@@ -71,6 +72,7 @@ namespace ms
 
 		scrollingnotice.draw(alpha);
 
+
 		cursor.draw(alpha);
 	}
 
@@ -99,6 +101,10 @@ namespace ms
 
 	void UI::change_state(State id)
 	{
+		// 2026-12-07: 幂等——同状态且state已建则跳过，去掉出商城时的重复HUD重建。
+		// 首次init时state为空，不会被拦。
+		if (current_state == id && state)
+			return;
 		current_state = id;
 
 		// 登录 / 全屏商城：视口锁定，丢弃任何排队中的游戏档位切换，避免态内热切。
@@ -354,16 +360,14 @@ namespace ms
 			// 道具/技能/宏热键默认 one-shot：长按 repeat（SDL KEY_DOWN 的
 			// event.key.repeat，本端按 pressed 直传）吞掉，防按住药水键清空整叠
 			// （对照 MinMS IO/UI.cpp:401-408、angel 普通技能按下沿一次）。
-			// 2026-11-30 例外：瞬移类位移技能（用户要求）长按按 CD 重放——
-			// 放行其 repeat，重放间隔由 Combat/Player 的 CD 节流统一控制。
-			// 注意 is_key_down[keycode] 在本帧末(:553)才更新，故此处为真表示"上一帧已按下"。
+			// 2026-12-07: 删除瞬移长按例外（用户要求：不能按住无冷却连发）。
+			// 瞬移与普通技能一样吞 repeat，只认 keydown 单次沿。
+			// is_key_down[keycode] 本帧末(:553)才更新，此处为真=上一帧已按下=repeat帧。
 			if (pressed && is_key_down[keycode])
 			{
-				const bool teleport_repeat = mapping.type == KeyType::Id::SKILL
-					&& SkillId::is_teleport(mapping.action);
 				if (mapping.type == KeyType::Id::ITEM
 					|| mapping.type == KeyType::Id::MACRO
-					|| (mapping.type == KeyType::Id::SKILL && !teleport_repeat))
+					|| mapping.type == KeyType::Id::SKILL)
 				{
 					return;
 				}
@@ -629,6 +633,17 @@ namespace ms
 					state->send_key(map_type, map_action, pressed, escape);
 				}
 			}
+
+			// 2026-12-08 stuck-key 修复（点到面）：上面所有模态分支（npctalk/菜单/商店/
+			// 目录/...）都只把按键发给窗体并 sent=true，不再走 state->send_key；而各窗体
+			// send_key 对 !pressed 普遍直接 return（UINpcTalk.cpp:751 等），方向键 keyup
+			// 到不了 Player::send_action → keysdown[DIR] 永久为 true（Player.cpp:277）
+			// → 角色一直走、关了 dialog 还要再按一次方向键才停（用户实测）。
+			// 统一规则：方向键 keyup 且被派发掉时，直接补发 Stage（绕过 UIStateGame 的
+			// focus return），让 keysdown 归位；keydown 仍只给窗体做选项导航，不改原生交互。
+			// Stage::send_key 对 ACTION 幂等（只是 send_action(action,false)），补发安全。
+			if (!pressed && arrows && sent && mapping.type == KeyType::Id::ACTION)
+				Stage::get().send_key(mapping.type, mapping.action, false);
 		}
 
 		is_key_down[keycode] = pressed;
