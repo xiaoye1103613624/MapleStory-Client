@@ -122,7 +122,7 @@ namespace ms
 			}
 
 			// full = 本地化整串（「装备分类：下衣」/「STR: 3」）。
-			void build(const std::string& full, Color::Name valuecolor, bool center_colon, bool bold = false);
+			void build(const std::string& full, Color::Name valuecolor, bool center_colon, bool bold = true); // 2026-12-09: 正文行默认加粗
 
 			// 2026-11-20：整串居中行（trade/owner 等短词条），含冒号整体以中线为轴。
 			void build_centered(const std::string& full, Color::Name valuecolor);
@@ -281,6 +281,8 @@ namespace ms
 		// Q3 简化战力估算（装备战力 +N）；2026-12-01 按用户要求挪到需求属性区右侧。
 		// 用独立 Text（非 BodyLine）以便指定右侧坐标，不再占用属性区整行。
 		Text combatpower;
+		// 2026-12-10: 已穿戴绿色字样（战力下方）。
+		Text equipped_label;
 		// 悬停 tip：相对已装备的差值（正绿/负红），画在属性行右侧。
 		EnumMap<EquipStat::Id, Text> statdeltas;
 		// 对比 tip：同口径差值，避免只看右侧时丢颜色。

@@ -172,7 +172,9 @@ namespace ms
 			}
 		}
 
-		if (tooltip)
+		if (equip_tooltip_active)
+			eqtooltip.draw(cursor + Point<int16_t>(0, 22)); // Optional是引用语义(存裸指针)，与原tooltip->draw()等价；保留可读性
+		else if (tooltip)
 			tooltip->draw(cursor + Point<int16_t>(0, 22));
 			// 2026-12-02：同槽双件——下件(普通)垂直堆叠在主件(时装)下方，gap=4px（对齐 MinMS）。
 			if (dual_equip_tooltip)
@@ -1140,6 +1142,7 @@ namespace ms
 			tetooltip.set_text("");
 			matooltip.reset();
 			tooltip = {};
+			equip_tooltip_active = false;
 			tooltipparent = Tooltip::Parent::NONE;
 		}
 	}
@@ -1153,6 +1156,7 @@ namespace ms
 
 		if (slot)
 		{
+			equip_tooltip_active = true;
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 		}
@@ -1179,6 +1183,7 @@ namespace ms
 			eqtooltip.set_equip(parent, cash_pos);       // 上：时装
 			eqtooltip_under.set_equip(parent, normal_pos); // 下：普通
 			dual_equip_tooltip = true;
+			equip_tooltip_active = true;
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 		}
@@ -1186,6 +1191,7 @@ namespace ms
 		{
 			eqtooltip.set_equip(parent, cash_pos);
 			dual_equip_tooltip = false;
+			equip_tooltip_active = true;
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 		}
@@ -1193,6 +1199,7 @@ namespace ms
 		{
 			eqtooltip.set_equip(parent, normal_pos);
 			dual_equip_tooltip = false;
+			equip_tooltip_active = true;
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 		}
@@ -1212,6 +1219,7 @@ namespace ms
 		if (itemid && itemid / 1000000 == 1)
 		{
 			eqtooltip.set_equip_itemid(itemid);
+			equip_tooltip_active = true;
 			tooltip = eqtooltip;
 			tooltipparent = parent;
 			return;
@@ -1221,6 +1229,7 @@ namespace ms
 
 		if (itemid)
 		{
+			equip_tooltip_active = false;
 			tooltip = ittooltip;
 			tooltipparent = parent;
 		}
@@ -1232,6 +1241,7 @@ namespace ms
 
 		if (skill_id)
 		{
+			equip_tooltip_active = false;
 			tooltip = sktooltip;
 			tooltipparent = parent;
 		}
@@ -1243,6 +1253,7 @@ namespace ms
 
 		if (!text.empty())
 		{
+			equip_tooltip_active = false;
 			tooltip = tetooltip;
 			tooltipparent = parent;
 		}
@@ -1258,6 +1269,7 @@ namespace ms
 
 		if (!title.empty())
 		{
+			equip_tooltip_active = false;
 			tooltip = matooltip;
 			tooltipparent = parent;
 		}

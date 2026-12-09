@@ -267,6 +267,8 @@ namespace ms
 		constexpr int16_t REQ_SHIFT_LEGACY = 41;
 		constexpr int16_t REQ_SHIFT_BASE = 87;
 		constexpr int16_t REQ_SHIFT_GROWTH = 141;
+		// 2026-12-09: 成长文字行留位(进度条已移除)，仅文字时职业行下移到115避免与道具经验(y98)重叠。
+		constexpr int16_t REQ_SHIFT_GROWTH_TEXT = 101;
 		// 框体基准高度：内容整体较原布局上移 73px，同步收紧 73px，背板底边距不变。
 		constexpr int16_t HEIGHT_BASE = 540 + 15 - 73;
 		// 079 原生 1:1 (m00303)：名称墨团 y95..110、图标框顶 y138 ⇒ 名称底到图标 28px。
@@ -772,8 +774,8 @@ namespace ms
 
 					// 用户抉择：成长两行仅当 itemlevel/itemexp 任一非零时显示。
 					show_growth_preview = (preview_itemlevel > 0) || (preview_itemexp > 0);
-					// 2026-12-09 fix: mirror main window - growth bar removed, keep BASE.
-					req_shift_preview = REQ_SHIFT_BASE;
+					// 2026-12-09: 与主窗同源，成长文字显示时职业行下移避免重叠。
+					req_shift_preview = show_growth_preview ? REQ_SHIFT_GROWTH_TEXT : REQ_SHIFT_BASE;
 					growth_level_str_preview = std::to_string(preview_itemlevel);
 					growth_exp_str_preview = std::to_string(preview_itemexp);
 					growth_exp_pct_preview = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, preview_itemexp)));
@@ -1215,8 +1217,8 @@ namespace ms
 		const int16_t itemexp = equip.get_itemexp();
 
 		show_growth = (itemlevel > 0) || (itemexp > 0);
-		// 2026-12-09 fix: growth bar removed (:2137-2139); keep BASE so no 54px blank.
-		req_shift = REQ_SHIFT_BASE;
+		// 2026-12-09: 成长文字显示时职业行下移(REQ_SHIFT_GROWTH_TEXT)，避免道具经验(y98)与职业行重叠。
+		req_shift = show_growth ? REQ_SHIFT_GROWTH_TEXT : REQ_SHIFT_BASE;
 		growth_level_str = std::to_string(itemlevel);
 		growth_exp_str = std::to_string(itemexp);
 		growth_exp_pct = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, itemexp)));
@@ -1573,9 +1575,15 @@ namespace ms
 				static_cast<double>(best_stat) * 1.0 + att * 3.0);
 			// 2026-12-01：战力改为独立 Text，画在需求属性区右侧（见 draw 需求块处），
 			// 不再占属性区整行 —— 故此处不再 height += LINE_STEP。
-			combatpower = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
+			combatpower = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::WHITE,
 				Locale::text_or("equip.label_combatpower_gain", "战力")
 					+ " +" + std::to_string(cp_gain));
+			// 2026-12-10: 已穿戴判定(equipped_snapshot含此itemid，与套装计数同源)，绿色字样。
+			const bool is_worn = std::find(equipped_snapshot.begin(), equipped_snapshot.end(), item_id)
+				!= equipped_snapshot.end();
+			if (is_worn)
+				equipped_label = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::GREEN,
+					Locale::text_or("equip.label_equipped", "已穿戴"));
 		}
 
 		for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP; es = static_cast<EquipStat::Id>(es + 1))
@@ -2014,6 +2022,9 @@ namespace ms
 				es = static_cast<EquipStat::Id>(es + 1))
 				if (!statlabels[es].empty()) measure.shift_y(LINE_STEP);
 			if (hasslots) { measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP); }
+			// 2026-12-10: 突破上限行实际绘制(:2247 pos.shift_y(stat_y))测算链漏算 → drawn_height偏小15px
+			// → 双tooltip下件上移重叠。补上与绘制链对齐的shift_y。
+			if (has_breakthrough_line) measure.shift_y(LINE_STEP);
 			// 2026-12-01：战力挪到需求属性区右侧，不再占正文行，无需 shift_y 占位。
 			bool anypot = false;
 			for (bool h : haspotlines) anypot = anypot || h;
@@ -2134,6 +2145,10 @@ namespace ms
 		constexpr int16_t COMBAT_POWER_RIGHT_DY = 14 * 2;
 		if (!combatpower.empty())
 			combatpower.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, COMBAT_POWER_RIGHT_DY));
+		// 2026-12-10: 已穿戴字样画在战力正下方一行。
+		if (!equipped_label.empty())
+			equipped_label.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX,
+				static_cast<int16_t>(COMBAT_POWER_RIGHT_DY + LINE_STEP)));
 
 		if (show_growth)
 		{

@@ -178,7 +178,7 @@ namespace ms
 		Color::Name line_color(bool equipped, bool hover, bool active_tier)
 		{
 			if (hover)
-				return Color::Name::WHITE;
+				return Color::Name::ORANGE; // 2026-12-10 当前装备橙色(图3目标)
 
 			if (active_tier)
 				return Color::Name::WHITE;
@@ -194,9 +194,9 @@ namespace ms
 		// 纯饱和绿，字体在构造处改 A11B 加粗。阶段标题恒绿，与是否达到无关。
 		Color::Name tier_header_color(int16_t count, bool reached)
 		{
-			(void)reached;
 			(void)count;
-			return Color::Name::LIGHTGREEN;
+			// 2026-12-10 按用户图3：阶段标题达成=亮彩(黄绿)、未达成=灰。
+			return reached ? Color::Name::GAUGEGREEN : Color::Name::SILVER;
 		}
 
 		// 服务端文案标题若大量 '?' / 替换符，视为编码损坏，保留本地 WZ 名。
@@ -329,8 +329,8 @@ namespace ms
 			+ std::to_string(def->complete_count) + ")";
 
 		// 2026-11-20 图2/高版本：套装名居中、暖金色（参考图「神秘之影套装」）。
-		title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::WHITE,
-			local_title, FRAME_WIDTH - PAD_X * 2);
+		title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::GAUGEGREEN,
+			local_title, FRAME_WIDTH - PAD_X * 2); // 2026-12-10 套装标题黄绿(图3目标)
 
 		// ---- 件列表：按部位/OR 组折叠（高版本 representName/Desc 口径） ----
 		// 全量 item_ids 仍用于计数；展示时同部位多件（各职业武器）合成一行。
@@ -488,7 +488,8 @@ namespace ms
 				// 2026-11-28 用户要求：套装各阶段满足的属性统一默认白色（原攻击力特判橙）。
 				// 2026-12-01 用户新要求：未达成阶段的属性值也改默认白色（原 SILVER 偏灰）；
 				// 只改「属性值」vcolor，不动阶段标题 tier_header_color 与套装名 title 颜色。
-				const Color::Name vcolor = Color::Name::WHITE;
+				// 2026-12-10 按用户图3：已激活属性白、未激活灰。
+				const Color::Name vcolor = reached ? Color::Name::WHITE : Color::Name::SILVER;
 				std::string valuestr = "+ " + std::to_string(t.value);
 				if (is_percent(t.stat_key))
 					valuestr += "%";
@@ -514,8 +515,8 @@ namespace ms
 			if (!rows.empty() && !looks_garbled(rows[0]))
 			{
 				// 2026-11-20 图2/高版本：服务端文案标题同样居中 + 暖金色。
-				title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::YELLOW,
-					rows[0], FRAME_WIDTH - PAD_X * 2);
+				title = Text(Text::Font::A12B, Text::Alignment::CENTER, Color::Name::GAUGEGREEN,
+					rows[0], FRAME_WIDTH - PAD_X * 2); // 2026-12-10 与本地标题同色(黄绿)
 			}
 
 			for (size_t r = 1; r < rows.size(); ++r)
