@@ -57,6 +57,31 @@ namespace ms
 			return oss.str();
 		}
 
+		// 一级 tab 平铺：n 个 tab 均分整条 tab 带（横跨窗口），返回第 i 个的 {x, w}。
+		// 2026-12-09 修复"皮肤 tab 点不到"：旧代码固定 134px 步进，7 个 tab 时第 6 个
+		// x=682、右缘 814 超出 760 宽窗口 → 皮肤(9) tab 被裁、命中区也在窗口外。
+		struct TabRect { int16_t x, w; };
+		// 2026-12-09 二次校正：用户反馈"看着都模糊/名称重叠"。根因=整张 34px 贴图被拉伸到
+		// 平分宽度(100+px)。参考包 cashshopwnd.cpp 一级 tab 是固定 kTabW=132、二级用 3-slice
+		// （左右 cap 原样 + 中间 1px 填充列拉伸），不是整张拉。这里一级改固定宽 100、二级固定宽
+		// 92，超出的 tab 不铺满（文档并未要求必须铺满整条）；贴图 1:1 画，不再模糊。
+		static TabRect tab_strip(int i, int n, int16_t wnd_w)
+		{
+			(void)n; (void)wnd_w;
+			constexpr int16_t TAB_W = 100, TAB_GAP = 2;
+			return { static_cast<int16_t>(8 + i * (TAB_W + TAB_GAP)), TAB_W };
+		}
+
+		// 名称裁剪：按 A11M 约 7px/字估算，超 maxw 截断并加 …（替代参考包 Clip）。
+		static std::string clip_name(const std::string& s, int16_t maxw)
+		{
+			const size_t cap = static_cast<size_t>(std::max<int16_t>(1, maxw / 7));
+			if (s.size() <= cap) return s;
+			std::string out = s.substr(0, cap > 1 ? cap - 1 : cap);
+			out += u8"…";
+			return out;
+		}
+
 		// ASCII 大小写不敏感子串（搜索仅本地过滤，不发协议）。
 		bool ascii_contains_ci(const std::string& haystack, const std::string& needle)
 		{
@@ -109,6 +134,9 @@ namespace ms
 		// 2026-11-30 对齐参考包：Buy 按钮 y=469（footer band），x=583/665。
 		make_btn(BT_BUY, Base["BtBuy"], 583, 469, "BtBuy");
 		make_btn(BT_CART, Base["BtCart"], 665, 469, "BtCart");
+		// 2026-12-09：同时保存 normal 帧 Texture，draw 里直接画（确保按钮真机可见）。
+		if (Base["BtBuy"]["normal"])  bt_buy_tex = Texture(Base["BtBuy"]["normal"]);
+		if (Base["BtCart"]["normal"]) bt_cart_tex = Texture(Base["BtCart"]["normal"]);
 
 		// 2026-12-01 UI 纠偏：cashshop-window 文档规定关闭钮用 Basic.img/BtClose。
 		// 旧代码读 Basic.img/close_btn —— orange-wz probe live 确认该节点不存在，
@@ -238,24 +266,21 @@ namespace ms
 
 	void UIWindowCashShop::rebuild_cat_buttons()
 	{
-		// 2026-11-30 P0：为当前 active_tab 的二级分类创建可点击命中区。
+		// 2026-12-09 二次校正：二级命中区与 draw_index_tabs 同口径——固定宽 92、间距 2、底对齐 66。
 		for (uint16_t id = BT_CAT0; id < BT_CAT_MAX; ++id)
 			buttons.erase(id);
-		int16_t cx = CELL_X0;
-		size_t ci = 0;
+		constexpr int16_t SUB_W = 92, SUB_GAP = 2;
+		int16_t ri = 0;
 		for (const auto& e : indices)
 		{
-			if (e.tab != active_tab || ci >= BT_CAT_MAX - BT_CAT0)
+			if (e.tab != active_tab || ri >= BT_CAT_MAX - BT_CAT0)
 				continue;
-			const std::string cat_name = e.name.empty()
-				? ("[" + std::to_string(static_cast<int>(e.cat)) + "]") : e.name;
-			const int16_t w = static_cast<int16_t>(cat_name.size() * 7 + 12 + std::to_string(e.count).size() * 6 + 24);
-			buttons[static_cast<uint16_t>(BT_CAT0 + ci)] = std::make_unique<AreaButton>(
-				Point<int16_t>(cx, 60), Point<int16_t>(w, 18));
-			cx += static_cast<int16_t>(w + 8);
-			++ci;
-			if (cx > PREVIEW_X - 80)
-				break;
+			const int16_t x = static_cast<int16_t>(8 + ri * (SUB_W + SUB_GAP));
+			const bool selected = (e.cat == active_cat);
+			const int16_t h = selected ? 19 : 18;
+			buttons[static_cast<uint16_t>(BT_CAT0 + ri)] = std::make_unique<AreaButton>(
+				Point<int16_t>(x, static_cast<int16_t>(66 - h)), Point<int16_t>(34, h));
+			++ri;
 		}
 	}
 
@@ -289,6 +314,15 @@ namespace ms
 		// 却从未创建 BT_INDEX0 按钮 → 无法点击切换分类）。tab 数量随服务端 INDEX 动态。
 		for (uint16_t id = BT_INDEX0; id < BT_INDEX_MAX; ++id)
 			buttons.erase(id);
+		// 与 draw_index_tabs 一致：按不同 tab 数平铺整窗宽（修复皮肤 tab 命中区在窗口外）。
+		int16_t tab_count = 0;
+		int8_t seen_tab[32] = { 0 };
+		for (const auto& e : indices)
+		{
+			bool dup = false;
+			for (int16_t k = 0; k < tab_count; ++k) if (seen_tab[k] == e.tab) { dup = true; break; }
+			if (!dup && tab_count < 32) seen_tab[tab_count++] = e.tab;
+		}
 		int8_t last_tab = -1;
 		size_t ti = 0;
 		for (const auto& e : indices)
@@ -296,8 +330,9 @@ namespace ms
 			if (e.tab == last_tab || ti >= BT_INDEX_MAX - BT_INDEX0)
 				continue;
 			last_tab = e.tab;
-			const Point<int16_t> tp(CELL_X0 + static_cast<int16_t>(ti) * 134, 25);
-			buttons[static_cast<uint16_t>(BT_INDEX0 + ti)] = std::make_unique<AreaButton>(tp, Point<int16_t>(132, 17));
+			const TabRect tr = tab_strip(static_cast<int>(ti), tab_count, WND_W);
+			buttons[static_cast<uint16_t>(BT_INDEX0 + ti)] = std::make_unique<AreaButton>(
+				Point<int16_t>(tr.x, 25), Point<int16_t>(tr.w, 17));
 			++ti;
 		}
 		rebuild_cat_buttons();
@@ -431,14 +466,23 @@ namespace ms
 		draw_cart(inter);
 		draw_focus_light(inter);
 
-		// 搜索框提示词（空时显示）。
+		// 2026-12-09 修复"搜索框没有"：Textfield 本身无可见背景，真机看不到框。
+		// 对照参考包 DrawGrid:2789 DrawSunken(kSearchX,kSearchY,254,15) 画凹陷框，hint 落在框内。
+		ColorBox(254, 15, Color::Name::BLACK, 0.18f).draw(position + Point<int16_t>(296, 73));
 		if (search_field.get_text().empty())
 		{
-			Text hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT,
+			Text hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY,
 			          Locale::text("windowcashshop.search_hint"));
-			hint.draw(position + Point<int16_t>(CELL_X0 + 270, 57));
+			hint.draw(position + Point<int16_t>(296 + 4, 73 + 1));
 		}
 		search_field.draw(position);
+
+		// 2026-12-09：右下 BUY/BUY CART 按钮贴图直接画（MapleButton 因 origin 真机未显示）。
+		// 坐标 583/665 x 469，76×18，与 make_btn 命中区同位置，保证可见且可点。
+		if (bt_buy_tex.is_valid())
+			bt_buy_tex.draw(DrawArgument(position + Point<int16_t>(583, 469)));
+		if (bt_cart_tex.is_valid())
+			bt_cart_tex.draw(DrawArgument(position + Point<int16_t>(665, 469)));
 
 		draw_buttons(inter);
 		grid_slider.draw(position);
@@ -459,28 +503,45 @@ namespace ms
 		// 一级 tab：只有选中项画文档规定板 UIWindow.img/Item/New/Tab1（匹配参考包
 		// :654-655「stock 只在选中项画板」），未选中项靠底板带的对比呈现；板与
 		// apply_index 的命中区 (CELL_X0 + i*134, 25, 132×17) 同宽同位。
+		// 先数出不同一级 tab 的个数，再按整窗宽度平铺（修复皮肤 tab 超出窗口点不到）。
+		int16_t tab_count = 0;
+		int8_t seen_tab[32] = { 0 };
+		for (const auto& e : indices)
+		{
+			bool dup = false;
+			for (int16_t k = 0; k < tab_count; ++k) if (seen_tab[k] == e.tab) { dup = true; break; }
+			if (!dup && tab_count < 32) seen_tab[tab_count++] = e.tab;
+		}
 		int8_t last_tab = -1;
 		int ti = 0;
-		for (size_t i = 0; i < indices.size() && ti < 32; ++i)
+		for (size_t i = 0; i < indices.size() && ti < tab_count; ++i)
 		{
 			if (indices[i].tab == last_tab)
 				continue;
 			last_tab = indices[i].tab;
 			const bool selected = (indices[i].tab == active_tab);
-			const Point<int16_t> tp(CELL_X0 + ti * 134, 25);
-			if (selected && subtab_bg[1])
-				subtab_bg[1].draw(DrawArgument(position + tp, Point<int16_t>(132, 17)));
+			const TabRect tr = tab_strip(ti, tab_count, WND_W);
+			const Point<int16_t> tp(tr.x, 25);
+			// 2026-12-09 二次校正：整张贴图拉伸到 tr.w 导致模糊。改为 1:1 画原尺寸板
+			// （Tab1/0=34×18/19），固定 tab 宽 tr.w=100 只用于命中/间距，板不拉伸。
+			const Texture& tab_plate = subtab_bg[selected ? 1 : 0];
+			if (tab_plate)
+				tab_plate.draw(DrawArgument(position + tp));
+			const std::string raw = indices[i].name.empty()
+				? std::string("T") + std::to_string(static_cast<int>(indices[i].tab)) : indices[i].name;
+			// 2026-12-09 修"名称过长重叠"：裁剪到板宽（替代参考包 Clip）。
+			const std::string shown = clip_name(raw, 34);
 			Text tab(Text::Font::A11B, Text::Alignment::CENTER,
-			         selected ? Color::Name::WHITE : Color::Name::MINESHAFT,
-			         indices[i].name.empty() ? std::string("T") + std::to_string(static_cast<int>(indices[i].tab))
-			                                 : indices[i].name);
-			tab.draw(position + Point<int16_t>(tp.x() + 66, tp.y() + 3));
+			         selected ? Color::Name::WHITE : Color::Name::MINESHAFT, shown);
+			tab.draw(position + Point<int16_t>(tp.x() + 17, tp.y() + 3));
 			++ti;
 		}
 
-		// 二级分类：文档规定用 Item/New/Tab0(未选中) / Tab1(选中) 圆角板，
-		// 板与 rebuild_cat_buttons 的命中区 (cx,60,w×18) 同宽同位；name + count 分行。
-		int16_t cx = CELL_X0;
+		// 2026-12-09 二次校正：二级分类改固定宽 92（文档并未要求铺满整条）；贴图 1:1
+		// 不拉伸（上轮整张 34px 拉到 100+px 导致模糊）；名称 Clip 裁剪防重叠。
+		// 底对齐 kSubBot=66（选中高19/未选18）。命中区同步见 rebuild_cat_buttons。
+		constexpr int16_t SUB_W = 92, SUB_GAP = 2;
+		int16_t ri = 0;
 		for (const auto& e : indices)
 		{
 			if (e.tab != active_tab)
@@ -489,20 +550,17 @@ namespace ms
 			const std::string cat_name = e.name.empty()
 				? ("[" + std::to_string(static_cast<int>(e.cat)) + "]")
 				: e.name;
-			const int16_t w = static_cast<int16_t>(cat_name.size() * 7 + 12
-			                                        + std::to_string(e.count).size() * 6 + 24);
+			const int16_t x = static_cast<int16_t>(8 + ri * (SUB_W + SUB_GAP));
+			const int16_t h = selected ? 19 : 18;
+			const int16_t y = static_cast<int16_t>(66 - h);
 			const Texture& plate = subtab_bg[selected ? 1 : 0];
 			if (plate)
-				plate.draw(DrawArgument(position + Point<int16_t>(cx, 60), Point<int16_t>(w, 18)));
+				plate.draw(DrawArgument(position + Point<int16_t>(x, y)));
+			const std::string shown = clip_name(cat_name, SUB_W - 6);
 			Text chip(Text::Font::A11M, Text::Alignment::CENTER,
-			          selected ? Color::Name::WHITE : Color::Name::MINESHAFT, cat_name);
-			chip.draw(position + Point<int16_t>(cx + w / 2, 63));
-			Text chip_count(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::DARKGREY,
-			                std::to_string(e.count) + " items");
-			chip_count.draw(position + Point<int16_t>(cx + w / 2, 74));
-			cx = static_cast<int16_t>(cx + w + 8);
-			if (cx > PREVIEW_X - 80)
-				break;
+			          selected ? Color::Name::WHITE : Color::Name::MINESHAFT, shown);
+			chip.draw(position + Point<int16_t>(x + 17, y + (h - 12) / 2));
+			++ri;
 		}
 	}
 
@@ -544,9 +602,15 @@ namespace ms
 				const Point<int16_t> icon_pos(cell.x() + static_cast<int16_t>(CELL_W / 2 - dim.x() * scale / 2 + origin.x() * scale),
 				                              cell.y() + static_cast<int16_t>(well_cy - dim.y() * scale / 2 + origin.y() * scale));
 				icon.draw(DrawArgument(icon_pos, scale, scale));
-				// 2026-11-30：现金道具角标（商城商品均为现金道具）叠在图标格右下。
+				// 2026-12-09 修复"现金角标位置不对"：角标贴图标井右下角（井 36×36，
+				// 井中心 x=cell.x+CELL_W/2、井顶 y=cell.y+5），CashItem/0=13×13。
+				// 不是相对 icon_pos+(20,20)（图标缩放后该点飘忽）。
 				if (cash_badge.is_valid())
-					cash_badge.draw(icon_pos + Point<int16_t>(20, 20));
+				{
+					const int16_t well_x = static_cast<int16_t>(cell.x() + CELL_W / 2 - 18);
+					const int16_t well_y = static_cast<int16_t>(cell.y() + 5);
+					cash_badge.draw(Point<int16_t>(well_x + 36 - 13, well_y + 36 - 13));
+				}
 			}
 
 			// 2026-11-30 参考端：道具名用【】包裹；售价落在灰条区(y=60)。
@@ -555,29 +619,65 @@ namespace ms
 			name.draw(cell + Point<int16_t>(CELL_W / 2, 44));
 			Text price(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
 			           format_cash(row.price) + " " + Locale::text("windowcashshop.currency"));
-			price.draw(cell + Point<int16_t>(CELL_W / 2, 62));
+			// 2026-12-09 对齐参考包 DrawGrid:2890 by+kCellBox+31 = 5+36+31 = 72（旧 62 偏上）。
+			price.draw(cell + Point<int16_t>(CELL_W / 2, 72));
 
-			// 在购物车中的条目画一个角标（focus 绿点亮起）。
+			// 2026-12-09 补画"商品数量"：参考包 DrawGrid:2839-2843 在图标井右下画 xN。
+			// 旧代码完全没画 count（真机"数量位置不对"其实是缺失）。
+			if (row.count > 1)
+			{
+				const int16_t well_x = static_cast<int16_t>(cell.x() + CELL_W / 2 - 18);
+				const int16_t well_y = static_cast<int16_t>(cell.y() + 5);
+				Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT,
+				         "x" + std::to_string(row.count));
+				qty.draw(Point<int16_t>(well_x + 36, well_y + 21));
+			}
+
+			// 2026-12-09 修"绿色字重叠"：旧画 GREEN 文字"已在购物车"在 y=74 压价格(y=72)。
+			// 对照参考包 DrawGrid:2833-2838 用图标格右上小色块角标，无文字、不重叠。
 			if (std::find_if(cart.begin(), cart.end(), [&](const CartEntry& c) { return c.itemId == row.itemId; }) != cart.end())
 			{
-				Text in_cart(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::GREEN,
-				             Locale::text("windowcashshop.in_cart"));
-				in_cart.draw(cell + Point<int16_t>(CELL_W / 2, 74));
+				const int16_t wx = static_cast<int16_t>(cell.x() + CELL_W / 2 - 18);
+				const int16_t wy = static_cast<int16_t>(cell.y() + 5);
+				ColorBox(8, 8, Color::Name::BLACK, 0.85f).draw(Point<int16_t>(wx + 36 - 8, wy));
+				ColorBox(6, 6, Color::Name::GREEN, 1.0f).draw(Point<int16_t>(wx + 36 - 7, wy + 1));
 			}
 		}
 	}
 
 	void UIWindowCashShop::draw_cash_bar(float inter) const
 	{
-		std::ostringstream oss;
-		oss << Locale::text("windowcashshop.balance") << ": "
-		    << Locale::text("windowcashshop.currency") << " " << format_cash(cash[0])
-		    << "  |  " << Locale::text("windowcashshop.maple_point") << " " << format_cash(cash[1])
-		    << "  |  " << Locale::text("windowcashshop.prepaid") << " " << format_cash(cash[2]);
-		// 2026-11-30 排版修复：余额从标题栏左上(12,8)移到 footer band（WINDOW-AUDIT.md:3）。
-		// 三币种独立右对齐排在底栏，避免与左上角标题/一级tab抢位。
-		Text balance_text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::MINESHAFT, oss.str());
-		balance_text.draw(position + Point<int16_t>(CELL_X0, 466));
+		// 2026-12-08 对齐参考包 cashshopwnd.cpp:790-794 / DrawPreview:3038-3042：
+		// 底板 WndBg 已烘焙 NX / MP 两个标签与各自的凹槽（art/backgrnd.png 右下，
+		// 像素实测 NX 凹槽 x≈560..641 / MP 凹槽 x≈657..741，参考包 kCashNxRight=637、
+		// kCashMpRight=733 落在两框内），故这里只画两个右对齐数值，不再自绘标签文字。
+		// 用户 2026-12-08 拍板：只显示 NX / MP 两种，第三币种（抵用券 cash[2]）不显示。
+		// 旧实现把三币种拼成一段 LEFT 文字画在 footer(12,466)，既与烘焙凹槽错位也多出一种，
+		// 已删除。
+		// 2026-12-09 修复"点券MP内容位置不对"：数值居中到各自凹槽（真机原右对齐到框右缘、
+		// 与标签框错位）。NX 凹槽 x≈560..641 中心 600，MP x≈657..741 中心 699，y=445。
+		const int16_t kCashValueY = 445;
+		const int16_t kCashNxRight = 637, kCashMpRight = 733; // 参考包 kCashNxRight/MpRight
+		// 2026-12-09 二次校正：回参考包右对齐（居中600/699 使 7 位数被裁）。
+		char v[40];
+
+		_snprintf(v, sizeof(v), "%s", format_cash(cash[0]).c_str());
+		v[sizeof(v) - 1] = 0;
+		{
+			Text nx_text(Text::Font::A11B, Text::Alignment::RIGHT, Color::Name::MINESHAFT, v);
+			const int16_t ink_h = static_cast<int16_t>(nx_text.height() - nx_text.ink_offset());
+			nx_text.draw(position + Point<int16_t>(
+				kCashNxRight, nx_text.y_for_ink_top(static_cast<int16_t>(kCashValueY - ink_h / 2))));
+		}
+
+		_snprintf(v, sizeof(v), "%s", format_cash(cash[1]).c_str());
+		v[sizeof(v) - 1] = 0;
+		{
+			Text mp_text(Text::Font::A11B, Text::Alignment::RIGHT, Color::Name::MINESHAFT, v);
+			const int16_t ink_h = static_cast<int16_t>(mp_text.height() - mp_text.ink_offset());
+			mp_text.draw(position + Point<int16_t>(
+				kCashMpRight, mp_text.y_for_ink_top(static_cast<int16_t>(kCashValueY - ink_h / 2))));
+		}
 	}
 
 	void UIWindowCashShop::draw_preview(float inter) const
@@ -586,10 +686,15 @@ namespace ms
 		// Texture::draw 的 horizontal Range 语义是"从左右两侧各裁掉多少"（GraphicsGL.cpp:925-928），
 		// 旧代码 Range(0,182) 实际把 212 宽背景右侧裁掉 182、只剩 30px → 看起来没背景。
 		// 改为 Range(0,0) 全画（背景与预览井宽度接近，溢出可由窗口裁剪），不再误裁。
+		// 2026-12-09 修复"预览背景超出UI"：背景贴图 212 宽、预览井 182 宽，
+		// 旧 Range(0,0) 全画使背景左右各溢出 15px 盖住底框（真机明显）。
+		// 对照参考包 kPrevArtSrcX=(212-182)/2=15：Range 从左/右各裁 15 → 182 正好入井。
+		// 2026-12-09 二次校正：真机"预览区右侧超宽"——Range(15,15) 仍让梯子贴到预览列右缘，
+		// 增到 (22,22) 多裁 7px/边，确保背景完全落在预览井内、不压右侧 CART 区。
 		if (preview_bg[preview_bg_index].is_valid())
 			preview_bg[preview_bg_index].draw(
 				DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y)),
-				Range<int16_t>(0, 0), Range<int16_t>(0, 0));
+				Range<int16_t>(22, 22), Range<int16_t>(0, 0));
 
 		// 现金特效：角色脚底坐标（复用 preview_feet_art）。
 		avatar_look.draw(DrawArgument(position + Point<int16_t>(PREVIEW_X, PREVIEW_Y) + preview_feet_art()), inter);
@@ -605,7 +710,9 @@ namespace ms
 		std::ostringstream oss;
 		oss << Locale::text("windowcashshop.cart") << " " << cart.size() << "/" << CART_MAX;
 		Text cart_text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT, oss.str());
-		cart_text.draw(position + Point<int16_t>(CART_X0, CART_Y0 - 18));
+		// 2026-12-09 修复"购物车提示位置不对"：旧 CART_Y0-18=304 偏下；参考包
+		// kCartHeadY=kPlayBot+4=(PREVIEW_Y+PREVIEW_H)+4=90+165+4=259，落在 CART 标题条。
+		cart_text.draw(position + Point<int16_t>(CART_X0, PREVIEW_Y + PREVIEW_H + 4));
 
 		for (size_t i = 0; i < cart.size(); ++i)
 		{
@@ -613,9 +720,21 @@ namespace ms
 			const int16_t row = static_cast<int16_t>(i / CART_COLS);
 			const Point<int16_t> cell(position.x() + CART_X0 + col * (CART_BOX + CART_GAP),
 			                          position.y() + CART_Y0 + row * (CART_BOX + CART_GAP));
+			// 2026-12-09 修复"购物车图标无背景格+无现金角标"：对照参考包 DrawPreview:3020-3027，
+			// 每个已占槽画凹陷灰底 + 图标居中 32px + 右下现金角标。每个槽都画空底（CART_BOX×CART_BOX）。
+			ColorBox(CART_BOX, CART_BOX, Color::Name::BLACK, 0.18f).draw(cell);
 			const Texture& icon = ItemData::get(cart[i].itemId).get_icon(false);
 			if (icon.is_valid())
-				icon.draw(cell);
+			{
+				const Point<int16_t> dim = icon.get_dimensions();
+				const float scale = std::min(1.0f, 32.0f / static_cast<float>(std::max(dim.x(), dim.y()) > 0 ? std::max(dim.x(), dim.y()) : 1));
+				const Point<int16_t> origin = icon.get_origin();
+				const Point<int16_t> ip(cell.x() + static_cast<int16_t>((CART_BOX - dim.x() * scale) / 2 + origin.x() * scale),
+				                        cell.y() + static_cast<int16_t>((CART_BOX - dim.y() * scale) / 2 + origin.y() * scale));
+				icon.draw(DrawArgument(ip, scale, scale));
+				if (cash_badge.is_valid())
+					cash_badge.draw(Point<int16_t>(cell.x() + CART_BOX - 13, cell.y() + CART_BOX - 13));
+			}
 		}
 	}
 
@@ -662,6 +781,8 @@ namespace ms
 				show_item_tooltip(row.itemId);
 				if (clicked)
 				{
+					// 2026-12-09：单击即选中该商品（BUY 按钮用 selected_item_id，不再依赖 hover_slot）。
+					selected_item_id = row.itemId;
 					// 单击试穿（装备类）；双击由 UI::doubleclick 派发到 send_cursor 的另一路，
 					// 这里以连续点击同一槽判定 pin（与参考包双击语义等价）。
 					apply_try_on_item(row.itemId);
@@ -786,20 +907,24 @@ namespace ms
 			return Button::State::NORMAL;
 
 		case BT_BUY:
-			if (!visible_rows.empty())
 			{
-				const int16_t idx = scroll_offset + hover_slot;
-				if (idx < static_cast<int16_t>(visible_rows.size()))
+				// 2026-12-09 修"BUY 按钮点击没效果"：旧依赖 hover_slot（点按钮时鼠标不在格上=-1）。
+				// 改用单击记录的 selected_item_id，后备 hover_slot 命中格。
+				int32_t itemId = selected_item_id;
+				if (itemId <= 0 && hover_slot >= 0)
 				{
-					const int32_t itemId = visible_rows[static_cast<size_t>(idx)].itemId;
+					const int16_t idx = scroll_offset + hover_slot;
+					if (idx < static_cast<int16_t>(visible_rows.size()))
+						itemId = visible_rows[static_cast<size_t>(idx)].itemId;
+				}
+				if (itemId > 0)
+				{
 					CashShopWindowBuyPacket(itemId).dispatch();
 					status_message = Locale::text("windowcashshop.buying") + " " + std::to_string(itemId);
 					LOG(LOG_INFO, LOG_TAG << " BUY sent item=" << itemId);
 				}
 				else
-				{
 					status_message = Locale::text("windowcashshop.select_first");
-				}
 			}
 			return Button::State::NORMAL;
 
@@ -832,11 +957,22 @@ namespace ms
 		default:
 			if (id >= BT_INDEX0 && id < BT_INDEX_MAX)
 			{
-				const size_t i = id - BT_INDEX0;
-				if (i < indices.size())
+				// 2026-12-09 修复"分类点了没用"：id 是 TAB 序号(0..6)，但 indices 是
+				// 26 行 (tab,cat)，旧代码 indices[i] 严重错位（点皮肤却切到帽子的某个 cat）。
+				// 按出现顺序重建唯一 tab 列表（与 draw_index_tabs/apply_index 同序），取对应 tab。
+				const size_t tabIdx = id - BT_INDEX0;
+				int8_t tabs[32] = { 0 }, tabCats[32] = { 0 };
+				int16_t n = 0;
+				for (const auto& e : indices)
 				{
-					active_tab = indices[i].tab;
-					active_cat = indices[i].cat;
+					bool found = false;
+					for (int16_t k = 0; k < n; ++k) if (tabs[k] == e.tab) { found = true; break; }
+					if (!found && n < 32) { tabs[n] = e.tab; tabCats[n] = e.cat; ++n; }
+				}
+				if (tabIdx < static_cast<size_t>(n))
+				{
+					active_tab = tabs[tabIdx];
+					active_cat = tabCats[tabIdx];
 					rebuild_cat_buttons();
 					rebuild_visible_rows();
 					ensure_category_requested();

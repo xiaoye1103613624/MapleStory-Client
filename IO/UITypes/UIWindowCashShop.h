@@ -189,6 +189,8 @@ namespace ms
 		uint64_t last_click_ticks = 0;
 		// 当前鼠标悬停的网格槽（Buy 按钮购买目标），-1 表示未悬停。
 		int16_t hover_slot = -1;
+		// 2026-12-09：单击选中的商品 itemId（BUY 按钮用它，不依赖 hover——鼠标点按钮时 hover=-1）。
+		int32_t selected_item_id = 0;
 
 		// 焦点灯：PREVIEW 旁绿/红点（Fill + Border 两态都画）。
 		bool preview_focused = true;
@@ -223,6 +225,10 @@ namespace ms
 		// 二级分类 tab 改用文档规定的 UIWindow.img/Item/New/Tab0(未选中 34×18) /
 		// Tab1(选中 34×19) 圆角板；关闭钮改用 Basic.img/BtClose（live 无 close_btn）。
 		Texture subtab_bg[2];   // [0]=Tab0/0 未选中, [1]=Tab1/0 选中（文档规定分类板）
+		// 2026-12-09：右下 BUY/BUY CART 按钮贴图（Base/BtBuy|BtCart/normal）。
+		// MapleButton 因节点 origin 定位真机未显示，改用 Texture 直接画 normal 帧，坐标自控。
+		Texture bt_buy_tex;
+		Texture bt_cart_tex;
 
 		// ---------- 预览沙盒（复用 UICashShop 逻辑） ----------
 		CharLook avatar_look;
