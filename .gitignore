@@ -252,3 +252,11 @@ docs/features/**/*.diff
 /iconv_err.txt
 /owz_tools.tmp.json
 Bag.img_runtime.json
+
+# 2026-12-08: 取证临时产物（不入库）
+.owz_sid
+tools/dump_*.json
+tools/req_wave*.json
+tools/analyze_highver_drop_supplement.py
+tools/drop_supplement_candidate_mobs.txt
+tools/drop_supplement_stats.json
