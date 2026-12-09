@@ -131,7 +131,7 @@ namespace ms
 		}
 	}
 
-	void EquipTooltip::BodyLine::build(const std::string& full, Color::Name valuecolor, bool center_colon)
+	void EquipTooltip::BodyLine::build(const std::string& full, Color::Name valuecolor, bool center_colon, bool bold)
 	{
 		label = Text();
 		colon = Text();
@@ -152,22 +152,24 @@ namespace ms
 		// 数值本就是 WHITE，但走 Text::A11M 抗锯齿后最亮(233,233,233)；
 		// 标签一并改纯白后整行观感与职业行对齐。
 		const Color::Name namecolor = Color::Name::WHITE;
+		// 2026-12-08: 可选粗体（金锤子强化次数等行，A11M最亮仅233显灰）。
+		const Text::Font bodyfont = bold ? Text::Font::A11B : Text::Font::A11M;
 
 		if (pos == std::string::npos)
 		{
 			// 无冒号：居中行整串按中线摆（draw 用 CENTER 宽估）；非居中仍左对齐。
 			if (center_colon)
-				value = Text(Text::Font::A11M, Text::Alignment::CENTER, valuecolor, full);
+				value = Text(bodyfont, Text::Alignment::CENTER, valuecolor, full);
 			else
-				value = Text(Text::Font::A11M, Text::Alignment::LEFT, valuecolor, full);
+				value = Text(bodyfont, Text::Alignment::LEFT, valuecolor, full);
 			return;
 		}
 
 		const size_t cw = colon_width(full, pos);
 
-		label = Text(Text::Font::A11M, Text::Alignment::LEFT, namecolor, full.substr(0, pos));
-		colon = Text(Text::Font::A11M, Text::Alignment::LEFT, namecolor, full.substr(pos, cw));
-		value = Text(Text::Font::A11M, Text::Alignment::LEFT, valuecolor, full.substr(pos + cw));
+		label = Text(bodyfont, Text::Alignment::LEFT, namecolor, full.substr(0, pos));
+		colon = Text(bodyfont, Text::Alignment::LEFT, namecolor, full.substr(pos, cw));
+		value = Text(bodyfont, Text::Alignment::LEFT, valuecolor, full.substr(pos + cw));
 	}
 
 	// 2026-11-21 用户实拍「装备只有 ID 没有名称」根因：String/Eqp.img 无该 id 的
@@ -770,7 +772,8 @@ namespace ms
 
 					// 用户抉择：成长两行仅当 itemlevel/itemexp 任一非零时显示。
 					show_growth_preview = (preview_itemlevel > 0) || (preview_itemexp > 0);
-					req_shift_preview = show_growth_preview ? REQ_SHIFT_GROWTH : REQ_SHIFT_BASE;
+					// 2026-12-09 fix: mirror main window - growth bar removed, keep BASE.
+					req_shift_preview = REQ_SHIFT_BASE;
 					growth_level_str_preview = std::to_string(preview_itemlevel);
 					growth_exp_str_preview = std::to_string(preview_itemexp);
 					growth_exp_pct_preview = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, preview_itemexp)));
@@ -957,7 +960,13 @@ namespace ms
 
 					// 分隔线以下：冒号中轴居中（center_colon=true）；全部纯白。
 					itemid_preview.build(Locale::format("equip.label_itemid", std::to_string(item_id)), Color::Name::WHITE, true);
-					category_preview.build(Locale::format("equip.label_type", Locale::enum_text("equip.type.", equipdata.get_type())), Color::Name::WHITE, true);
+					// 2026-12-09 fix: same missing-key guard as main window.
+					const std::string rawtype_pv = equipdata.get_type();
+					const std::string localized_pv = Locale::enum_text("equip.type.", rawtype_pv);
+					const std::string category_value_pv =
+						(localized_pv.empty() || localized_pv.find("equip.type.") != std::string::npos)
+							? rawtype_pv : localized_pv;
+					category_preview.build(Locale::format("equip.label_type", category_value_pv), Color::Name::WHITE, true);
 
 
 					{
@@ -1002,7 +1011,7 @@ namespace ms
 						// 原生只显示次数；旧逻辑在 vicious>1 时拼接「上限」造成「2 上限」。
 						hammers_preview.build(
 							Locale::format("equip.label_hammers", std::to_string(equip.get_vicious())),
-							Color::Name::WHITE, true);
+							Color::Name::WHITE, true, true);
 					}
 					else
 					{
@@ -1206,7 +1215,8 @@ namespace ms
 		const int16_t itemexp = equip.get_itemexp();
 
 		show_growth = (itemlevel > 0) || (itemexp > 0);
-		req_shift = show_growth ? REQ_SHIFT_GROWTH : REQ_SHIFT_BASE;
+		// 2026-12-09 fix: growth bar removed (:2137-2139); keep BASE so no 54px blank.
+		req_shift = REQ_SHIFT_BASE;
 		growth_level_str = std::to_string(itemlevel);
 		growth_exp_str = std::to_string(itemexp);
 		growth_exp_pct = static_cast<int16_t>(std::max<int16_t>(0, std::min<int16_t>(100, itemexp)));
@@ -1411,7 +1421,13 @@ namespace ms
 
 		// 用户裁决：分隔线以下全部冒号中轴居中；inc 行全白，元信息纯白。
 		itemid.build(Locale::format("equip.label_itemid", std::to_string(item_id)), Color::Name::WHITE, true);
-		category.build(Locale::format("equip.label_type", Locale::enum_text("equip.type.", equipdata.get_type())), Color::Name::WHITE, true);
+		// 2026-12-09 fix: enum_text missing key echoes "equip.type.XXX"; fall back to raw type.
+		const std::string rawtype_main = equipdata.get_type();
+		const std::string localized_main = Locale::enum_text("equip.type.", rawtype_main);
+		const std::string category_value_main =
+			(localized_main.empty() || localized_main.find("equip.type.") != std::string::npos)
+				? rawtype_main : localized_main;
+		category.build(Locale::format("equip.label_type", category_value_main), Color::Name::WHITE, true);
 
 
 		{
@@ -1458,7 +1474,7 @@ namespace ms
 			// 原生只显示次数；禁止再拼 locale「上限」。
 			hammers.build(
 				Locale::format("equip.label_hammers", std::to_string(equip.get_vicious())),
-				Color::Name::WHITE, true);
+				Color::Name::WHITE, true, true);
 		}
 		else
 		{

@@ -122,7 +122,7 @@ namespace ms
 			}
 
 			// full = 本地化整串（「装备分类：下衣」/「STR: 3」）。
-			void build(const std::string& full, Color::Name valuecolor, bool center_colon);
+			void build(const std::string& full, Color::Name valuecolor, bool center_colon, bool bold = false);
 
 			// 2026-11-20：整串居中行（trade/owner 等短词条），含冒号整体以中线为轴。
 			void build_centered(const std::string& full, Color::Name valuecolor);
