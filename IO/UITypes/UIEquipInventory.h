@@ -167,6 +167,8 @@ namespace ms
 		void build_pet_disabled_cells();
 		// 当前宠物页是否召唤了宠物；未召唤 → 该页宠物相关格不可用（原生截图即此态）。
 		bool pet_slot_available() const;
+		// 2026-12-06 按原生两套判据：每格是否转粉(HP/MP按第1只宠,装备格按当前页该槽空)。
+		bool pet_cell_unavailable(size_t index) const;
 
 		EquipSlot::Id selected_eqslot = EquipSlot::Id::NONE;
 

@@ -114,6 +114,9 @@ namespace ms
 		}
 	};
 
+	// 2026-12-08: 删除192拾取通道(pet_loot_crc32 + PetLoot192Packet)，全链路归一到083。
+	// 083 拾取统一走 PetLootPacket(170/0xAA)，见上方 PetLootHandler:50-58。
+
 	// Opcode: PET_AUTO_POT(171 / 0xAB)
 	// PetAutoPotHandler: byte, long, int, short slot, int itemId
 	class PetAutoPotPacket : public OutPacket

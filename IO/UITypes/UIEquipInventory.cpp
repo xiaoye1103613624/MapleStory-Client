@@ -337,16 +337,13 @@ namespace ms
 			// 逐像素改色（不是平涂、不是另一张图）。判据来自运行期「当前页是否召唤
 			// 了宠物」：未召唤时宠物 HP/MP/装备/戒指×2 五格转粉，与 Angel 原生
 			// 未召唤帧逐像素一致。裁片落位 = 画布落点 + 格在 canvas 内的局部偏移。
-			if (!pet_slot_available())
+			// 2026-12-06: 按原生两套判据逐格转粉(HP/MP按第1只宠,装备格按当前页该槽空)。
+			for (size_t i = 0; i < pet_disabled_cells.size() && i < PET_TINT_CELLS.size(); i++)
 			{
-				for (size_t i = 0; i < pet_disabled_cells.size(); i++)
-				{
-					if (!pet_disabled_cells[i].is_valid())
-						continue;
-
-					const TintedRect& r = PET_TINT_CELLS[i];
-					pet_disabled_cells[i].draw(pet_origin + Point<int16_t>(r.x, r.y));
-				}
+				if (!pet_disabled_cells[i].is_valid() || !pet_cell_unavailable(i))
+					continue;
+				const TintedRect& r = PET_TINT_CELLS[i];
+				pet_disabled_cells[i].draw(pet_origin + Point<int16_t>(r.x, r.y));
 			}
 		}
 
@@ -988,6 +985,27 @@ namespace ms
 		uint8_t index = static_cast<uint8_t>(pet_tab - Buttons::BT_PET_TAB0);
 
 		return player.get_pet(index).get_itemid() > 0;
+	}
+
+	// 2026-12-06 按原生sub_801474两套判据拆格：
+	// i=0(HP)/1(MP)粉=第1只宠物未召唤(本端自动药配置未接入装备面板,保守用召唤判);
+	// i=2/3/4(装备/戒指格)粉=当前页有宠物但该BP槽未穿戴(原生0x8017ef)。
+	bool UIEquipInventory::pet_cell_unavailable(size_t cell_index) const
+	{
+		const auto& player = Stage::get().get_player();
+		if (cell_index <= 1)
+			return player.get_pet(0).get_itemid() <= 0;
+		uint8_t index = 0;
+		if (pet_tab >= Buttons::BT_PET_TAB0 && pet_tab < Buttons::BT_PET_TABE)
+			index = static_cast<uint8_t>(pet_tab - Buttons::BT_PET_TAB0);
+		if (player.get_pet(index).get_itemid() <= 0)
+			return true;
+		static const int16_t CELL_BP[3][3] = {
+			{ 14, 30, 38 }, { 21, 31, 39 }, { 29, 32, 40 }
+		};
+		const size_t k = cell_index - 2;
+		if (k >= 3 || index >= 3) return false;
+		return pet_equipped_itemid(CELL_BP[k][index]) <= 0;
 	}
 
 	bool UIEquipInventory::slot_available(EquipSlot::Id slot) const

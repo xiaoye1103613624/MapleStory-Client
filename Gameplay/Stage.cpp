@@ -500,7 +500,11 @@ namespace ms
 		if (pet_loot_cd_ > 0)
 			pet_loot_cd_ = static_cast<uint16_t>(pet_loot_cd_ > Constants::TIMESTEP
 				? pet_loot_cd_ - Constants::TIMESTEP : 0);
+		if (pet_autopot_cd_ > 0)
+			pet_autopot_cd_ = static_cast<uint16_t>(pet_autopot_cd_ > Constants::TIMESTEP
+				? pet_autopot_cd_ - Constants::TIMESTEP : 0);
 		try_pet_loot();  // 2026-11-30：装备门（ItemPouch/MesoMagnet 固定 slot）已接入，启用
+		try_pet_auto_pot(); // 2026-12-09: 宠物自动补血（HP/MP 阈值 + 绑定药水）
 
 		if (player.is_invincible())
 			return;
@@ -572,6 +576,80 @@ namespace ms
 		weather::Ground::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 		weather::Ground::get().update_ambient();
 		weather::Sway::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
+	}
+
+	void Stage::try_pet_auto_pot()
+	{
+		// 2026-12-09 照 MinMS Stage.cpp:1108-1164 实现宠物自动补血：
+		// HP/MP 低于 SysOptHpWarn/MpWarn 阈值 → 用 AutoHpPotItem/AutoMpPotItem
+		// 绑定的药水 id 从 USE 背包找槽 → 发 PET_AUTO_POT(171)。
+		// 药水绑定链本端已通（UIKeyConfig.cpp:1015-1016 / PlayerHandlers.cpp:471/492
+		// Setting.save(itemid)），本函数补上「每帧阈值判定 + 发包」这一环。
+		if (pet_autopot_cd_ > 0 || player.get_char_state() == Char::State::DIED)
+			return;
+
+		const int32_t hp_pct = static_cast<int32_t>(Setting<SysOptHpWarn>::get().load());
+		const int32_t mp_pct = static_cast<int32_t>(Setting<SysOptMpWarn>::get().load());
+		if (hp_pct <= 0 && mp_pct <= 0)
+			return;
+
+		const int32_t hp = player.get_stats().get_stat(MapleStat::Id::HP);
+		const int32_t maxhp = player.get_stats().get_stat(MapleStat::Id::MAXHP);
+		const int32_t mp = player.get_stats().get_stat(MapleStat::Id::MP);
+		const int32_t maxmp = player.get_stats().get_stat(MapleStat::Id::MAXMP);
+		auto below_alert = [](int32_t cur, int32_t max, int32_t pct) -> bool {
+			return pct > 0 && max > 0 && cur < max && cur * 100 < max * pct;
+		};
+		const bool below_hp = below_alert(hp, maxhp, hp_pct);
+		const bool below_mp = below_alert(mp, maxmp, mp_pct);
+		if (!below_hp && !below_mp)
+			return;
+
+		// s9 PetAutoPotHandler:35-42 协议=(byte,long,int,short slot,int itemId)，
+		// 服务端按 slot/itemId 直接给玩家回血，不带 pet_slot；需至少一只宠物召唤才生效。
+		bool any_pet = false;
+		for (uint8_t i = 0; i < 3; ++i)
+		{
+			const PetLook& pet = player.get_pet(i);
+			if (pet.get_itemid() > 0 && pet.get_uniqueid() > 0)
+			{
+				any_pet = true;
+				break;
+			}
+		}
+		if (!any_pet)
+			return;
+
+		const Inventory& inv = player.get_inventory();
+		auto resolve_slot = [&inv](int32_t bound_id) -> int16_t {
+			if (bound_id <= 0)
+				return 0;
+			const int16_t s = inv.find_item(InventoryType::Id::USE, bound_id);
+			return (s > 0 && inv.get_item_count(InventoryType::Id::USE, s) > 0) ? s : 0;
+		};
+		bool sent = false;
+		if (below_hp)
+		{
+			const int32_t id = static_cast<int32_t>(Setting<AutoHpPotItem>::get().load());
+			const int16_t slot = resolve_slot(id);
+			if (slot > 0)
+			{
+				PetAutoPotPacket(slot, id).dispatch();
+				sent = true;
+			}
+		}
+		if (below_mp)
+		{
+			const int32_t id = static_cast<int32_t>(Setting<AutoMpPotItem>::get().load());
+			const int16_t slot = resolve_slot(id);
+			if (slot > 0)
+			{
+				PetAutoPotPacket(slot, id).dispatch();
+				sent = true;
+			}
+		}
+		if (sent)
+			pet_autopot_cd_ = 1000; // 1s 节流，防每帧刷包；服务端权威结算血量
 	}
 
 	void Stage::try_heal_over_time()
@@ -698,66 +776,43 @@ namespace ms
 
 	void Stage::try_pet_loot()
 	{
-		// 2026-11-30 完整宠物拾取：对齐 MinMS / s9 PetLootHandler 的装备门。
-		// 服务端按固定 slot 判断宠物是否装了 ItemPouch/MesoMagnet（Character.java:5629-5643，
-		// 只看 slot 有无装备、不查道具 flag），并做 drop 类型 + 距离的最终裁决。
-		// 客户端这里只做「宠物已召唤 + 装了任一拾取袋」的辅助门，避免刷无效包；
-		// 精确拾取交给服务端权威处理。手动 Z 拾取走 PICKUP_ITEM，与本函数无关。
+		// 2026-12-09 回归 083 原生（MinMS Stage.cpp:1011-1077）：
+		// 宠物纯跟随主人，不主动走向掉落物（无 loot_target/锁/到位判定）。
+		// 每 tick 遍历 3 槽，半径内查找即发 PET_LOOT(170)；找不到再用玩家位置兜底；
+		// 命中即 return（每 tick 只捡一件）。归属/排除裁决全在服务端 PetLootHandler.java:62-96。
 		if (pet_loot_cd_ > 0)
 			return;
 
-		// s9 ItemConstants.java:373-380 宠物装备槽（wire），下行取反即 EQUIPPED key。
-		// ItemPouch: pet0=-122 pet1=-133 pet2=-141 ; MesoMagnet: pet0=-123 pet1=-134 pet2=-142
 		static constexpr int16_t ITEM_POUCH_KEY[3] = { 122, 133, 141 };
 		static constexpr int16_t MESO_MAGNET_KEY[3] = { 123, 134, 142 };
+		static constexpr int16_t SWEEP_KEY = 126;
+		static constexpr int16_t LONG_KEY = 127;
 
-		int32_t pet_uid = 0;
-		uint8_t loot_pet_index = 0; // 2026-12-06 装袋宠物index
 		for (uint8_t i = 0; i < 3; ++i)
 		{
 			const PetLook& pet = player.get_pet(i);
-			// get_pet(i) 有 itemid+uid 即服务端已下发 SpawnPet（视为已召唤）。
 			if (pet.get_itemid() <= 0 || pet.get_uniqueid() <= 0)
 				continue;
 			const bool has_pouch = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, ITEM_POUCH_KEY[i]) > 0;
 			const bool has_magnet = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, MESO_MAGNET_KEY[i]) > 0;
 			if (!has_pouch && !has_magnet)
-				continue; // 未装任何拾取袋 → 服务端必拒，不发包
-			pet_uid = static_cast<int32_t>(pet.get_uniqueid());
-			loot_pet_index = i; // 2026-12-06
-			break;
-		}
-		if (pet_uid <= 0)
-			return;
+				continue;
 
-		// 2026-12-04：改用宠物位置+半径（原 find_loot_at(playerpos) 用玩家像素bounds命中+抢手动Z门，
-		// 宠物站掉落旁但玩家不在→永远捡不到）。全局功能包 126=翼靴100 / 127=望远镜200，退化30。
-		static constexpr int16_t SWEEP_KEY = 126;
-		static constexpr int16_t LONG_KEY = 127;
-		const bool has_sweep = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, SWEEP_KEY) > 0;
-		const bool has_long = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, LONG_KEY) > 0;
-		const int16_t radius = has_long ? 200 : (has_sweep ? 100 : 30);
-		PetLook& active_pet = player.get_pet(loot_pet_index); // 2026-12-06 装袋的那只
-		Point<int16_t> petpos = active_pet.get_itemid() > 0 ? active_pet.get_position() : player.get_position();
-		MapDrops::Loot loot = drops.find_pet_loot_at(petpos, radius);
-		if (!loot.first)
-			loot = drops.find_pet_loot_at(player.get_position(), radius); // 宠物滞后兜底
-		if (!loot.first)
-			return;
+			const bool has_sweep = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, SWEEP_KEY) > 0;
+			const bool has_long = player.get_inventory().get_item_id(InventoryType::Id::EQUIPPED, LONG_KEY) > 0;
+			const int16_t radius = has_long ? 200 : (has_sweep ? 100 : 30);
 
-		// 2026-12-06: 192原生"宠物靠近掉落物"——先设目标让宠物走过去，
-		// 到位才发PetLootPacket；宠物phobj位移由Player.cpp自动MovePet上报。
-		const Point<int16_t> drop_pos = loot.second; // Loot=<oid, 掉落物坐标>
-		const Point<int16_t> pp = active_pet.get_position();
-		if (std::abs(pp.x() - drop_pos.x()) > 20 || std::abs(pp.y() - drop_pos.y()) > 40)
-		{
-			active_pet.set_loot_target(drop_pos); // 走过去，本帧不发包
-			pet_loot_cd_ = 50; // 较快再检查到位
-			return;
+			Point<int16_t> petpos = pet.get_itemid() > 0 ? pet.get_position() : player.get_position();
+			MapDrops::Loot loot = drops.find_pet_loot_at(petpos, radius);
+			if (!loot.first)
+				loot = drops.find_pet_loot_at(player.get_position(), radius); // 原生兜底
+			if (!loot.first)
+				continue;
+
+			PetLootPacket(pet.get_uniqueid(), loot.first).dispatch();
+			pet_loot_cd_ = 100; // 全局 100ms 防刷，与 MinMS PICKUP_INTERVAL_MS 对齐
+			return;             // 原生每 tick 只发一包
 		}
-		active_pet.clear_loot_target();
-		PetLootPacket(pet_uid, loot.first).dispatch();
-		pet_loot_cd_ = 100; // 与 MinMS PICKUP_INTERVAL_MS=100 对齐，防刷包
 	}
 
 	void Stage::check_touch_reactors()

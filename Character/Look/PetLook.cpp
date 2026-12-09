@@ -90,10 +90,8 @@ namespace ms
 			chatballoon.draw(absp - Point<int16_t>(0, 52));
 	}
 
-	// 2026-12-06 192宠物靠近掉落物：设目标/清目标/查询。
-	void PetLook::set_loot_target(Point<int16_t> target) { loot_target = target; has_loot_target_flag = true; }
-	void PetLook::clear_loot_target() { has_loot_target_flag = false; }
-	bool PetLook::has_loot_target() const { return has_loot_target_flag; }
+	// 2026-12-09: 删除 192 遗留的 loot_target 拾取引导——083 原生宠物不主动走向掉落物，
+	// 只做橡皮筋跟随 + 超距瞬移，拾取是「半径内查找即发包」（Stage::try_pet_loot）。
 
 	void PetLook::update(const Physics& physics, Point<int16_t> charpos, double char_hspeed)
 	{
@@ -114,33 +112,16 @@ namespace ms
 		{
 		case Stance::STAND:
 		case Stance::MOVE:
-			// 2026-12-06：有拾取目标时优先朝掉落物移动（192 WorkUpdateActive同构），与跟随互斥。
-			if (has_loot_target_flag)
-			{
-				const int16_t dx = static_cast<int16_t>(loot_target.x() - curpos.x());
-				const int16_t dy = static_cast<int16_t>(loot_target.y() - curpos.y());
-				if (std::abs(dx) <= 20 && std::abs(dy) <= 40)
-				{
-					has_loot_target_flag = false;
-					phobj.hspeed = 0.0; phobj.hforce = 0.0;
-					set_stance(Stance::STAND);
-				}
-				else
-				{
-					if (curpos.distance(loot_target) > PET_WARP_DIST)
-						set_position(loot_target.x(), loot_target.y());
-					const double loot_speed = 0.5;
-					phobj.hspeed = dx > 0 ? loot_speed : -loot_speed;
-					phobj.hforce = dx > 0 ? loot_speed * PET_DRAG : -loot_speed * PET_DRAG;
-					flip = dx > 0;
-					set_stance(Stance::MOVE);
-				}
-				phobj.type = PhysicsObject::Type::NORMAL;
-				phobj.clear_flag(PhysicsObject::Flag::NOGRAVITY);
-				physics.move_object(phobj);
-				update_animation(char_hspeed);
-				break;
-			}
+			// 2026-12-09 回归 083 原生纯跟随（MinMS PetLook.cpp:378-431），逐条对齐：
+			//  ① 无 loot_target 引导（原生宠物不主动走向掉落物）——删掉整套走过去逻辑。
+			//  ② 超距(>280)才瞬移回主人身边；否则橡皮筋跟随。
+			//  ③ LEASH 缰绳：X 或 Y 任一超 80 才追（修旧只看 X 轴、垂直落差不追）。
+			//  ④ OWNER_SPEED 位（attribute&0x01）置位且主人移动时 1:1 跟速；
+			//     否则按 cap=owner*0.45 限速（修旧 cap 死代码 + 无条件 1:1）。
+			//  ⑤ flip 语义（2026-12-09 二次纠错）：083 宠物 WZ 素材默认朝左，
+			//     DrawArgument(flip) 在 flip=true 时 xscale=-1 镜像成朝右（DrawArgument.h:34/43）。
+			//     故「向右跑→flip=true」是原生口径（MinMS PetLook.cpp:404/413/449 同此）。
+			//     上一轮误判 flip=true=朝左而改成反向 → 向右跑不镜像→倒着走，本轮改回。
 			if (curpos.distance(charpos) > PET_WARP_DIST)
 			{
 				set_position(charpos.x(), charpos.y());
@@ -156,34 +137,26 @@ namespace ms
 					cap = owner * PET_CHASE_RATIO;
 				const double hold = cap * PET_DRAG;
 				const int16_t dx = static_cast<int16_t>(charpos.x() - curpos.x());
+				const int16_t dy = static_cast<int16_t>(charpos.y() - curpos.y());
+				const bool outside_leash = std::abs(dx) > PET_LEASH || std::abs(dy) > PET_LEASH;
 
-				// 2026-12-04：原生v83(CVecCtrlPet::WorkUpdateActive@0x9c4137)速度不靠attribute，
-				// flag=0本就正常。本端照搬MinMS chase cap把宠限速45%(attribute=0时不跟主人速)
-				// 才是"恒低速"真因——本地宠默认跟随主人速度，cap逻辑保留兜底。
-				if (char_hspeed != 0.0)
+				if (follows_owner_speed() && char_hspeed != 0.0)
 				{
+					// OWNER_SPEED 宠物：1:1 跟主人速度（petspeed 任务奖励）。
 					phobj.hspeed = char_hspeed;
-					flip = char_hspeed > 0;
+					flip = char_hspeed > 0; // 原生口径(MinMS:404)：向右跑→flip=true→镜像成朝右
 					set_stance(Stance::MOVE);
 				}
-				else if (dx > PET_LEASH)
+				else if (outside_leash)
 				{
-					phobj.hspeed = cap;
-					phobj.hforce = hold;
-					flip = true;
-					set_stance(Stance::MOVE);
-				}
-				else if (dx < -PET_LEASH)
-				{
-					phobj.hspeed = -cap;
-					phobj.hforce = -hold;
-					flip = false;
+					phobj.hspeed = dx > 0 ? cap : -cap;
+					phobj.hforce = dx > 0 ? hold : -hold;
+					flip = dx > 0; // 原生口径(MinMS:413)：向右追(dx>0)→flip=true
 					set_stance(Stance::MOVE);
 				}
 				else
 				{
-					// 关键：STAND 时必须清 hspeed，否则残留速度让宠物站着还在滑行、
-					// 且 MovePet 广播 run 速度（MinMS :425-429 注释）。
+					// 缰绳内：清速度，避免 STAND 残留 hspeed 让 MovePet 广播 run。
 					phobj.hforce = 0.0;
 					phobj.hspeed = 0.0;
 					set_stance(Stance::STAND);
@@ -206,12 +179,12 @@ namespace ms
 				if (charpos.x() - curpos.x() > 50)
 				{
 					phobj.hforce = PETFLYFORCE;
-					flip = true;   // 与 MOVE 分支同约定：向右追 flip=true
+					flip = true;   // 原生口径(MinMS:449)：向右追→flip=true
 				}
 				else if (charpos.x() - curpos.x() < -50)
 				{
 					phobj.hforce = -PETFLYFORCE;
-					flip = false;
+					flip = false;  // 原生口径(MinMS:454)：向左追→flip=false
 				}
 				else
 					phobj.hforce = 0.0f;

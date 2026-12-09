@@ -926,25 +926,15 @@ namespace ms
 			// 宠物拾取（Character.java:2078 走 animation=5 + pet=true）再跟一个 slot byte。
 			// 修前用 if(available>0) read_byte else 设 looter —— 两个分支互斥，
 			// 宠物拾取时 looter 永远为空 ⇒ 掉落物直接消失而不是飞向宠物。
-			int8_t pet_slot = -1;
+			// 2026-12-07: 严格192原生 OnDropLeaveField@0x7f8810——looter取玩家phobj
+			// (CUserPool::GetUser(cid)→GetVector2D)，宠物只体现在包内pet slot字节，
+			// 不能作为动画飞行目标。读掉slot字节仅为协议对齐，不用于looter。
 			if (recv.available() > 0)
-				pet_slot = static_cast<int8_t>(recv.read_byte()); // pet slot（animation=5 才有）
+				recv.read_byte(); // pet slot（animation=5才有），协议对齐用
 
 			if (auto character = Stage::get().get_character(cid))
-			{
-				// 2026-12-06: 宠物拾取动画应飞向宠物本身（原生按pet slot取宠物phobj），
-				// 旧实现丢弃slot恒飞向玩家；有slot且该宠物已召唤则用宠物位置。
-				if (pet_slot >= 0 && pet_slot < 3)
-				{
-					const PetLook& pet = character->get_pet(static_cast<uint8_t>(pet_slot));
-					if (pet.get_itemid() > 0)
-						looter = const_cast<PhysicsObject&>(pet.get_phobj());
-					else
-						looter = character->get_phobj();
-				}
-				else
-					looter = character->get_phobj();
-			}
+				looter = character->get_phobj();
+
 
 			// 拾取反馈由服务端 SHOW_STATUS_INFO / SHOW_ITEM_GAIN_IN_CHAT 驱动，
 			// 右侧状态飘字已经显示道具名；客户端不再自发往 ChatBar 灌

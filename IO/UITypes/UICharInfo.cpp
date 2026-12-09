@@ -21,6 +21,8 @@
 
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Net/Packets/PetPackets.h"  // 2026-12-09: PetExcludeItemsPacket
+#include <algorithm>  // std::find
 #include "../../Graphics/Geometry.h"
 
 #include "../../Net/Packets/BuddyPackets.h"
@@ -1265,6 +1267,47 @@ namespace ms
 	{
 		static std::unordered_map<int32_t, std::vector<int32_t>> s_store;
 		return s_store;
+	}
+
+	bool UICharInfo::send_icon(const Icon& icon, Point<int16_t> cursor_position)
+	{
+		// 2026-12-09: 排除道具子窗可编辑——把道具图标拖进来即加入自己宠物的排除表。
+		// 原生 MinMS UIEquipInventory.cpp:486-493 是点屏添加，本端个人情报窗改为拖入。
+		// 只对 EXCLUDE 子窗激活 + 真实道具图标(itemId>0, tab!=NONE)生效，其它情况
+		// 交回基类（return true 吞掉，保持原拖拽路由不变）。
+		if (active_panel != SubPanel::EXCLUDE)
+			return true;
+		const int32_t item_id = icon.get_item_id();
+		if (item_id <= 0 || icon.get_inventory_tab() == InventoryType::Id::NONE)
+			return true;
+		const Point<int16_t> hit = icon.get_drag() ? icon.get_drag_drop_point(cursor_position) : cursor_position;
+		if (!is_in_range(hit))
+			return true;
+
+		// 目标cid必须是自己（排除表是自己的宠物设置，不能替他人设置）。
+		const Player& self = Stage::get().get_player();
+		if (target_cid != self.get_oid())
+			return true;
+		int32_t pet_uid = 0;
+		for (uint8_t i = 0; i < 3; ++i)
+		{
+			const PetLook& pet = self.get_pet(i);
+			if (pet.get_itemid() > 0 && pet.get_uniqueid() > 0)
+			{
+				pet_uid = pet.get_uniqueid();
+				break;
+			}
+		}
+		if (pet_uid <= 0)
+			return true;
+
+		std::vector<int32_t> list = excluded_items(target_cid);
+		if (std::find(list.begin(), list.end(), item_id) != list.end())
+			return true; // 已排除，不重复添加
+		list.push_back(item_id);
+		PetExcludeItemsPacket(pet_uid, list).dispatch();
+		store_excluded_items(target_cid, list); // 本地即时回显
+		return true;
 	}
 
 	void UICharInfo::draw_exclude_panel(float inter) const

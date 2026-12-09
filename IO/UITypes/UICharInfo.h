@@ -93,6 +93,8 @@ namespace ms
 
 		bool is_in_range(Point<int16_t> cursorpos) const override;
 		Cursor::State send_cursor(bool clicked, Point<int16_t> cursorpos) override;
+		// 2026-12-09: 排除道具子窗——拖入道具图标即加入自己宠物的排除列表并发包。
+		bool send_icon(const Icon& icon, Point<int16_t> cursor_position) override;
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
 
 		UIElement::Type get_type() const override;
