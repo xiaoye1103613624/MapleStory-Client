@@ -196,9 +196,10 @@ namespace ms
 		const int16_t gap = 10;
 		// 2026-12-01：对齐 UIEnterString:422-423 已修的原生语义（确定右/取消左）。
 		// 旧 ok_x 左/cancel_x 右与原生相反 → 用户「确认/取消按钮错位」。
-		// 2026-12-05: unify to OK-left/Cancel-right (match UIEnterNumber).
-		const int16_t cancel_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
-		const int16_t ok_x = static_cast<int16_t>(cancel_x - gap - btns_w);
+		// 2026-12-07: 按083原生 sub_9A7C8B/sub_9A83F6 改回【确认右/取消左】。
+		// BTOK x=W-54(right_margin=7)、BTCLOSE x=9。撤销12-05的OK-left口径。
+		const int16_t ok_x = static_cast<int16_t>(box_width() - 7 - btns_w);
+		const int16_t cancel_x = 9;
 
 		// 用 live 存在的 BtOK2 / BtCancel2 替换缺失的 BtOK4 / BtCancel4。
 		buttons[Buttons::YES] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
@@ -262,8 +263,9 @@ namespace ms
 		const int16_t btns_w = 47;
 		const int16_t right_margin = 21;
 		const int16_t gap = 10;
-		const int16_t cancel_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
-		const int16_t ok_x = static_cast<int16_t>(cancel_x - gap - btns_w);
+		// 2026-12-07: 按083改回【确认右/取消左】(BTOK W-54/BTCLOSE x=9)。
+		const int16_t ok_x = static_cast<int16_t>(box_width() - 7 - btns_w);
+		const int16_t cancel_x = 9;
 
 		buttons[Buttons::OK] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
 		buttons[Buttons::CANCEL] = std::make_unique<MapleButton>(basic["BtCancel2"], Point<int16_t>(cancel_x, by));
@@ -444,7 +446,8 @@ namespace ms
 		// 输入框走 Angel CUtilDlgEx::OnCreate_INPUT@0x9a83f6 —— BTOK x=W-54（右）、
 		// BTCLOSE x=9（左），即【确定右 / 取消左】。旧实现 ok_x 左 / cancel_x 右是
 		// INPUT1 分支（095/192 系），与目标端相反，交换之。
-		const int16_t ok_x = static_cast<int16_t>(box_width() - right_margin - btns_w);
+		// 2026-12-07: right_margin 21->7, 确认x对齐083的W-54。
+		const int16_t ok_x = static_cast<int16_t>(box_width() - 7 - btns_w);
 		const int16_t cancel_x = 9;
 
 		buttons[Buttons::OK] = std::make_unique<MapleButton>(basic["BtOK2"], Point<int16_t>(ok_x, by));
