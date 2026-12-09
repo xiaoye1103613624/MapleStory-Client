@@ -58,20 +58,8 @@ namespace ms
 			)
 		), title_pos(Point<int16_t>(344, 246)), nexon(false)
 	{
-		// 登录 BGM：优先 Newtro（高版本），缺失时回退经典 BgmUI.img/Title（BeiDou/v83）。
-		std::string login_bgm = Configuration::get().get_login_music_newtro();
-
-#ifdef USE_NX
-		// Newtro 仅在高版本 Sound002；BeiDou/v83 用经典 Title。
-		// 用 data_type() 判断，避免依赖完整 nl::audio 定义，也避开 node::data 嵌套类型歧义。
-		if (nl::nx::Sound002.resolve(login_bgm).data_type() != nl::node::type::audio
-			&& nl::nx::Sound.resolve(login_bgm).data_type() != nl::node::type::audio)
-		{
-			login_bgm = Configuration::get().get_login_music();
-		}
-#endif
-
-		Music(login_bgm).play();
+		// 2026-12-08: 192登录全移除，登录BGM固定083经典 BgmUI.img/Title（Sound根）。
+		Music(Configuration::get().get_login_music()).play();
 
 		std::string version_text = Configuration::get().get_version();
 		version = Text(Text::Font::A12B, Text::Alignment::LEFT, Color::Name::BLACK, "Ver. " + version_text);

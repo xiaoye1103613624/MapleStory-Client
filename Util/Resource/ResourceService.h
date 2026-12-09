@@ -101,6 +101,10 @@ namespace ms
 		// heavy_roots_ready() 轮询并在期间跑转圈动画。重复调用安全。
 		void start_heavy_load();
 		bool heavy_roots_ready() const noexcept;
+		// 2026-12-08 快速登录：分段ready（spin只等sound+login_img）。
+		bool sound_ready() const noexcept;
+		bool login_img_ready() const noexcept;
+		bool map_ready() const noexcept;
 
 		// 长跑内存/性能采样（debug.perf_log 开启时落盘）：Private Bytes、图集占用、
 		// 常驻根诊断（ImgSource::memory_diagnostics）、FPS。由主循环每数秒空闲帧调用。
@@ -118,6 +122,9 @@ namespace ms
 		std::unique_ptr<IDataSource> backend_;
 		std::string base_;
 		std::atomic<bool> heavy_roots_ready_{ false };
+		std::atomic<bool> sound_ready_{ false };
+		std::atomic<bool> login_img_ready_{ false };
+		std::atomic<bool> map_ready_{ false };
 		std::atomic<bool> heavy_load_started_{ false };
 
 		std::atomic<bool> prewarm_started_{ false };

@@ -120,18 +120,7 @@ namespace ms
 			else
 				UiAssetResolve::diag_once("minimap btmax", "Basic.img/BtMax missing");
 
-			// ThemePack：优先 BtClaim（比 BtHide 更易辨认），避免被当成「隐藏」钮。
-			nl::node bttheme = basic["BtClaim"];
-			if (!UiAssetResolve::usable(bttheme))
-				bttheme = basic["BtHide"];
-			if (UiAssetResolve::usable(bttheme))
-				buttons[Buttons::BT_THEME] = std::make_unique<MapleButton>(bttheme, Point<int16_t>(0, 0));
-			else
-			{
-				UiAssetResolve::diag_once("minimap bttheme", "Basic.img/BtClaim|BtHide missing");
-				buttons[Buttons::BT_THEME] = std::make_unique<AreaButton>(
-					Point<int16_t>(0, 0), Point<int16_t>(24, 12));
-			}
+			// 2026-12-08: 移除主题切换按钮（只保留083单主题，主题锁死见UiTheme::resolve）。
 
 			// NPC 列表钮：Heaven/原生 MiniMap/BtNpc。live xy UIWindow.img/MiniMap
 			// 仅有 title/MinMap/MaxMap/Min/BtMap（orange-wz 2026-11-20），无 BtNpc/
@@ -777,9 +766,7 @@ namespace ms
 		bt_min_width = btn_width(Buttons::BT_MIN);
 		bt_max_width = btn_width(Buttons::BT_MAX);
 		bt_map_width = btn_width(Buttons::BT_MAP);
-		bt_theme_width = btn_width(Buttons::BT_THEME);
-		if (bt_theme_width <= 0)
-			bt_theme_width = 25; // AreaButton 24 + gap
+		bt_theme_width = 0; // 2026-12-08: 主题切换按钮已移除，不占位。
 
 		combined_text_width = combined_text.width();
 	}

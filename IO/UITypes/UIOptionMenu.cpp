@@ -768,13 +768,7 @@ namespace ms
 				Point<int16_t>(LANG_X, LANG_Y - COMBO_H * (LANG_COUNT - i)),
 				Point<int16_t>(LANG_W + 18, COMBO_H));
 
-		// 主题下拉盒体：083 / 192 / 095(预留置灰)，点击展开三条（向上）。
-		buttons[HUD_THEME] = std::make_unique<AreaButton>(
-			Point<int16_t>(THEME_X, THEME_Y), Point<int16_t>(THEME_W + 18, COMBO_H));
-		for (uint8_t i = 0; i < THEME_COUNT; i++)
-			buttons[THEME_OPT0 + i] = std::make_unique<AreaButton>(
-				Point<int16_t>(THEME_X, THEME_Y - COMBO_H * (THEME_COUNT - i)),
-				Point<int16_t>(THEME_W + 18, COMBO_H));
+		// 2026-12-08: 移除主题切换下拉（只保留083单主题，主题锁死见UiTheme::resolve）。
 
 		// 展开条目默认置灰不激活，点盒体展开时才由 set_meta_rows 打开。
 		set_meta_rows(false, false);
@@ -888,16 +882,7 @@ namespace ms
 		draw_meta_combo(LANG_X, LANG_Y, LANG_W,
 			Locale::text(std::string(LANGUAGE_KEY) + std::to_string(language)));
 
-		// 主题标签 + 下拉盒体（083 / 192 / 095预留）。
-		Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			Locale::text("sysopt.label.theme"))
-			.draw(position + Point<int16_t>(THEME_LABEL_X, THEME_Y + 2));
-		{
-			const char* theme_key = (sysopt_hud_theme == 1)
-				? "sysopt.combo.theme.1"                 // 192
-				: "sysopt.combo.theme.0";                 // 083
-			draw_meta_combo(THEME_X, THEME_Y, THEME_W, Locale::text(theme_key));
-		}
+		// 2026-12-08: 主题标签/下拉已移除（只保留083单主题）。
 
 		UIElement::draw_buttons(inter);
 
@@ -910,9 +895,7 @@ namespace ms
 			draw_combo_list(COMBO_Y_PATH, SCREENSHOT_PATH_COUNT, SCREENSHOT_PATH_KEY, screenshot_path);
 		else if (lang_open)
 			draw_meta_list(LANG_X, LANG_Y, LANG_W, LANGUAGE_KEY, LANG_COUNT, language, 0xFF);
-		else if (theme_open)
-			draw_meta_list(THEME_X, THEME_Y, THEME_W, "sysopt.combo.theme.", THEME_COUNT,
-				sysopt_hud_theme, 2); // 095(序号2)置灰
+		// 2026-12-08: 主题列表绘制已移除。
 	}
 
 	// 下拉项文字裁剪到 maxw 像素内，超出加省略号（避免「MapleStory文件夹」等长项溢出盒体）。

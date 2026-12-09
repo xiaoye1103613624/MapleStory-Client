@@ -136,6 +136,7 @@ namespace ms
 		std::string get_create_char_mode() const;
 		// 登录链 UI 皮肤（ui.login_skin）：083 | 192（启动时一次性决定分辨率与资源）。
 		std::string get_login_skin() const;
+		bool get_fast_login() const;
 		// HTTP 补丁：是否启用（patch.enabled）。
 		bool get_patch_enabled() const;
 		// HTTP 补丁：manifest URL（patch.url）。
@@ -487,6 +488,12 @@ namespace ms
 
 	// Whether to start in full screen mode
 	// 是否以全屏启动。false 时使用下文的 window.width / window.height。
+	// 2026-12-08 快速登录：默认关（feature flag，灰度后再开）。
+	struct FastLogin : public Configuration::BoolEntry
+	{
+		FastLogin() : BoolEntry("resource.fast_login", "false") {}
+	};
+
 	struct Fullscreen : public Configuration::BoolEntry
 	{
 		Fullscreen() : BoolEntry("window.fullscreen", "false") {}

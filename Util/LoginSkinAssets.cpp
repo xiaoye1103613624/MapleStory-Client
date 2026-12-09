@@ -4,6 +4,7 @@
 #include "LoginSkinAssets.h"
 
 #include "../Configuration.h"
+#include "Resource/ImgSource.h"
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -15,7 +16,8 @@ namespace ms
 	{
 		bool use_192()
 		{
-			return Configuration::get().get_login_skin() == "192";
+			// 2026-12-08: 192登录全移除，恒false锁死083（192分支成死代码）。
+			return false;
 		}
 
 		std::string ui_img(const std::string& base)
@@ -55,6 +57,13 @@ namespace ms
 
 		nl::node map_back_node(const std::string& base)
 		{
+			// 2026-12-08 快速登录：独立5img root优先（不依赖全局Map树，不悬垂）。
+			if (Configuration::get().get_fast_login())
+			{
+				nl::node fast = ms::res::ImgSource::login_imgs_root()["Back"][base];
+				if (fast)
+					return fast;
+			}
 			// Map001/Back/<base> and Map/Back/<base> both exist; probe alias first.
 			if (use_192())
 			{
@@ -67,6 +76,13 @@ namespace ms
 
 		nl::node map_obj_node(const std::string& base)
 		{
+			// 2026-12-08 快速登录：独立5img root优先（不依赖全局Map树，不悬垂）。
+			if (Configuration::get().get_fast_login())
+			{
+				nl::node fast = ms::res::ImgSource::login_imgs_root()["Obj"][base];
+				if (fast)
+					return fast;
+			}
 			// nl::nx::Map["Obj"][<base>] (login.img scene boards).
 			if (use_192())
 			{

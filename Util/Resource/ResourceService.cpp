@@ -149,7 +149,14 @@ namespace ms
 		ImgSource::set_pump_enabled(false);
 		std::thread([]()
 		{
-			ImgSource::ensure_heavy_roots();
+			// 2026-12-08 快速登录：Sound(2s,保083 BGM)→登录5img→Map树，分段置ready。
+			ImgSource::ensure(RootId::Sound);
+			ResourceService::get().sound_ready_.store(true);
+			ImgSource::ensure_login_imgs();
+			ResourceService::get().login_img_ready_.store(true);
+			ImgSource::ensure(RootId::Map);
+			ImgSource::ensure(RootId::Map001);
+			ResourceService::get().map_ready_.store(true);
 			ResourceService::get().heavy_roots_ready_.store(true);
 		}).detach();
 	}
@@ -158,6 +165,10 @@ namespace ms
 	{
 		return heavy_roots_ready_.load();
 	}
+
+	bool ResourceService::sound_ready() const noexcept { return sound_ready_.load(); }
+	bool ResourceService::login_img_ready() const noexcept { return login_img_ready_.load(); }
+	bool ResourceService::map_ready() const noexcept { return map_ready_.load(); }
 
 	void ResourceService::ensure_game_roots()
 	{

@@ -1017,17 +1017,8 @@ namespace ms
 			}
 			else if (class_index[previous] == Classes::KINESIS)
 			{
-				std::string login_bgm = Configuration::get().get_login_music_newtro();
-
-#ifdef USE_NX
-				if (nl::nx::Sound002.resolve(login_bgm).data_type() != nl::node::type::audio
-					&& nl::nx::Sound.resolve(login_bgm).data_type() != nl::node::type::audio)
-				{
-					login_bgm = Configuration::get().get_login_music();
-				}
-#endif
-
-				Music(login_bgm).play();
+				// 2026-12-08: 192登录全移除，KINESIS路径BGM固定083经典（Sound根）。
+				Music(Configuration::get().get_login_music()).play();
 			}
 		}
 		else

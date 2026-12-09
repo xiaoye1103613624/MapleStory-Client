@@ -229,6 +229,7 @@ namespace ms
 		settings.emplace<PatchTimeoutMs>();
 		settings.emplace<PatchRetries>();
 		settings.emplace<PatchAllowSkip>();
+		settings.emplace<FastLogin>();
 		settings.emplace<Fullscreen>();
 		settings.emplace<Width>();
 		settings.emplace<Height>();
@@ -1019,8 +1020,13 @@ namespace ms
 
 	std::string Configuration::get_login_skin() const
 	{
-		std::string skin = Setting<LoginSkin>::get().load();
-		return (skin == "192") ? skin : std::string("083");
+		// 2026-12-08: 192登录全移除，恒083（封死yaml写192复活视口后门）。
+		return std::string("083");
+	}
+
+	bool Configuration::get_fast_login() const
+	{
+		return Setting<FastLogin>::get().load();
 	}
 
 	bool Configuration::get_patch_enabled() const

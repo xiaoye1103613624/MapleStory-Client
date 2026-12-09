@@ -32,6 +32,7 @@ namespace ms
 	namespace res
 	{
 		std::vector<std::unique_ptr<nl::img_file>> ImgSource::s_files;
+		std::unique_ptr<nl::img_file> ImgSource::s_login_imgs_file;
 		std::vector<ImgSource::map_slot> ImgSource::s_map_files;
 		std::vector<ImgSource::map_slot> ImgSource::s_query_files;
 		std::vector<ImgSource::entity_slot> ImgSource::s_entity_files;
@@ -198,16 +199,50 @@ namespace ms
 		{
 			// 登录背景 fallback（Map001/Back/login.img）与木牌（Map/Obj/login.img）
 			// 依赖 Map/Map001；Sound 供 Sound::init。这三根后台加载，主线程转圈等待。
+			// 2026-12-08 快速登录：Sound 优先（2s 保083 BGM），Map 树后台续载。
 			static const RootId kHeavyRoots[] = {
+				RootId::Sound,
 				RootId::Map,
-				RootId::Map001,
-				RootId::Sound
+				RootId::Map001
 			};
 			for (RootId id : kHeavyRoots)
 				ensure(id);
 			LOG(LOG_INFO, "[IMG] heavy roots loaded bound_roots=" << RootTable::bound_count());
 		}
+
 
+		// 2026-12-08 快速登录：独立预载登录必需5img（不gather全Map树，毫秒级）。
+		// 照s_query_files隔离：open_merge到独立file，不重绑全局nl::nx::Map/Map001 → 不悬垂。
+		void ImgSource::ensure_login_imgs()
+		{
+			if (s_login_imgs_file)
+				return;
+			auto it = s_dirs.find("Map");
+			if (it == s_dirs.end())
+				return;
+			// 083登录链真正必需的Map位图（相对Data/Map路径）。
+			static const char* LOGIN_IMGS[] = {
+				"Back/login.img", "Back/UI_login.img",
+				"Obj/login.img"
+			};
+			std::vector<std::pair<std::string, std::vector<char>>> bufs;
+			for (const char* rel : LOGIN_IMGS)
+			{
+				std::vector<char> buf = read_file_bulk(fs::path(it->second) / rel);
+				if (!buf.empty())
+					bufs.push_back({ rel, std::move(buf) });
+			}
+			if (bufs.empty())
+				return;
+			auto f = std::make_unique<nl::img_file>();
+			f->open_merge(std::move(bufs));
+			s_login_imgs_file = std::move(f);
+		}
+		// 返回独立登录img的root（Back/Obj子层），facade优先用；未加载返回空。
+		nl::node ImgSource::login_imgs_root()
+		{
+			return s_login_imgs_file ? s_login_imgs_file->root() : nl::node();
+		}
 		void ImgSource::ensure_remaining()
 		{
 			for (size_t i = 0; i < RootTable::SIZE; ++i)
@@ -940,6 +975,7 @@ namespace ms
 
 			std::lock_guard<std::mutex> load(s_load_mtx);
 
+			s_login_imgs_file.reset();
 			s_files.clear();
 			s_map_files.clear();
 			s_query_files.clear();

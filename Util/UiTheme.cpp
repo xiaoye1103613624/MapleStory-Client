@@ -16,9 +16,8 @@ namespace ms
 		{
 			// 策略优先级：Auto 按 192 > modern3 > classic 探测（高版本资源存在即优先）。
 			// 新增版本只需在这里加一项 + 注册策略，不再散落 if/else。
+			// 2026-12-08: 只保留083单一主题（192资源已删、Modern切换已移除）。
 			static const ThemeId kProbeOrder[] = {
-				ThemeId::StatusBar2_192,
-				ThemeId::ModernStatusBar3,
 				ThemeId::Classic083
 			};
 
@@ -50,7 +49,9 @@ namespace ms
 
 		ThemeId resolve()
 		{
-			return clamp_to_available(configured());
+			// 2026-12-08: 锁死083单一主题——无论ui.theme配置写什么，恒返回Classic083。
+			// (StatusBar3/UIWindow2等img被083现网功能复用，资源不删；仅主题选择语义锁死。)
+			return ThemeId::Classic083;
 		}
 
 		LayoutFamily layout_family()

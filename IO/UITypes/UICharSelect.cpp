@@ -258,8 +258,9 @@ namespace ms
 		}
 		else
 		{
-			// 兼容数据命名：BeiDou 的登录背景图名为 Back/login.img 而非 UI_login.img
-			nl::node map = nl::nx::Map001["Back"]["UI_login.img"];
+			// 2026-12-08 快速登录：优先facade（fast_login时命中独立5img缓存）；
+			// 兼容数据命名：BeiDou 登录背景为 Back/login.img 而非 UI_login.img。
+			nl::node map = LoginSkinAssets::map_back_node("UI_login.img");
 			if (!map)
 				map = LoginSkinAssets::map_back_node("login.img");
 			nl::node back = map["back"];

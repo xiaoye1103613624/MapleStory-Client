@@ -46,9 +46,14 @@ namespace ms
 			// init() 只同步装 UI+String（登录页主路径 <1s），这 10s 的重根由
 			// 后台线程调本方法加载，主线程期间跑转圈动画。重复调用安全。
 			static void ensure_heavy_roots();
+		// 2026-12-08: 快速登录——独立预载登录必需5img(不绑全局Map树，登录UI不悬垂)。
+		static void ensure_login_imgs();
 
 			// 懒加载：确保某根已经解析并绑定（首次访问时触发，重复调用安全）。
-			static void ensure(RootId id);
+			// 2026-12-08: 返回独立登录img的root（Back/Obj子层），未加载则空。
+		static nl::node login_imgs_root();
+
+		static void ensure(RootId id);
 
 			// 装载启动未绑的剩余根（选角/进图前调用）。重复调用安全。
 			static void ensure_remaining();
@@ -103,6 +108,8 @@ namespace ms
 			// 长跑内存稳定靠：① 单图有界 LRU（s_map_files/MAP_KEEP）② 低频根
 			// 按需延迟（ensure_remaining 跳过 s_lazy）③ GPU 图集整体有界 + 回收。
 			static std::vector<std::unique_ptr<nl::img_file>> s_files;
+		// 2026-12-08 快速登录：独立登录5img file（照s_query_files隔离，不重绑全局Map/Map001）。
+		static std::unique_ptr<nl::img_file> s_login_imgs_file;
 			// 换图单图 file 专用队列（2026-11-04 长跑内存治理）：与标准根分离，
 			// 只保留最近 MAP_KEEP 张，超出从最老端销毁——连续换图内存有界。
 			// 带 mapid：回城/折返命中近张时直接重绑，不再走磁盘读+解压。

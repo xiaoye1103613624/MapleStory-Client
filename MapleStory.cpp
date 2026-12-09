@@ -132,8 +132,16 @@ namespace ms
 		// 2026-11-30：Map/Map001/Sound 重根（~10s）改后台加载，主线程期间跑
 		// 流畅转圈动画（非黑屏/非冻结）。加载完成后再播片头、构建登录页。
 		ms::res::ResourceService::get().start_heavy_load();
+		// 2026-12-08 快速登录：fast_login开启时spin只等Sound(保083 BGM)+登录5img，
+		// Map树后台续载；关闭时走原路径等全部heavy roots（feature flag灰度）。
+		const bool fast_login = ms::Configuration::get().get_fast_login();
 		BootSplash::get().spin_until(
-			[]() { return ms::res::ResourceService::get().heavy_roots_ready(); },
+			[fast_login]() {
+				auto& rs = ms::res::ResourceService::get();
+				if (fast_login)
+					return rs.sound_ready() && rs.login_img_ready();
+				return rs.heavy_roots_ready();
+			},
 			"Loading resources...");
 		ms::res::ImgSource::set_pump_enabled(true); // 恢复（后台重根加载期间禁用）
 		ms::perf::mark("BOOT", "after_heavy_roots");
