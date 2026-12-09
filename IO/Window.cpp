@@ -436,13 +436,12 @@ namespace ms
 
 	Window::~Window()
 	{
-		if (glcontext)
-			SDL_GL_DestroyContext(glcontext);
-
-		if (glwnd)
-			SDL_DestroyWindow(glwnd);
-
-		SDL_Quit();
+		// 2026-12-07: 退出堆损坏(0xC0000374,两次dump实锤:SDL_DestroyWindow/SDL_Quit
+		// →RtlFreeHeap释放忙块)。根因=静态单例析构期SDL内部堆状态已被部分回收，
+		// 显式SDL_Quit与已销毁window/context造成重复释放。
+		// 修复:销毁后立即置空(防重复),去掉SDL_Quit——进程退出OS自动回收SDL资源。
+		if (glcontext) { SDL_GL_DestroyContext(glcontext); glcontext = nullptr; }
+		if (glwnd) { SDL_DestroyWindow(glwnd); glwnd = nullptr; }
 	}
 
 	Error Window::init()
