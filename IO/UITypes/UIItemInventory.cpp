@@ -334,7 +334,8 @@ namespace ms
 			try_maple_btn(buttons, Buttons::BT_SMALL, Item["BtSmall"], Point<int16_t>(W - 47, 4));
 			try_maple_btn(buttons, Buttons::BT_GATHER, Item["BtGather"], Point<int16_t>(W - 31, 4));
 			try_maple_btn(buttons, Buttons::BT_SORT, Item["BtSort"], Point<int16_t>(W - 31, 4));
-			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"], Point<int16_t>(bg_full_dimensions.x() - 113, 266));
+			// beidou083 OnCreate@0x81cf0e id2007 BtCashshop (495,266) 2026-12-08 align dx=-5.
+			try_maple_btn(buttons, Buttons::BT_CASHSHOP, Item["BtCashshop"], Point<int16_t>(495, 266));
 			// 2026-11-30 收纳背包入口：改用参考包原生素材 UI["Bag.img"]["BtOreBag"] 四态 MapleButton。
 			// 依据：E:\MXD\扩展改动\收纳背包\client\storagebag.cpp:1157-1183 —— 原生注入按钮资源
 			//   = UIWindow.img/Bag/BtOreBag，窗口内位置 (97,6)，为 BtFull (125,6) 左边一格、间距 28px。
@@ -406,7 +407,7 @@ namespace ms
 			nl::node basic = nl::nx::UI["Basic.img"];
 			nl::node hscr_enabled = basic["HScr5"]["enabled"];
 			nl::node hscr_disabled = basic["HScr5"]["disabled"];
-			const int16_t cash_x = bg_full_dimensions.x() - 113;
+			const int16_t cash_x = 495;
 			const int16_t cash_y = 266;
 			const int16_t cash_h = 18;    // Item/BtCashshop normal 实测
 			const int16_t arrow_w = 13;   // HScr5/enabled/prev0|next0 实测
@@ -2023,14 +2024,8 @@ namespace ms
 	{
 		const Player& player = Stage::get().get_player();
 		const CharStats& stats = player.get_stats();
-		const CharLook& look = player.get_look();
-		const bool alerted = look.get_alerted();
-
-		if (alerted)
-		{
-			UI::get().emplace<UIOk>(Locale::text("uiiteminventory.alerted"), [](bool) {});
-			return false;
-		}
+		// 2026-12-08: 移除换装锁——放技能/被攻击后的5秒警戒不再拦截换装。
+		// 保留CharLook警戒动画(CharLook.cpp:247)，此处仅去掉换装拦截。
 
 		const int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIP, slot);
 		const EquipData& equipdata = EquipData::get(item_id);
@@ -2339,7 +2334,7 @@ namespace ms
 		place(Buttons::BT_BAG, Point<int16_t>(W - 76, 4));
 
 		// "扩充道具栏" (BtCashshop) exists only in the expanded frame, bottom-right.
-		place(Buttons::BT_CASHSHOP, Point<int16_t>(bg_full_dimensions.x() - 113, 266));
+		place(Buttons::BT_CASHSHOP, Point<int16_t>(495, 266));
 
 		set_act(Buttons::BT_FULL, !full_enabled);
 		set_act(Buttons::BT_SMALL, full_enabled);

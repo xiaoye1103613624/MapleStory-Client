@@ -571,12 +571,14 @@ namespace ms
 							{
 								// v83 F(33 键) action 26 = FAMILY 学院（家族）窗。
 								// KeyAction.h:55 `MEDALS // FAMILY (v83)` 为编号错位实证。
-								// 开窗前照刷新钮语义请求一次（s9 回 95 FAMILY_INFO_RESULT
-								// 回灌活动窗；登录数据层已有，双保险）。
+								// 2026-12-08 对齐 beidou083：删去开窗前的 OpenFamilyPacket() 发包。
+								// 依据：083 UI_Open case29@0xa06262 全程零 send/packet；s9 登录时
+								// PlayerLoggedinHandler:475/482/485 已推 FAMILY_INFO_RESULT，
+								// FamilyInfoHandler:324 落常驻 FamilyModel，UIFamily ctor:145
+								// refresh_from_model() 开窗自取——客户端完全自足，无需再请求。
 								if (!require_usable("Family", UiAssetResolve::window("Family")))
 									break;
 
-								OpenFamilyPacket().dispatch();
 								auto fam = UI::get().get_element<UIFamily>();
 								if (!fam)
 									fam = UI::get().emplace<UIFamily>();

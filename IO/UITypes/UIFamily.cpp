@@ -111,7 +111,9 @@ namespace ms
 		};
 		// 落位 = academy_top/priv_3x 实测行带；IMG Family 子树橙色-wz 复核 2026-11-20。
 		put(BtClose, "BtClose", static_cast<int16_t>(dimension.x() - 21), 5);
-		put(BtOK, "BtOK", 92, static_cast<int16_t>(dimension.y() - 26));
+		// beidou083 OnCreate@0x808a11 id1000 BtOK 权威 (93,368)；本端原 (92,366) dx=-1/dy=-2，
+		// 2026-12-08 组件定位审计对齐（同窗其余按钮 a4/a5=top-left 语义已逐值验证）。
+		put(BtOK, "BtOK", 93, 368);
 		// 四源深核 2026-11-24：Angel OnCreate@0x80862b 原生 BtTree(164,77)。
 		// 旧 BtTree(166,76) 与 BtPrecept(160,76) 只差 6px 重叠，点树入口弹成箴言框。
 		put(BtTree, "BtTree", 164, 77);
@@ -125,7 +127,8 @@ namespace ms
 		// 旧 BtPrecept(160,76) 压在 BtTree 上 → 按原生坐标归位。
 		put(BtJunior, "BtJuniorEntry", 95, 77);
 		put(BtPrecept, "BtFamilyPrecept", 209, 55);
-		put(BtSpecial, "BtSpecial", 150, 322);
+		// beidou083 OnCreate@0x808988 id2004 BtSpecial 权威 (152,322)；本端原 (150,322) dx=-2。
+		put(BtSpecial, "BtSpecial", 152, 322);
 
 		// 2026-12-02 A9：RightIcon 特权图标 5 帧（live WZ 复核存在）。
 		if (nl::node ri = root["RightIcon"])

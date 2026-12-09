@@ -216,7 +216,9 @@ namespace ms
 #pragma endregion
 
 #pragma region RightWindow
-		right_window_adj = Point<int16_t>(backgrnd_dim.x(), 0);
+		// 2026-12-06: 原生CUIUserInfo::OnCreate固定偏移+270(Angel083 0x8ff269/0x8ff1ff;192 +271),
+		// 不再绑背景图宽度(仅当backgrnd宽恰≈270时偶然对上)。
+		right_window_adj = Point<int16_t>(270, 0);
 
 		/// Item
 		nl::node item = UserInfo["item"];
