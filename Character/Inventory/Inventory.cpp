@@ -112,6 +112,9 @@ namespace ms
 	{
 		slotmaxima[type] = slotmax;
 	}
+	// 2026-12-07: 服务端下发的背包cap。
+	void Inventory::set_slot_cap(uint8_t cap) { slot_cap = cap > 0 ? cap : 96; }
+	uint8_t Inventory::get_slot_cap() const { return slot_cap; }
 
 	void Inventory::add_item(InventoryType::Id invtype, int16_t slot, int32_t item_id, bool cash, int64_t expire, uint16_t count, const std::string& owner, int16_t flags, int64_t cash_id)
 	{

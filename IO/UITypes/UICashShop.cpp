@@ -1878,7 +1878,9 @@ void UICashShop::draw_icon_in_slot(const Texture& icon, Point<int16_t> slot_pos,
 		if (idx < 4)
 		{
 			const InventoryType::Id type = static_cast<InventoryType::Id>(idx + 1); // 1..4
-			return static_cast<int32_t>(Stage::get().get_player().get_inventory().get_slotmax(type)) + 4 <= 96; // 2026-12-03 服务端inventory_slot_limit=96
+			// 2026-12-07: cap改读服务端下发(inventory_slot_limit)，无数据兜底96；不再写死96。
+			const uint8_t cap = Stage::get().get_player().get_inventory().get_slot_cap();
+			return static_cast<int32_t>(Stage::get().get_player().get_inventory().get_slotmax(type)) + 4 <= static_cast<int32_t>(cap);
 		}
 		return static_cast<int32_t>(UIStateCashShop::cash_storage_slots) + 4 <= 48; // 2026-12-04 原生EnableExTrunkButton@0x4b16b5上限48
 	}

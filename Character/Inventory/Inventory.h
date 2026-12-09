@@ -64,6 +64,9 @@ namespace ms
 		void set_meso(int64_t meso);
 		// Set the number of slots for a given inventory
 		void set_slotmax(InventoryType::Id type, uint8_t value);
+		// 2026-12-07: 服务端下发的背包单栏cap(inventory_slot_limit,兜底96)。
+		void set_slot_cap(uint8_t cap);
+		uint8_t get_slot_cap() const;
 
 		// Modify the inventory with info from a packet
 		void modify(InventoryType::Id type, int16_t pos, int8_t mode, int16_t arg, Movement movement);
@@ -145,6 +148,7 @@ namespace ms
 
 		EnumMap<EquipStat::Id, uint16_t> totalstats;
 		EnumMap<InventoryType::Id, uint8_t> slotmaxima;
+		uint8_t slot_cap = 96; // 2026-12-07 兜底96
 		int64_t meso;
 		int16_t bulletslot;
 	};
