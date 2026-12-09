@@ -274,9 +274,13 @@ namespace ms
 			const int16_t row_bottom = static_cast<int16_t>(vline + 2);
 			const int16_t band_top = top.height() - 1;
 			const int16_t band_bottom = static_cast<int16_t>(band_top + height - TEXT_SLACK);
-			// 可视带用「行基线」判（绘制 Range 按基线裁），不可用墨迹顶，否则首行被误删。
+			// 2026-12-09 083对照 P1：可见判据与 send_cursor 命中严格同源——
+			// 都用「基线在带内 + 真实高度 hit_h 不越下界」。原生绘制(sub_9A3E9F:9a3f8c)
+			// 与命中(sub_9ABEBD:9abf23/9abf67)统一用 elem[28]-offset 与 elem[36]，
+			// 旧实现 draw 用 ls、hit 用 hit_h，跨行标签会出现「画得出但点不到」窄带。
+			const int16_t hit_h = static_cast<int16_t>(std::max<int16_t>(ls, c.size.y()));
 			const bool visible = !show_slider
-				|| (vline >= band_top && vline + ls <= band_bottom);
+				|| (vline >= band_top && vline + hit_h <= band_bottom);
 
 			if (visible && c.size.x() > 0)
 			{
@@ -671,9 +675,40 @@ namespace ms
 			for (size_t i = 0; i < simple_choices.size(); ++i)
 			{
 				const SimpleChoice& c = simple_choices[i];
+				// 2026-12-09 083对照 P1：优先用逐物理行命中片段（折行选项每行独立命中）。
+				// 原生 sub_9ABEBD 命中 Y=[elem[28]-offset, elem[28]+elem[36]-offset)，
+				// X 右界 +8（0x9abf46）。无 hit_lines 时退回整段 box 保持旧行为。
+				if (!c.hit_lines.empty())
+				{
+					for (const SimpleChoice::HitLine& hl : c.hit_lines)
+					{
+						const int16_t vline = static_cast<int16_t>(text_draw_y + hl.y - scroll);
+						const int16_t y = static_cast<int16_t>(vline - bt);
+						const int16_t y2 = static_cast<int16_t>(y + ls);
+						// 可视带判与单行同构：基线在带内且墨迹行框不越下界。
+						if (show_slider && (vline < band_top || vline + ls > band_bottom))
+							continue;
+						Rectangle<int16_t> box(
+							TEXT_X + hl.x,
+							TEXT_X + hl.x + hl.w + 8,
+							y,
+							y2);
+						if (box.contains(cursor_relative))
+						{
+							simple_selected = static_cast<int32_t>(i);
+							if (clicked)
+							{
+								deactivate();
+								NpcTalkMorePacket(c.selection).dispatch();
+								LOG(LOG_DEBUG, "UINpcTalk: SENDSIMPLE click sel=" << c.selection);
+							}
+							return Cursor::State::CANCLICK;
+						}
+					}
+					continue;
+				}
+
 				// 行基线位置：与绘制 Range 同一坐标系（band_top/band_bottom 也按基线裁）。
-				// 可视带必须用「基线」判，不能用墨迹顶——否则 TEXT_Y_PAD(7) < bt(~10)
-				// 时首行墨迹顶落在 band_top 之上被误删，首行选项直接点不到。
 				const int16_t vline = static_cast<int16_t>(text_draw_y + c.pos.y() - scroll);
 				const int16_t y = static_cast<int16_t>(vline - bt);  // 墨迹顶 = 命中框上沿
 				// 2026-12-05：命中框高度用标签真实高度c.size.y()（layout_simple_choices:1274量出），
@@ -1050,7 +1085,14 @@ namespace ms
 		// 展开为「#c」色标 + 十进制数，LayoutBuilder 对 #c 仍 ORANGE+skip+=2。
 		replace_named('c', [](const std::string& body, std::string& out) {
 			if (body.empty())
-				return false;
+			{
+				// 2026-12-09 083对照 P2：裸 #c 不是占位符，是色标（原生 case'c'
+				// sub_A2858C 是持有数占位符，裸 c 由色标路径渲染）。旧实现 return false
+				// → replace_named 把 "#c...#" 整段删除，连色标一起吞掉。保留 #c 让
+				// LayoutBuilder 继续按色标处理（GraphicsGL.cpp:1080-1085 case'c'）。
+				out = "#c";
+				return true;
+			}
 			try
 			{
 				const int32_t id = std::stoi(body);
@@ -1277,6 +1319,49 @@ namespace ms
 			// （npc/2040030.js 的「我的宠物变成了玩偶\r\n请帮我让它再次活动起来！」），
 			// 写死一行高会让下半截点不到。
 			c.size = Point<int16_t>(label.width(), label.height());
+
+			// 2026-12-09 083对照 P1：按正文真实折行结果逐物理行记命中片段。
+			// position_of 是「字节 pos 落在哪一行」的权威接口（Text.cpp:226-245），
+			// 用它在 [first,last) 上采样，按基线 y 归并成若干 (x,w) 段。
+			// 这样折行选项第二行回到 TEXT_X 起笔的部分也能点到，对齐原生
+			// sub_9A2D01 的跨行合成单逻辑项 + 每行独立命中。
+			c.hit_lines.clear();
+			if (c.last > c.first)
+			{
+				const size_t N = c.last - c.first;
+				// 逐字节采样即可（标签通常几十字节）：记录每行的 x 最小/最大。
+				// y 用基线；宽度是最大 x - 最小 x + 1，另加字宽兜底（advance 跨度）。
+				struct Acc { int16_t minx; int16_t maxx; int16_t y; };
+				std::vector<Acc> accs;
+				for (size_t k = 0; k < N; ++k)
+				{
+					const size_t bp = c.first + k;
+					const Point<int16_t> p = body.position_of(bp);
+					// position_of 对落在行外的字节（\r\n、令牌残片）返回 (0,0) 哨兵；
+					// 真实行的基线 y 初值就是 linespace(>0)，故 (0,0) 必是哨兵，跳过。
+					if (p.x() == 0 && p.y() == 0)
+						continue;
+					const int16_t ay = p.y();
+					Acc* acc = nullptr;
+					for (Acc& a : accs)
+						if (a.y == ay) { acc = &a; break; }
+					if (!acc)
+					{
+						accs.push_back(Acc{ p.x(), p.x(), ay });
+						acc = &accs.back();
+					}
+					if (p.x() < acc->minx) acc->minx = p.x();
+					if (p.x() > acc->maxx) acc->maxx = p.x();
+				}
+				// A12M 的 CJK 字形推进约 12px（行距 18、宋体 12 号）；作为末字宽兜底。
+				const int16_t glyphw = 12;
+				for (const Acc& a : accs)
+				{
+					const int16_t w = static_cast<int16_t>(
+						std::max<int16_t>(static_cast<int16_t>(a.maxx - a.minx + glyphw), glyphw));
+					c.hit_lines.push_back(SimpleChoice::HitLine{ a.minx, a.y, w });
+				}
+			}
 		}
 	}
 
@@ -1367,6 +1452,11 @@ namespace ms
 
 		timestep = 0;
 		formatted_text_pos = 0;
+		// 2026-12-09 083对照 P0：换对话必须把滚动偏移归零。原生每次对话初始化
+		// sub_9AC552 清 this[144]/[140]（:9ac59e/:9ac5a4/:9ac5aa）、sub_746DFF 清 :0x746e82。
+		// 旧实现 offset 只在构造 :85 初始化一次，上一句滚过后下一句正文按旧偏移上移、
+		// 而 slider 每次重建 row=0（:1480）→ 内容/滑块错位。此处归零使两者同源。
+		offset = 0;
 		formatted_text = format_text(tx, npcid);
 		// 大写 #E/#I/#S/#K 已在 format_text 内、strip_simple_choices 之前剥除，
 		// 保证选项字节偏移与布局字符串同源（此处不可再 erase，否则偏移错位）。

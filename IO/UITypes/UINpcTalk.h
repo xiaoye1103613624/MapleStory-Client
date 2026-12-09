@@ -291,6 +291,17 @@ namespace ms
 			// 由 layout_simple_choices() 从正文布局反取（相对正文绘制原点）
 			Point<int16_t> pos;
 			Point<int16_t> size;
+			// 2026-12-09 083对照：标签在正文里折行时，每行一个命中片段。
+			// 原生 sub_9A2D01 把跨行标签合成单逻辑项、每行按 elem[28]/[36] 单独命中；
+			// 单一 pos/size 会让折行后第二行左半（回到 TEXT_X 起笔）点不到。
+			// x/y 为窗内相对正文绘制原点，w 为该物理行上标签覆盖的像素宽。
+			struct HitLine
+			{
+				int16_t x;
+				int16_t y;   // 基线
+				int16_t w;
+			};
+			std::vector<HitLine> hit_lines;
 		};
 		std::vector<SimpleChoice> simple_choices;
 		// SENDSIMPLE 当前高亮项（键盘/悬停）。IDA CUtilDlgEx::OnButtonClicked
