@@ -90,6 +90,32 @@ namespace ms
 
 			std::string key = trim(t.substr(0, eq));
 			std::string val = trim(t.substr(eq + 1));
+			// 2026-12-08: 把文案里的字面 \n / \\n 解码为真实换行(0x0A)。
+			// 此前 Locale 原样返回，Text 层只认真实控制字符，导致弹窗显示反斜杠+n。
+			// UINotice(:70-76)与GraphicsGL(:1321-1333)已支持真实换行，此处一处修复全仓文案。
+			{
+				std::string decoded;
+				decoded.reserve(val.size());
+				for (size_t i = 0; i < val.size(); ++i)
+				{
+					if (val[i] == '\\')
+					{
+						size_t j = i;
+						while (j < val.size() && val[j] == '\\') ++j;
+						if (j < val.size() && val[j] == 'n')
+						{
+							decoded.push_back('\n');
+							i = j; // 吞掉整串反斜杠与 n
+							continue;
+						}
+						for (size_t k = i; k < j; ++k) decoded.push_back(val[k]);
+						i = j - 1;
+						continue;
+					}
+					decoded.push_back(val[i]);
+				}
+				val = std::move(decoded);
+			}
 			if (!key.empty())
 				out[key] = val;
 		}
