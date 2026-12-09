@@ -606,6 +606,14 @@ namespace ms
 		if (has_cooldown(move.get_id()))
 			return SpecialMove::ForbidReason::FBR_COOLDOWN;
 
+		// 2026-12-07: 瞬移属地面位移技——空中(跳起/ladder/rope)禁放。
+		// 原生技能入口 sub_94DAC6@0x94dd98/sub_94DF9B@0x94e00f 先过状态门。
+		if (SkillId::is_teleport(move.get_id())
+			&& (!phobj.onground
+				|| state == Char::State::LADDER
+				|| state == Char::State::ROPE))
+			return SpecialMove::ForbidReason::FBR_OTHER;
+
 		// MinMS Player::can_use：二段跳仅空中且本段离地未用过；地上按键直接拒，
 		// 避免仍发 USE_SKILL(91) 扣 MP / 被服务端拒包却本地零位移。
 		{

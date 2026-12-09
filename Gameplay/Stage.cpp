@@ -451,7 +451,9 @@ namespace ms
 		portals.update(player.get_position());
 		camera.update(player.get_position());
 
-		if (!player.is_climbing() && !player.is_sitting() && !player.is_attacking())
+		// 2026-12-08: 攀爬抓取门放宽——原生上升/跳跃/下落中按上均可抓攀爬物，
+		// 去掉 is_attacking 限制；保留 !is_sitting（坐着不抓）。
+		if (!player.is_climbing() && !player.is_sitting())
 		{
 			if (player.is_key_down(KeyAction::Id::UP) && !player.is_key_down(KeyAction::Id::DOWN))
 				check_ladders(true);
@@ -749,7 +751,11 @@ namespace ms
 
 	void Stage::check_ladders(bool up)
 	{
-		if (!player.can_climb() || player.is_climbing() || player.is_attacking())
+		// 2026-12-08 083原生(Angel WorkUpdateActive@0x9cbefb + IsAbleToClimbLadderOrRope@0x9cc7e6)：
+		// 原生只排除一次性动作(死亡/变身)，无1s冷却门、不排除攻击/跳跃/下落态；
+		// 上升(vy<0)与下降(vy>0)途中命中攀爬物均可按上抓住。
+		// 故去掉 !can_climb() 与 is_attacking() 门，只保留"已在绳上"不入。
+		if (player.is_climbing())
 			return;
 
 		Optional<const Ladder> ladder = mapinfo.findladder(player.get_position(), up);

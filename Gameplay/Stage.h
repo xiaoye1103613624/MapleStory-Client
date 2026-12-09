@@ -138,9 +138,15 @@ namespace ms
 		void check_touch_reactors();
 		/// 自然回血/回蓝：累计 TIMESTEP 满 10s 发 HEAL_OVER_TIME(89)。
 		void try_heal_over_time();
+		/// 宠物自动补血（MinMS Stage.cpp:1108-1164）：HP/MP 低于警报阈值时，
+		/// 用绑定的药水 id 从 USE 背包找槽发 PET_AUTO_POT(171)。
+		void try_pet_auto_pot();
 		int32_t touching_reactor_oid = 0;
 		uint16_t hot_accum_ms = 0;
+		uint16_t pet_autopot_cd_ = 0; // 自动补血节流（ms），防每帧刷包
 		/// 宠物自动拾取节流（ms），与 MinMS PICKUP_INTERVAL_MS=100 对齐。
+		/// 2026-12-09: 回归 083 原生纯「半径内查找即发包」；删除 192 遗留的
+		/// per-drop 3s 去重与逐宠拾取锁，宠物不再主动走向掉落物。
 		uint16_t pet_loot_cd_ = 0;
 
 		enum State

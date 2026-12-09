@@ -157,9 +157,10 @@ namespace ms
 
 	bool Ladder::felloff(int16_t y, bool downwards) const
 	{
-		int16_t dy = downwards ? y + 5 : y - 5;
-
-		return dy > y2 || y + 5 < y1;
+		// 2026-12-08 083原生(Angel WorkUpdateActiveLadderOrRope@0x9cc627)：
+		// 到达顶端(y1)时钳制在顶端、不脱落；只有越过底端(y2)才掉下。
+		// 原生上端分支 v3=y1-5 写回y，下端 v3=y2+1 写回y，均非FALL。
+		return y + 5 > y2;
 	}
 
 	int16_t Ladder::get_x() const

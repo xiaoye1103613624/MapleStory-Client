@@ -416,7 +416,16 @@ namespace ms
 		bool downwards = player.is_key_down(KeyAction::Id::DOWN);
 		auto ladder = player.get_ladder();
 
-		if (ladder && ladder->felloff(y, downwards))
+		if (!ladder)
+			return;
+		// 2026-12-08 083原生：爬到顶端钳制在y1(等价原生y1-5)，清上爬速度、保持攀爬态，
+		// 不再因越过顶端而FALL；只有越过底端才脱落。
+		if (y < ladder->get_y1() + 5 && !downwards)
+		{
+			player.get_phobj().set_y(ladder->get_y1() + 5);
+			player.get_phobj().vspeed = 0.0;
+		}
+		else if (ladder->felloff(y, downwards))
 			cancel_ladder(player);
 	}
 
