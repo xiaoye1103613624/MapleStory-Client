@@ -3634,15 +3634,46 @@ UIElement::Type UIBook::get_type() const { return TYPE; }
 
 UIQuestAlarm::UIQuestAlarm()
 	: tip_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW, "") {
-	update_screen(Constants::Constants::get().get_viewwidth(), Constants::Constants::get().get_viewheight());
-	has_assets = load_window_bg("QuestAlarm", backgrnd, dimension);
-	if (has_assets)
-		dimension = backgrnd.get_dimensions();
-	else
+	// 原生 QuestAlarm 没有单一 backgrnd，只有 max/center/bottom/min 四段
+	// （orange-wz 10012 实测 UIWindow.img/QuestAlarm 子节点）。
+	// 逐段加载，按内容行数拼背景，取代旧的 load_window_bg 只取 backgrndmin 一张。
+#ifdef USE_NX
+	nl::node root = UiAssetResolve::window("QuestAlarm");
+	if (UiAssetResolve::usable(root)) {
+		auto load_seg = [](nl::node src) -> Texture {
+			return UiAssetResolve::usable(src) ? Texture(src) : Texture();
+		};
+		bg_max = load_seg(root["backgrndmax"]);
+		bg_center = load_seg(root["backgrndcenter"]);
+		bg_bottom = load_seg(root["backgrndbottom"]);
+		bg_min = load_seg(root["backgrndmin"]);
+	}
+	// 原生标题栏控件（四态精灵 → Button 控件，与 sub_887EE8 按钮 ID 对齐）：
+	// BtAuto(21x12) → BT_AUTO_ON/OFF，BtQ 图标 → BT_OPEN_QUESTLOG，
+	// Basic.img/BtMin → BT_MINIMIZE，BtClose2 → BT_CLOSE。
+	{
+		// 标题左侧小图标用 normal/0 贴图作装饰（BtQ 同时充当 2008 开窗按钮的视觉）。
+		nl::node qicon = root["BtQ"]["normal"]["0"];
+		if (UiAssetResolve::usable(qicon))
+			title_icon = Texture(qicon);
+		nl::node basic = nl::nx::UI["Basic.img"];
+		// 原生按钮 ID 2000/2001 共用一张 BtAuto 精灵，靠 state 区分开/关。
+		try_maple_btn(buttons, BT_AUTO_ON, root["BtAuto"], Point<int16_t>(135, 5), "QuestAlarm");
+		try_maple_btn(buttons, BT_OPEN_QUESTLOG, root["BtQ"], Point<int16_t>(3, 4), "QuestAlarm");
+		try_maple_btn(buttons, BT_MINIMIZE, basic["BtMin"], Point<int16_t>(195, 4), "QuestAlarm");
+		nl::node close_n = basic["BtClose2"] ? basic["BtClose2"] : basic["BtClose"];
+		try_maple_btn(buttons, BT_CLOSE, close_n, Point<int16_t>(209, 4), "QuestAlarm");
+	}
+#endif
+	// 四段至少要有 max/min 之一才算有资源；缺则保留空壳（与旧行为一致）。
+	has_assets = static_cast<bool>(bg_max) || static_cast<bool>(bg_min)
+		|| static_cast<bool>(bg_center) || static_cast<bool>(bg_bottom);
+	if (!has_assets)
 	{
 		LOG(LOG_WARN, "UIQuestAlarm: missing QuestAlarm skin — SoftKey shell 预留");
 		active = false;
 	}
+	update_screen(Constants::Constants::get().get_viewwidth(), Constants::Constants::get().get_viewheight());
 }
 void UIQuestAlarm::set_tip(const std::string& tip) { tip_label.change_text(tip); }
 void UIQuestAlarm::push_progress(const std::string& tip)
@@ -3660,6 +3691,68 @@ void UIQuestAlarm::push_progress(const std::string& tip)
 	progress_slots.push_back(std::move(s));
 	LOG(LOG_DEBUG, "UIQuestAlarm: push_progress slots=" << progress_slots.size());
 }
+void UIQuestAlarm::add_tracked(int16_t qid)
+{
+	// 原生 detail 2005 登记：加入追踪列表。本端零协议——只加入会话内 local_tracked，
+	// 并从 excluded 移除（若之前排除过）。服务端 QuestLog 不受影响，不臆造发包。
+	if (qid <= 0)
+		return;
+	excluded.erase(qid);
+	local_tracked.insert(qid);
+	update_screen(Constants::Constants::get().get_viewwidth(),
+		Constants::Constants::get().get_viewheight());
+}
+void UIQuestAlarm::remove_tracked(int16_t qid)
+{
+	// 原生 2002-2006 排除：从追踪列表移除并记入 excluded（防止服务端进行中任务再次出现）。
+	// 本端零协议——只改会话内集合，服务端任务本身保留。
+	if (qid <= 0)
+		return;
+	local_tracked.erase(qid);
+	excluded.insert(qid);
+	update_screen(Constants::Constants::get().get_viewwidth(),
+		Constants::Constants::get().get_viewheight());
+}
+std::vector<int16_t> UIQuestAlarm::tracked_quests() const
+{
+	// 原生 CUIQuestAlarm = 已登记任务追踪面板（Draw@0x885eb8 遍历 this+364 的任务数组，
+	// 每个显示任务名/完成条件/进度%；detail 2005 登记、2002-2006 排除）。
+	// 本端追踪列表 = 服务端进行中任务 ∪ 本地登记(local_tracked) − 排除(excluded)，
+	// 真实名过滤，最多 MAX_SLOTS 条，避免面板过高。
+	std::vector<int16_t> out;
+	const auto& started = Stage::get().get_player().get_quests().get_started();
+	for (const auto& kv : started)
+	{
+		if (excluded.count(kv.first))
+			continue;
+		const QuestData& qd = QuestData::get(kv.first);
+		if (qd && qd.has_real_name())
+			out.push_back(kv.first);
+	}
+	// 本地登记但不在服务端进行中的任务（原生登记列表可含非进行中任务）。
+	for (int16_t qid : local_tracked)
+	{
+		if (excluded.count(qid))
+			continue;
+		if (std::find(out.begin(), out.end(), qid) != out.end())
+			continue;
+		const QuestData& qd = QuestData::get(qid);
+		if (qd && qd.has_real_name())
+			out.push_back(qid);
+	}
+	if (out.size() > MAX_SLOTS)
+		out.resize(MAX_SLOTS);
+	return out;
+}
+int16_t UIQuestAlarm::content_rows() const
+{
+	// 原生 Create: nHeight = 行数*18 + 30；行数 = 追踪任务 + 未过期的进度浮层槽。
+	// 上限 MAX_SLOTS 防止面板过高（5 行 ≈120px，与 083 熟悉观感一致）。
+	int16_t rows = static_cast<int16_t>(tracked_quests().size()) + static_cast<int16_t>(progress_slots.size());
+	if (rows > MAX_SLOTS)
+		rows = MAX_SLOTS;
+	return rows;
+}
 void UIQuestAlarm::update()
 {
 	UIElement::update();
@@ -3671,16 +3764,93 @@ void UIQuestAlarm::update()
 		else
 			++it;
 	}
+	// 内容行数变化 → 面板高度变化 → 同步 dimension（命中/裁剪范围）。
+	update_screen(Constants::Constants::get().get_viewwidth(), Constants::Constants::get().get_viewheight());
 }
 void UIQuestAlarm::draw(float) const {
-	if (has_assets && backgrnd) backgrnd.draw(position);
-	tip_label.draw(position + Point<int16_t>(8, 8));
-	// P3：无独立 NoticeQuestProgress 窗资源 → QuestAlarm 内叠画进度槽（完整替代）。
-	int16_t y = 28;
-	for (const auto& s : progress_slots)
+	if (!has_assets)
+		return;
+
+	// 原生四段拼板（与 CUIQuestAlarm::Create/Draw 1:1）：
+	//   max(223x25) 顶段 y=0..25，画抬头 tip（原生 DrawTextA (25,2)）；
+	//   center(223x18) 逐任务行竖铺 y=25 起、每行 18；
+	//   bottom(223x5) 贴底 y=panel_h-5。
+	// 恰好 25 + rows*18 + 5 = rows*18+30 = panel_h（Create: nHeight = rows*18+30）。
+	const int16_t rows = content_rows();
+	const std::vector<int16_t> tracked = tracked_quests();
+	// 原生标题栏（任务告知ui.png 实测）：左侧黄色任务图标(x≈3) + 「任务告知(n/5)」(x≈25)
+	// + AUTO 钮(x≈135) + 最小化/关闭钮(x≈195/209)。先看原生段图是否自带标题栏装饰，
+	// 再叠控件。原生 Draw@0x885eb8:378 恒画抬头 SP_3620「quest helper (n)」。
+	// 2026-12-09 修复 raw key 外显「questalarm.title35」：多会话并发构建曾把 locale
+	// 的 questalarm.title 键回滚掉，format_all 缺键时返回 raw key 并把参数直接拼尾巴。
+	// 改用 text_or 给源码内中文默认值，再自行替换占位符——即使 locale 键缺失/被回滚，
+	// 也永远显示「任务告知(n/5)」，不再漏 raw key。
+	Text title;
 	{
-		s.label.draw(position + Point<int16_t>(8, y));
-		y = static_cast<int16_t>(y + 16);
+		std::string tmpl = Locale::text_or("questalarm.title", "任务告知({}/{})");
+		const auto subst = [&tmpl](const std::string& v) {
+			size_t p = tmpl.find("{}");
+			if (p != std::string::npos) tmpl.replace(p, 2, v);
+		};
+		subst(std::to_string(tracked.size()));
+		subst(std::to_string(MAX_SLOTS));
+		Text title_tmp(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, tmpl);
+		title = std::move(title_tmp);
+	}
+	const int16_t panel_h = static_cast<int16_t>(rows * ROW_PITCH + TOP_H + BOTTOM_H);
+	// 兜底深色板：段缺失时也有可读背景，不留透明空洞。
+	ColorBox(LAYER_WIDTH, panel_h, Color::Name::TUNA, 0.80f).draw(position);
+	if (bg_max)
+		bg_max.draw(position);
+	// —— 标题栏：图标贴图 + 标题文字；按钮由 buttons map 的 draw_buttons 绘制 ——
+	title.draw(position + Point<int16_t>(25, title.y_for_ink_top(4)));
+	draw_buttons(1.0f);
+	if (rows <= 0)
+	{
+		// 原生空态（任务告知ui.png）只显示标题栏，不画内容行/空态文字。
+		if (bg_bottom)
+			bg_bottom.draw(position + Point<int16_t>(0, panel_h - BOTTOM_H));
+		return;
+	}
+	if (bg_center)
+	{
+		// center 从 y=25 起按 18px 竖铺满 rows 行，到 bottom_y 为止。
+		int16_t y = TOP_H;
+		const int16_t bottom_y = static_cast<int16_t>(TOP_H + rows * ROW_PITCH);
+		while (y < bottom_y)
+		{
+			bg_center.draw(position + Point<int16_t>(0, y));
+			y += CENTER_H > 0 ? CENTER_H : ROW_PITCH;
+		}
+	}
+	if (bg_bottom)
+		bg_bottom.draw(position + Point<int16_t>(0, panel_h - BOTTOM_H));
+
+	// 外部 set_tip 提示优先（覆盖标题栏文字，原生 DrawTextA 同位置）。
+	if (!tip_label.empty())
+		tip_label.draw(position + Point<int16_t>(25, tip_label.y_for_ink_top(4)));
+
+	// 追踪任务行：原生每行显示任务名 + 进度（Draw@0x885eb8 遍历已登记任务数组）。
+	// 本端用服务端进行中任务，中文名 + 真实任务名（与任务窗同口径），进度串来自 QuestLog。
+	int16_t row = 0;
+	for (int16_t qid : tracked)
+	{
+		const QuestData& qd = QuestData::get(qid);
+		const std::string progress = Stage::get().get_player().get_quests().get_progress(qid);
+		const std::string label = progress.empty()
+			? qd.get_name()
+			: (qd.get_name() + "  " + progress);
+		Text line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, label);
+		const int16_t ink_top = static_cast<int16_t>(TOP_H + row * ROW_PITCH + 3);
+		line.draw(position + Point<int16_t>(10, line.y_for_ink_top(ink_top)));
+		row++;
+	}
+	// P3：未过期的进度浮层槽（NoticeQuestProgress 等价替代），接在追踪行之后。
+	for (size_t i = 0; i < progress_slots.size(); i++)
+	{
+		const int16_t ink_top = static_cast<int16_t>(TOP_H + (row + i) * ROW_PITCH + 3);
+		progress_slots[i].label.draw(position + Point<int16_t>(10,
+			progress_slots[i].label.y_for_ink_top(ink_top)));
 	}
 }
 void UIQuestAlarm::send_key(int32_t keycode, bool pressed, bool escape)
@@ -3700,13 +3870,74 @@ void UIQuestAlarm::send_key(int32_t keycode, bool pressed, bool escape)
 		} else {
 			
 		}
+	} else if (keycode == 'R' || keycode == 'r') {
+		// 原生 detail 2005 登记：把当前选中的任务加入追踪列表（本端零协议，只加本地集合）。
+		int16_t from_ql = 0;
+		if (auto ql = UI::get().get_element<UIQuestLog>())
+			from_ql = ql->get_selected_quest_id();
+		if (from_ql > 0)
+		{
+			add_tracked(from_ql);
+			tip_label.change_text(Locale::format("questalarm.start", std::to_string(from_ql)));
+			LOG(LOG_DEBUG, "UIQuestAlarm: register qid=" << from_ql);
+		}
 	} else if (keycode == 'X' || keycode == 'x' || keycode == 'C' || keycode == 'c') {
 		tip_label.change_text("");
 	}
 }
+Button::State UIQuestAlarm::button_pressed(uint16_t buttonid)
+{
+	// 对齐 083 sub_887EE8 按钮 ID 语义：
+	switch (buttonid)
+	{
+		case BT_CLOSE:
+			deactivate();
+			break;
+		case BT_AUTO_ON:
+		case BT_AUTO_OFF:
+			// 原生 2000/2001 = AUTO 开/关，切换 this+365 并 Destroy/Create 重排。
+			auto_mode = !auto_mode;
+			break;
+		case BT_MINIMIZE:
+			// 原生 2007 = 最小化切换（this+407 取反），高度随行数收缩。
+			minimized = !minimized;
+			update_screen(Constants::Constants::get().get_viewwidth(),
+				Constants::Constants::get().get_viewheight());
+			break;
+		case BT_OPEN_QUESTLOG:
+			// 原生 2008 = UI_Toggle(6) 打开任务日志窗（Q）。
+			if (UiAssetResolve::usable(UiAssetResolve::window("Quest")))
+			{
+				auto ql = UI::get().get_element<UIQuestLog>();
+				if (!ql)
+					UI::get().emplace<UIQuestLog>(Stage::get().get_player().get_quests());
+				else if (!ql->is_active())
+					ql->makeactive();
+			}
+			break;
+		default:
+			// BT_REMOVE0..4（2002..2006）：原生把该任务从登记列表移除并记入排除名单，
+			// 不发协议。本端调 remove_tracked 改会话内集合（服务端任务保留，零协议）。
+			if (buttonid >= BT_REMOVE0 && buttonid < BT_REMOVE0 + MAX_SLOTS)
+			{
+				auto tracked = tracked_quests();
+				size_t idx = buttonid - BT_REMOVE0;
+				if (idx < tracked.size())
+					remove_tracked(tracked[idx]);
+			}
+			break;
+	}
+	return Button::State::NORMAL;
+}
 void UIQuestAlarm::update_screen(int16_t new_width, int16_t) {
-	position = Point<int16_t>(static_cast<int16_t>(new_width - 200), 200);
-	dimension = Point<int16_t>(180, 40);
+	// 原生宽 223；高度随行数：rows*18 + 30（CUIQuestAlarm::Create@0x8881cb）。
+	// 保持旧版右侧竖直位置（y=200）与右缘 20px 留白，只按真实宽度反解左缘：
+	// 旧 (w-200,200)+180 宽 ⇒ 右缘 w-20；新宽 223 ⇒ 左缘 w-223-20 = w-243。
+	const int16_t h = static_cast<int16_t>(content_rows() * ROW_PITCH + 30);
+	dimension = Point<int16_t>(LAYER_WIDTH, h > 0 ? h : TOP_H + BOTTOM_H);
+	position = Point<int16_t>(
+		static_cast<int16_t>(new_width - LAYER_WIDTH - 20),
+		200);
 }
 UIElement::Type UIQuestAlarm::get_type() const { return TYPE; }
 

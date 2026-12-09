@@ -16,6 +16,11 @@ namespace ms
 	class QuestData : public Cache<QuestData>
 	{
 	public:
+		// 根就绪门：img 后端 Quest 是懒根（ImgSource.cpp:66），启动/登录期若
+		// nl::nx::Quest 尚未绑定就构造 QuestData 会得到空壳；沿用 SkillData::get
+		// 的「空壳不进缓存」范式，由本工厂统一 ensure_root(Quest) 后再构造。
+		static const QuestData& get(std::int32_t id);
+
 		bool is_valid() const;
 		explicit operator bool() const;
 

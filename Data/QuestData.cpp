@@ -9,6 +9,7 @@
 // chain (Template/Cache.h) does not reach MapleStory.h, so without this the
 // nl::node usages below fail to compile with "use of undeclared identifier nl".
 #include "../MapleStory.h"
+#include "../Util/Resource/ResourceService.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -234,6 +235,40 @@ namespace ms
 
 		if (!valid && (info || qsrc))
 			valid = true;
+	}
+
+	// img 后端 Quest 是低频懒根（ImgSource.cpp:66 is_lazy 含 RootId::Quest）：
+	// boot 只装 UI+String、ensure_remaining 又跳过懒根，且**全仓无任何代码
+	// ensure(RootId::Quest)/root(RootId::Quest)**（穷尽 grep 实证）→ nl::nx::Quest
+	// 恒未绑定 → 下面 ctor 的 QuestInfo.img/Check.img 全读到空节点 → valid=false、
+	// has_real_name=false → 任务窗三页全空（tab0 meets_requirements 拒、tab1/2
+	// 的 `qd && has_real_name()` 过滤掉）。而 setfield_trace.log 证实服务端确实
+	// 下发了 questlog（remain=123，parse_questlog 成功）——数据在，只是资源根没绑。
+	//
+	// 修复两处（与 SkillData::get@427-450 同范式）：
+	//   1) 每次 get 先 ensure_root(Quest)（重复调用内部按 s_loaded 判重，零开销；
+	//      wz/nx/mmap 后端 no-op，天然兼容）；
+	//   2) 空壳不进 Cache —— 即便首次访问发生在根绑定竞态窗口，也不把空壳永久
+	//      缓存住（SkillData 同款教训：空壳进缓存会永久锁死）。
+	const QuestData& QuestData::get(std::int32_t id)
+	{
+		res::ResourceService::get().ensure_root(res::RootId::Quest);
+		auto iter = cache.find(id);
+
+		if (iter == cache.end())
+		{
+			QuestData built(id);
+
+			if (!built)
+			{
+				static const QuestData unloaded(0);
+				return unloaded;
+			}
+
+			iter = cache.emplace(id, std::move(built)).first;
+		}
+
+		return iter->second;
 	}
 
 	bool QuestData::is_valid() const

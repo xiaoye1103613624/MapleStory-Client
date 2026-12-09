@@ -78,6 +78,7 @@
 #include "../Util/ResolutionTiers.h"
 #include "../Util/UiAssetResolve.h"
 #include "../Util/UiTheme.h"
+#include "../Util/UiWindowOpen.h"
 
 namespace ms
 {
@@ -585,11 +586,15 @@ namespace ms
 							}
 							case KeyAction::Id::NOTIFIER:
 							{
-								// v83 L(20) = NOTIFIER 通知窗。查证：s9 SendOpcode 无任何 NOTIFIER/
-								// SERVERNOTICE 窗口化下发（18 号在 s9 未使用），原生通知窗内容源
-								// = notifier 列表封包 —— 服务端不存在 ⇒ 按门禁 7 不做假窗。
-								// 通知文案实际全走 serverNotice/chat（已接）。保留灭活并留证。
-								LOG(LOG_DEBUG, "UIStateGame: NOTIFIER key (v83 L) — no s9 notifier backend, intentionally inert");
+								// 2026-12-08 Angel 083 逐字取证纠正：action 20 在本端枚举恰为
+								// NOTIFIER(KeyAction.h:49)，而 083 CWvsContext::UseFuncKeyMapped
+								// case 20 (0xa0773d:183-186) = `if(dword_BF0FF4) sub_888230()`，
+								// sub_888230 = Destroy + CUIQuestAlarm::Create（任务提醒窗开关）；
+								// 083 默认 FuncKeyMapped 表 slot38=04 14 00 00 00(type4/action20)
+								// 出厂即绑该动作。旧注释把 action20 当「s9 无 NOTIFIER 后端」而灭活
+								// 是枚举命名误导（NOTIFIER 只是本端占位名，083 语义=QuestAlarm）。
+								// 恢复 083 语义：切任务提醒窗（默认 L 键）。
+								open_window_gated<UIQuestAlarm>("QuestAlarm", "QuestAlarm");
 								break;
 							}
 							case KeyAction::Id::EQUIPMENT:

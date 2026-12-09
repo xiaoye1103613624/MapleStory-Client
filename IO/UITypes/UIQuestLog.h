@@ -135,6 +135,10 @@ namespace ms
 		// true = 详细（QuestData 字段：等级/区域/NPC名/前置名，对齐 Angel QuestInfo 语义），
 		// false = 简述（QuestInfo.img 分状态页 asSummary）。
 		bool detail_mode;
+		// 083 sub_884335 渐收动画：右板可见宽度按 30px/tick 逼近目标（展开=right_width，收起=0）。
+		// 用水平 clip 裁右板贴图，不改 dimension/命中区（点击始终按完整面板）。
+		int16_t detail_anim_w;
+		int16_t detail_anim_target() const;
 
 		Texture bg_left;
 		Texture bg_right;
@@ -160,6 +164,11 @@ namespace ms
 		Texture gauge_bar;
 		Texture gauge_spot;
 		Point<int16_t> gauge_frame_origin;
+		// 2026-12-09：连锁页码用小型 Gauge2(79x8)，与需求进度 Gauge(163x14) 分开；
+		// 标签文字画在条左侧，不再叠在绿条上（用户截图红框样式问题）。
+		Texture chain_frame;
+		Texture chain_bar;
+		Point<int16_t> chain_frame_origin;
 
 		Text detail_title;
 		std::vector<Text> detail_lines;
@@ -187,6 +196,9 @@ namespace ms
 		// 按钮贴图左上角（窗口相对）与宽高；构造期先算好，再喂给 try_maple_btn。
 		Point<int16_t> slot_tl[Buttons::COUNT];
 		Point<int16_t> slot_dim[Buttons::COUNT];
+		// 资源缺态守卫：measure() 量不到 normal/0 时置 false，layout() 跳过 place，
+		// 避免按钮沿用默认 (0,0) 错位到窗口左上角（2026-12-09 深度分析缺口6）。
+		bool slot_valid[Buttons::COUNT] = {};
 
 		Point<int16_t> detail_title_pos;
 		Point<int16_t> detail_desc_pos;

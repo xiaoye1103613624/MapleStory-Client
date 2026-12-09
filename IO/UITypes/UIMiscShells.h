@@ -9,6 +9,7 @@
 #include "../../Graphics/Texture.h"
 #include "../../Graphics/Text.h"
 #include <vector>
+#include <set>
 namespace ms {
 class UIReport : public UIDragElement<PosNOTICE> {
 public:
@@ -716,12 +717,58 @@ public:
 	void set_tip(const std::string& tip);
 	// 对齐 OnQuestProgressUpdated_*：入队一条进度浮层（满 5 挤掉最旧）。
 	void push_progress(const std::string& tip);
+	// 原生 2005 登记 / 2002-2006 排除的本地等价：增删追踪任务（零协议）。
+	void add_tracked(int16_t qid);
+	void remove_tracked(int16_t qid);
+protected:
+	Button::State button_pressed(uint16_t buttonid) override;
 private:
 	static constexpr size_t MAX_SLOTS = 5;
 	static constexpr int32_t SLOT_MS = 3000;
+	// 原生 sub_887EE8 按钮 ID：1000=关闭整窗、2000/2001=AUTO开/关、2002..2006=删除登记任务、
+	// 2007=最小化切换、2008=打开任务窗(UI_Toggle 6)。
+	enum AlarmButtons : uint16_t {
+		BT_CLOSE = 1000,
+		BT_AUTO_ON = 2000,
+		BT_AUTO_OFF = 2001,
+		BT_REMOVE0 = 2002,
+		BT_MINIMIZE = 2007,
+		BT_OPEN_QUESTLOG = 2008,
+	};
+	// 原生 Angel CUIQuestAlarm 布局一手（IDA Create@0x8881cb + Draw@0x885eb8）：
+	//   · 窗宽固定 223px（nWidth:223）；行距 18px（sub_88811A()/18、arg0+=18）；
+	//   · 高度 = 内容行数*18 + 30（Create: nHeight = sub_88811A()+30）；
+	//   · 背景分 4 段：backgrndmax(223x25) 顶 + backgrndcenter(223x18) 逐行竖铺
+	//     + backgrndbottom(223x5) 底；backgrndmin(223x20) 仅最小化(单行)用。
+	// 旧实现只用 load_window_bg 取单张 backgrndmin(223x20) 当地板，5 行文字全画在
+	// 20px 地板下方 → 「窗口没有背景 / 列表排版不对」。改为按行数拼原生四段。
+	static constexpr int16_t LAYER_WIDTH = 223;
+	static constexpr int16_t ROW_PITCH = 18;
+	static constexpr int16_t TOP_H = 25;
+	static constexpr int16_t CENTER_H = 18;
+	static constexpr int16_t BOTTOM_H = 5;
 	struct Slot { Text label; int32_t remain_ms = 0; };
-	bool has_assets = false; Texture backgrnd; Text tip_label;
+	bool has_assets = false;
+	Texture bg_max;
+	Texture bg_center;
+	Texture bg_bottom;
+	Texture bg_min;
+	// 标题栏左侧小图标（BtQ normal/0）是装饰贴图；AUTO/最小化/关闭按钮改用原生
+	// 四态精灵创建的 Button 控件（buttons map + button_pressed），与原生控件链一致。
+	Texture title_icon;
+	bool auto_mode = false;
+	bool minimized = false;
+	Text tip_label;
 	std::vector<Slot> progress_slots;
+	// 未过期进度槽数 = 原生 sub_88811A()/18 的「任务行数」，决定高度与 center 段数；
+	// tip 是画在 max 段(0..25)上的抬头（原生 (25,2)），不单独占一行高度。
+	// 原生 CUIQuestAlarm 是「已登记任务追踪面板」（detail 2005 登记 / 2004 排除），
+	// 本端追踪列表 = 服务端进行中任务 ∪ 本地登记集合(local_tracked) − 排除集合(excluded)。
+	// local_tracked/excluded 为会话内状态（不写配置，避免臆造 QUESTALARMCNT 持久化语义）。
+	std::set<int16_t> local_tracked;
+	std::set<int16_t> excluded;
+	std::vector<int16_t> tracked_quests() const;
+	int16_t content_rows() const;
 };
 class UIMateMessage : public UIDragElement<PosNOTICE> {
 public:

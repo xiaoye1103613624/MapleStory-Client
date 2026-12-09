@@ -184,6 +184,13 @@ namespace ms
 		// 显式装载并绑定 Effect 根：img 懒后端实际 ensure，wz/nx 全绑后端 no-op，
 		// 且 ImgSource::ensure 内部按 s_loaded 判重，正常已装不会重复装载。
 		res::ResourceService::get().ensure_root(res::RootId::Effect);
+		// 同型修复（任务三页全空）：Quest 也是懒根（ImgSource.cpp:66），且全仓
+		// 无 ensure(RootId::Quest)——list_available/ensure_chain_index/UIMedal/
+		// GraphicsGL 都直接索引 nl::nx::Quest，根未绑即读到空节点 → 任务窗
+		// 三页全空（服务端 questlog 实有数据，见 setfield_trace.log remain=123）。
+		// 在此处（所有 UI/任务构造之前）一次性装载绑定，wz/nx/mmap 后端 no-op，
+		// ImgSource::ensure 内部按 s_loaded 判重，不重复装载。
+		res::ResourceService::get().ensure_root(res::RootId::Quest);
 		Char::init();
 		dbginit("char:ok");
 		ms::perf::mark("BOOT", "after_charinit");

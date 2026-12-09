@@ -16,6 +16,7 @@
 #include "../../Util/ResolutionTiers.h"
 #include "../../Util/UiAssetResolve.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <functional>
@@ -62,6 +63,7 @@ namespace ms
 		detail_scroll(0),
 		collapsed(false),
 		detail_mode(false),
+		detail_anim_w(0),
 		left_width(245),
 		right_width(305),
 		row_height(23),
@@ -84,6 +86,7 @@ namespace ms
 
 		left_width = bg_left.width();
 		right_width = bg_right.width();
+		detail_anim_w = right_width; // 初始完全展开，无开场动画
 
 		// 右板左缘压在左板右边框上：参考截图接缝实测（左板右边框 x=241，右板左边框 x=243）。
 		bg_right_pos = Point<int16_t>(left_width > 2 ? left_width - 2 : left_width, 0);
@@ -123,6 +126,14 @@ namespace ms
 			gauge_bar = Texture(quest["Gauge"]["gauge"]);
 		if (UiAssetResolve::usable(quest["Gauge"]["spot"]))
 			gauge_spot = Texture(quest["Gauge"]["spot"]);
+		// 连锁页码小条 Gauge2(79x8)——与需求进度 Gauge 分开。
+		if (UiAssetResolve::usable(quest["Gauge2"]["frame"]))
+		{
+			chain_frame = Texture(quest["Gauge2"]["frame"]);
+			chain_frame_origin = chain_frame.get_origin();
+		}
+		if (UiAssetResolve::usable(quest["Gauge2"]["gauge"]))
+			chain_bar = Texture(quest["Gauge2"]["gauge"]);
 
 		detail_title = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::WHITE);
 
@@ -178,9 +189,15 @@ namespace ms
 			nl::node n0 = src["normal"]["0"];
 
 			if (UiAssetResolve::usable(n0))
+			{
 				slot_dim[id] = Texture(n0).get_dimensions();
+				slot_valid[id] = slot_dim[id].x() > 0 && slot_dim[id].y() > 0;
+			}
 			else
+			{
 				slot_dim[id] = Point<int16_t>(0, 0);
+				slot_valid[id] = false;
+			}
 		};
 
 		measure(Buttons::CLOSE, close);
@@ -257,8 +274,15 @@ namespace ms
 	{
 		bg_left.draw(position);
 
-		if (!collapsed)
-			bg_right.draw(position + bg_right_pos);
+		// 083 sub_884335 渐收动画：右板按 detail_anim_w (30px/tick) 水平裁切。
+		// horizontal Range = (左裁, 右裁)：右侧裁掉 right_width - detail_anim_w。
+		// 收起过程中 collapsed=true 但 detail_anim_w 尚未归零，仍逐帧画残宽直至 0。
+		if (detail_anim_w > 0 && right_width > 0)
+		{
+			const int16_t right_crop = static_cast<int16_t>(right_width - detail_anim_w);
+			bg_right.draw(position + bg_right_pos, Range<int16_t>(0, 0),
+				Range<int16_t>(0, std::max<int16_t>(0, right_crop)));
+		}
 
 		for (uint16_t i = 0; i < 3; i++)
 		{
@@ -366,7 +390,7 @@ namespace ms
 	// 证据：IDA sub_83EA05（total>1 才画刻度）+ sub_83FEC6 格式串 "%s ( %d / %d )" + pool 4497 "Chain Quest"。
 	void UIQuestLog::draw_chain_page_gauge() const
 	{
-		if (gauge_frame.width() <= 0 || selected_id < 0)
+		if (chain_frame.width() <= 0 || selected_id < 0)
 			return;
 
 		const QuestData& qd = QuestData::get(selected_id);
@@ -376,42 +400,37 @@ namespace ms
 		if (total <= 1 || order <= 0)
 			return;
 
-		const int16_t frame_w = gauge_frame.width();
-		const int16_t frame_h = gauge_frame.height();
-		const Point<int16_t> frame_tl = position + gauge_pos + gauge_frame_origin;
-		gauge_frame.draw(frame_tl);
-
-		const int16_t bar_x = position.x() + gauge_pos.x() + 2;
-		const int16_t bar_y = position.y() + gauge_pos.y() + (frame_h - gauge_bar.height()) / 2;
-		const int16_t inner_max = frame_w > 4 ? static_cast<int16_t>(frame_w - 4) : frame_w;
-		// order/total：第 1/2 步填一半，第 2/2 填满（与原生分段 spot 同序）。
-		int16_t inner = static_cast<int16_t>(inner_max * order / total);
-
-		if (inner < 0)
-			inner = 0;
-		if (inner > inner_max)
-			inner = inner_max;
-
-		if (gauge_bar.width() > 0 && inner > 0)
-			gauge_bar.draw(DrawArgument(Point<int16_t>(bar_x, bar_y), Point<int16_t>(inner, gauge_bar.height())));
-
-		// 页界 spot：k=1..total-1 处分段戳点（对应原生 for 循环写边界）。
-		if (gauge_spot.width() > 0 && total > 1)
-		{
-			const int16_t spot_dy = (gauge_bar.height() - gauge_spot.height()) / 2;
-
-			for (int16_t k = 1; k < total; k++)
-			{
-				int16_t x = static_cast<int16_t>(inner_max * k / total);
-				gauge_spot.draw(DrawArgument(Point<int16_t>(bar_x + x, bar_y + spot_dy)));
-			}
-		}
-
-		// 宋体 A11M 黑字；格式对齐原生 "%s ( %d / %d )"。
+		// 2026-12-09 重做（用户截图红框：位置压底 + 文字叠在绿条上）：
+		// 原生资源分两套：Gauge(163x14)=需求进度，Gauge2(79x8)=连锁页码小条。
+		// 连锁页码 = 「Chain Quest ( n / m )」文字 + 一条 79x8 小进度，文字在条**左侧**，
+		// 二者作为一组水平居中放在正文区底部（detail_area.bottom=340）之上，不贴底带。
 		Text page_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
 			Locale::format_all("quest.chain_page",
 				{ std::to_string(order), std::to_string(total) }));
-		page_label.draw(position + Point<int16_t>(gauge_pos.x() + frame_w + 6, gauge_pos.y() + 1));
+		const int16_t frame_w = chain_frame.width();
+		const int16_t frame_h = chain_frame.height();
+		const int16_t group_y = detail_area.bottom() + 4; // 正文区下缘再往下 4px，距底带 367 仍有余量
+		const int16_t label_w = page_label.width();
+		const int16_t gap = 6;
+		// 一组总宽 = 文字 + 间距 + 小条，在右板内水平居中。
+		const int16_t group_w = label_w + gap + frame_w;
+		const int16_t group_x = bg_right_pos.x() + (right_width - group_w) / 2;
+
+		// 文字：QLeft 对齐，墨迹顶对齐小条中线。
+		page_label.draw(position + Point<int16_t>(group_x,
+			page_label.y_for_ink_top(group_y + (frame_h - page_label.height()) / 2)));
+
+		// 小条：frame 用自身 origin 作 anchor；填充条按 order/total 拉伸，不画 spot（Gauge2 无 spot）。
+		const Point<int16_t> frame_tl = position + Point<int16_t>(group_x + label_w + gap, group_y)
+			+ chain_frame_origin;
+		chain_frame.draw(frame_tl);
+		const int16_t bar_x = position.x() + group_x + label_w + gap + 2;
+		const int16_t bar_y = position.y() + group_y + (frame_h - chain_bar.height()) / 2;
+		const int16_t inner_max = frame_w > 4 ? static_cast<int16_t>(frame_w - 4) : frame_w;
+		int16_t inner = static_cast<int16_t>(inner_max * order / total);
+		inner = std::max<int16_t>(0, std::min<int16_t>(inner, inner_max));
+		if (chain_bar.width() > 0 && inner > 0)
+			chain_bar.draw(DrawArgument(Point<int16_t>(bar_x, bar_y), Point<int16_t>(inner, chain_bar.height())));
 	}
 
 	// 进度条：Gauge/frame(163x14，原点 (81,0)) 作底，1x11 的 gauge 横向拉伸成进度，spot 收尾。
@@ -455,13 +474,31 @@ namespace ms
 				+ Point<int16_t>(0, (gauge_bar.height() - gauge_spot.height()) / 2)));
 		}
 
-		Text progress(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+		// 2026-12-08：与 chain 标签同因——进度串画在 gauge 右侧会溢出右板，
+		// 改为框内居中叠字 + 垂直裁切（原生 SetClipRect 语义）。
+		Text progress(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK,
 			questlog.get_progress(selected_id));
-		progress.draw(position + Point<int16_t>(gauge_pos.x() + frame_w + 6, gauge_pos.y() + 1));
+		const int16_t progress_cx = gauge_pos.x() + frame_w / 2;
+		const Range<int16_t> clip(position.y() + gauge_pos.y(),
+			position.y() + gauge_pos.y() + frame_h);
+		progress.draw(position + Point<int16_t>(progress_cx, gauge_pos.y() + (frame_h - progress.height()) / 2), clip);
 	}
 
+	int16_t UIQuestLog::detail_anim_target() const
+	{
+		// 083 sub_884335 的渐收针对的是「右详情面板」的显示宽度，本端对应 collapsed
+		// （detail_mode 是正文内容模式：字段详情 vs 摘要页，不是面板显隐）。
+		// 收起 → 0，展开 → right_width，30px/tick。
+		return collapsed ? 0 : right_width;
+	}
 	void UIQuestLog::update()
 	{
+		// 083 sub_884335 渐收动画：右板可见宽度每 tick ±30px 逼近目标。
+		const int16_t target = detail_anim_target();
+		if (detail_anim_w < target)
+			detail_anim_w = std::min<int16_t>(static_cast<int16_t>(detail_anim_w + 30), target);
+		else if (detail_anim_w > target)
+			detail_anim_w = std::max<int16_t>(static_cast<int16_t>(detail_anim_w - 30), target);
 	}
 
 	void UIQuestLog::send_key(int32_t keycode, bool pressed, bool escape)
@@ -556,6 +593,25 @@ namespace ms
 		return qd.has_real_name() ? qd.get_name() : std::string();
 	}
 
+	// 2026-12-08 名称可显示性过滤（只读数据层，不改 live）：
+	// live QuestInfo.img/<id>/name 共 2841 条 = 中文1940/英文597/韩文304/空0（子代理全量 orange-wz 扫描）。
+	// 用户裁决「只过滤、不翻译」：非中文名（韩/英/拉丁）和占位名一律不进任务列表。
+	// 判据按 UTF-8 字节：含任一 CJK 汉字（0xE4-0xE9 起头的三字节序列）即视为中文名；
+	// 纯拉丁/韩文音节（韩文 UTF-8 为 0xEA/0xEB 起头）无 CJK 汉字 → 过滤。
+	// 这是显示层过滤（不改数据、不编造翻译），与 tab1/2 既有 has_real_name 过滤同层。
+	static bool is_chinese_quest_name(const std::string& name)
+	{
+		for (size_t i = 0; i < name.size(); )
+		{
+			const unsigned char c = static_cast<unsigned char>(name[i]);
+			// UTF-8 三字节汉字首字节范围 E4..E9（常用汉字区）；届时确为汉字。
+			if (c >= 0xE4 && c <= 0xE9 && i + 2 < name.size())
+				return true;
+			i += (c < 0x80) ? 1 : (c < 0xE0 ? 2 : (c < 0xF0 ? 3 : 4));
+		}
+		return false;
+	}
+
 	// 三个分类页统一按区域分组：分组标题行可点，点一次收起该区域、再点展开。
 	// 原来只有"可开始"分组，且 select_row 直接吞掉标题行点击 → 用户看到的"不能展开收缩"。
 	void UIQuestLog::append_grouped(const std::vector<int16_t>& ids)
@@ -622,8 +678,16 @@ namespace ms
 			{
 				int16_t level = Stage::get().get_player().get_level();
 				uint16_t job = Stage::get().get_player().get_stats().get_job().get_id();
-
-				append_grouped(QuestData::list_available(level, job, questlog));
+				// 2026-12-08：tab0「可开始」按用户裁决「只过滤不翻译」——
+				// live QuestInfo.img 混排韩/英活动任务(2841条中韩304/英597)，无 String/Quest.img 可翻译，
+				// 故只让中文名+真实名任务进入可开始页；tab1/2（已接/已完成）保持原样，
+				// 避免把玩家已接的韩/英任务藏起来。
+				std::vector<int16_t> avail = QuestData::list_available(level, job, questlog);
+				avail.erase(std::remove_if(avail.begin(), avail.end(), [](int16_t id) {
+					const QuestData& qd = QuestData::get(id);
+					return !qd.has_real_name() || !is_chinese_quest_name(qd.get_name());
+				}), avail.end());
+				append_grouped(avail);
 				break;
 			}
 			case 1:
@@ -1081,15 +1145,16 @@ namespace ms
 			slot_tl[Buttons::COLLAPSE] = Point<int16_t>(
 				panel_right - slot_dim[Buttons::COLLAPSE].x() - TITLE_INSET, TITLE_Y);
 
-		// 底带按钮行：r09 按「详情态 / 摘要态」× 页签只摆**可见**的几颗，从右锚依次左移。
-		// 原生逻辑（用户 2026-11-23 当面确认 + r07 IDA m_bDetailOpen/m_pBtMyLocation）：
-		//   · 「详细」(BtDetail) 是详情页展开开关，恒显；
-		//   · 「寻找NPC位置」(BtMarkNpc) **只在详情页(detail_mode)显示**；
-		//   · 摘要态按页签：tab0 只有「详细」；tab1 进行中 = 放弃(红)+任务讯息(灰)+详细；
-		//     tab2 已完成 = 放弃(灰)+任务讯息(灰)+详细。
-		// 本端旧实现把「寻找NPC位置」常显在摘要态、且一次排开 6 颗靠 active 隐藏，
-		// 导致按钮错位 —— 这正是用户指出的问题。
-		// 顺序为「右→左」：向量首元素贴右缘；「详细」恒为最左一颗（与截图一致）。
+		// 底带按钮行：恢复 r09 的「页签 × 详情态」二维逻辑（用户 2026-11-23 当面确认，
+		// 且 2026-12-08 Angel 083 IDA 深挖佐证：detail 面板有 4 个动作按钮
+		// 2002=详细(BtHide/ToggleDetail)、2003=放弃、2004=寻找NPC位置、2005=提醒登记，
+		// 由 this+389(面板存在)/this+370(宽度)/this+372(展开位) 状态机控制显隐，
+		// 而非按页签静态切；Angel 全 quest UI 区无「按 tab 显隐底带」的分支）。
+		// 2026-12-08 曾误按「正确客户端截图」改成 tab0=寻找NPC位置/无详细钮，
+		// 那正是 r08 被当面纠正过的错误，本轮撤销。
+		//   · 详情态(任意 tab) = 寻找NPC位置 + 详细；
+		//   · 摘要态 tab0 = 详细；tab1/tab2 = 放弃(右) + 任务讯息(灰) + 详细。
+		// 顺序「右→左」：向量首元素贴右缘，「详细」恒为最左一颗。
 		static const uint16_t band_detail[] = { Buttons::MARKNPC, Buttons::DETAIL };
 		static const uint16_t band_tab0[] = { Buttons::DETAIL };
 		static const uint16_t band_tab12[] = { Buttons::GIVEUP, Buttons::ALERT, Buttons::DETAIL };
@@ -1126,6 +1191,9 @@ namespace ms
 
 		auto place = [&](uint16_t id)
 		{
+			// 资源缺态守卫：measure 量不到的按钮不 place，避免停 (0,0) 错位。
+			if (!slot_valid[id])
+				return;
 			auto iter = buttons.find(id);
 
 			if (iter == buttons.end() || !iter->second)
@@ -1161,10 +1229,11 @@ namespace ms
 		act(CLOSE, true);
 		act(COLLAPSE, true);
 
-		// r09 底带显隐（用户当面确认的原生逻辑，见 relayout_slots 注释）：
-		//   · 「详细」恒显，是详情页展开开关；
-		//   · 「寻找NPC位置」只在详情页(detail_mode=true)显示；
-		//   · 「放弃 / 任务讯息」只在摘要态的 tab1/tab2 显示（详情页里让位给寻找NPC）。
+		// r09 二维底带显隐（用户当面确认 + Angel 083 detail 状态机佐证，见 relayout_slots）：
+		//   · 「详细」(BtDetail/ToggleDetail) 恒显，是详情展开开关；
+		//   · 「寻找NPC位置」(BtMarkNpc) 只在详情态(detail_mode=true)显示；
+		//   · 「放弃 / 任务讯息」只在摘要态 tab1/tab2 显示。
+		// 撤销 2026-12-08 误按参考端截图「无详细钮」的改动。
 		act(DETAIL, true);
 		act(MARKNPC, detail_mode);
 		act(ALERT, !detail_mode && (tab == 1 || tab == 2));
