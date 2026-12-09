@@ -34,6 +34,8 @@ namespace ms
 		UIUserList(uint16_t tab);
 
 		void draw(float inter) const override;
+		// 2026-12-09: 五页签九宫格底板绘制。
+		void draw_tab_baselines() const;
 		void update() override;
 
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
@@ -200,7 +202,7 @@ namespace ms
 		std::vector<std::string> blacklist_names;
 		int32_t blacklist_selected = 0;		// 行号（1 基），0 = 无
 		static constexpr int16_t BLACKLIST_ROW_Y = 86;	// r3 oracle：none 文本顶 y86
-		static constexpr int16_t BLACKLIST_ROW_H = 17;
+		static constexpr int16_t BLACKLIST_ROW_H = 18; // 2026-12-09按083: CTabBlackList::Draw行步进18
 		static constexpr size_t BLACKLIST_CAPACITY = 26;
 		int32_t blacklist_row_at(Point<int16_t> cursorpos) const;
 
@@ -269,6 +271,9 @@ namespace ms
 		Texture guild_mark;				// guildmark 20x20
 		Text guild_online_count_text;	// [0/0]
 		Text guild_offline_count_text;	// [1/1]
+		// 2026-12-09: 每组第二枚页码计数 [页/总页]（083 CTabGuild::Draw 每横幅两组）。
+		Text guild_online_page_text;
+		Text guild_offline_page_text;
 		Text guild_none_row_text;		// none
 		Slider guild_slider;
 		// 当前页签选中行（好友/组队/拒绝/联盟空态下仅占位，行数据待真机联调）

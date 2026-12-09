@@ -246,6 +246,8 @@ namespace ms
 			bool clickable = false;
 			int16_t name_x_off = 0; // 前缀像素宽：名字热区起点相对行首的 x 偏移
 			int16_t name_w = 0;     // 名字像素宽
+			bool has_bg = false;       // 2026-12-08: GM发言灰白背景标记
+			Color::Name bg_color = Color::Name::WHITE; // 背景色
 
 			Message() : group(MessageGroup::ALL), type(MessageType::UNK0), channel(ChatChannel::ALL), text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "") {}
 			Message(std::string text) : group(MessageGroup::ALL), type(MessageType::UNK0), channel(ChatChannel::ALL), text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, text) {}

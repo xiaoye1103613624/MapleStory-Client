@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIUserList.h"
+#include "../../Graphics/Geometry.h"
 #include "UICharInfo.h"
 #include "UIChatBar.h"
 #include "UIAllianceGrade.h"
@@ -330,6 +331,15 @@ namespace ms
 		return i < 5 ? POS[i] : Point<int16_t>(0, 0);
 	}
 
+	// 2026-12-09按083复刻：五页签九宫格底板。资源=UI/Basic.img/Tab
+	// (left0/1 6px + middle0/1 13px可拉伸 + right0/1 12px)，按TAB_POS与文字帧宽铺底。
+	// 2026-12-09纠正：083 5窗页签用 UserList/Tab/enabled|disabled 纯文字帧（白字/粉字，
+	// orange-wz 实测 enabled/0 为27x15白字透明底），无独立底板；背包tab同款机制。
+	// 此前误画 Basic.img/Tab 蓝灰九宫格(#CCDDEE/#335577)导致页签蓝灰条，与083不符——移除。
+	void UIUserList::draw_tab_baselines() const
+	{
+	}
+
 	void UIUserList::draw(float alpha) const
 	{
 		UIElement::draw_sprites(alpha);
@@ -420,6 +430,26 @@ namespace ms
 
 			if (guild_notice_text.get_text() != notice)
 				guild_notice_text.change_text(notice);
+
+			// 2026-12-09按083复刻：家族在线/离线计数动态刷新（此前写死[0/0]从不更新）。
+			int online_n = 0;
+			for (const auto& m : g.members) if (m.online) ++online_n;
+			const int offline_n = static_cast<int>(g.members.size()) - online_n;
+			const std::string on = "[" + std::to_string(online_n) + "/" + std::to_string(g.capacity) + "]";
+			const std::string off = "[" + std::to_string(offline_n) + "/" + std::to_string(g.capacity) + "]";
+			if (guild_online_count_text.get_text() != on)
+				guild_online_count_text.change_text(on);
+			if (guild_offline_count_text.get_text() != off)
+				guild_offline_count_text.change_text(off);
+			// 083 CTabGuild::Draw: 第二组计数=页码[页/总页]，每页20人；空态(0-1)/20+1=1。
+			const int on_pages = (online_n <= 0) ? 1 : (online_n - 1) / 20 + 1;
+			const int off_pages = (offline_n <= 0) ? 1 : (offline_n - 1) / 20 + 1;
+			const std::string onpg = "[" + std::to_string(on_pages) + "/" + std::to_string(on_pages) + "]";
+			const std::string offpg = "[" + std::to_string(off_pages) + "/" + std::to_string(off_pages) + "]";
+			if (guild_online_page_text.get_text() != onpg)
+				guild_online_page_text.change_text(onpg);
+			if (guild_offline_page_text.get_text() != offpg)
+				guild_offline_page_text.change_text(offpg);
 		}
 		else if (tab == Tab::BLACKLIST)
 		{
@@ -772,11 +802,13 @@ namespace ms
 		}
 
 		auto draw_group = [&](bool online, const Texture& banner, int16_t banner_y,
-			int16_t rows_y, int16_t maxrows, const Text& count)
+			int16_t rows_y, int16_t maxrows, const Text& count, const Text& page)
 		{
 			if (banner)
 				banner.draw(position + Point<int16_t>(12, banner_y));
-			count.draw(position + Point<int16_t>(240, banner_y + 5));
+			// 2026-12-09按083：人数计数@185 + 页码右对齐@261-w（CTabGuild::Draw nLeft=185/v74=261-v296）。
+			count.draw(position + Point<int16_t>(185, banner_y + 5));
+			page.draw(position + Point<int16_t>(261 - static_cast<int16_t>(page.width()), banner_y + 5));
 
 			// 只画一张列头（guildinfo7）。guildinfo3/4 是第二套列头/分隔，
 			// 叠在同行区上会「多画一层」（2026-11-11 用户家族页乱观感）。
@@ -821,9 +853,9 @@ namespace ms
 
 		// r3 oracle：在线家族横幅顶 y103（像素扫描 blue rows 103-130）。
 		draw_group(true, guild_online_banner, 103, GUILD_ONLINE_Y, GUILD_ONLINE_ROWS,
-			guild_online_count_text);
+			guild_online_count_text, guild_online_page_text);
 		draw_group(false, guild_offline_banner, 189, GUILD_OFFLINE_Y, GUILD_OFFLINE_ROWS,
-			guild_offline_count_text);
+			guild_offline_count_text, guild_offline_page_text);
 		guild_slider.draw(position);
 	}
 
@@ -2015,6 +2047,8 @@ namespace ms
 		union_count_text = label(Color::Name::WHITE);
 		guild_online_count_text = label(Color::Name::WHITE);
 		guild_offline_count_text = label(Color::Name::WHITE);
+		guild_online_page_text = label(Color::Name::WHITE);
+		guild_offline_page_text = label(Color::Name::WHITE);
 		guild_none_row_text = label(Color::Name::BLACK);
 
 		friend_count_text.change_text("(0/25)");
@@ -2030,6 +2064,8 @@ namespace ms
 		union_count_text.change_text("[0/0]");
 		guild_online_count_text.change_text("[0/0]");
 		guild_offline_count_text.change_text("[0/0]");
+		guild_online_page_text.change_text("[1/1]");
+		guild_offline_page_text.change_text("[1/1]");
 		guild_none_row_text.change_text(Locale::text("userlist.none"));
 
 		auto slider = [](int16_t x)
@@ -2400,17 +2436,23 @@ namespace ms
 			if (drawn >= FRIEND_MAX_ROWS)
 				break;
 
-			std::string info = b.name;
+			// 2026-12-09按083复刻（CTabFriend_Draw.c）：好友行双列(x14名字/x142频道)+
+			// 选中行底色块(ARGB 0xFF244768)。替代原单列拼串。
+			const bool selected = (b.cid == friend_selected_cid);
+			if (selected)
+				ColorBox(128, FRIEND_ROW_H - 2, Color(0xFF244768u), 1.0f).draw(
+					position + Point<int16_t>(8, y - 1));
+			std::string name = b.name;
 			if (!b.group.empty() && b.group != "All")
-				info += " [" + b.group + "]";
-			info += " " + (b.online
+				name += " [" + b.group + "]";
+			const Color::Name cname = selected ? Color::Name::MEDIUMBLUE : Color::Name::BLACK;
+			Text name_t(Text::Font::A11M, Text::Alignment::LEFT, cname, name);
+			name_t.draw(position + Point<int16_t>(14, y));
+			std::string chan = b.online
 				? Locale::format("common.channel", std::to_string(b.channel + 1))
-				: Locale::text("common.offline"));
-
-			const Color::Name cname = (b.cid == friend_selected_cid)
-				? Color::Name::MEDIUMBLUE : Color::Name::BLACK;
-			Text row(Text::Font::A11M, Text::Alignment::LEFT, cname, info);
-			row.draw(position + Point<int16_t>(24, y));
+				: Locale::text("common.offline");
+			Text chan_t(Text::Font::A11M, Text::Alignment::LEFT, cname, chan);
+			chan_t.draw(position + Point<int16_t>(142, y));
 			y += FRIEND_ROW_H;
 			drawn++;
 		}
@@ -2442,19 +2484,25 @@ namespace ms
 				if (m.id == 0 || m.online != online || drawn >= maxrows)
 					continue;
 
-				std::string info = m.name;
-				if (m.id == p.leader)
-					info += " *";
-				info += " Lv." + std::to_string(m.level);
-				if (online)
-					info += " " + Locale::format("common.channel", std::to_string(m.channel + 1));
-				else
-					info += " " + Locale::text("common.offline");
-
+				// 2026-12-09按083复刻：成员分三列显示（IDA Party_OnCreate@0x87796A 控件x10/94/186）。
+				// 当前端以24为行首基准，按IDA列间距84/92换算 → 名字24/职业108/等级200。
 				const Color::Name cname = (m.id == party_selected_cid)
 					? Color::Name::MEDIUMBLUE : Color::Name::BLACK;
-				Text row(Text::Font::A11M, Text::Alignment::LEFT, cname, info);
-				row.draw(position + Point<int16_t>(24, y));
+				std::string name = m.name;
+				if (m.id == p.leader)
+					name += " *";
+				Text name_t(Text::Font::A11M, Text::Alignment::LEFT, cname, name);
+				name_t.draw(position + Point<int16_t>(24, y));
+				Text job_t(Text::Font::A11M, Text::Alignment::LEFT, cname,
+					Job(static_cast<uint16_t>(m.job)).get_name());
+				job_t.draw(position + Point<int16_t>(108, y));
+				std::string lv = std::to_string(m.level);
+				if (online)
+					lv += " " + Locale::format("common.channel", std::to_string(m.channel + 1));
+				else
+					lv += " " + Locale::text("common.offline");
+				Text lv_t(Text::Font::A11M, Text::Alignment::LEFT, cname, lv);
+				lv_t.draw(position + Point<int16_t>(200, y));
 
 				// r3：血条（BtHP 开关；083 CUIPartyHP / MinMS GAUGE_FILL_W=63）。
 				// 保持 UserList 内嵌，不拆独立窗（round68 + 计划 W-M4）。
@@ -2498,7 +2546,10 @@ namespace ms
 		if (party_col_header2)
 			party_col_header2.draw(position + Point<int16_t>(12, 161));
 
-		draw_party_rows(false, PARTY_OFFLINE_Y, PARTY_OFFLINE_ROWS);
+		const int16_t offline_drawn = draw_party_rows(false, PARTY_OFFLINE_Y, PARTY_OFFLINE_ROWS);
+		// 2026-12-09按083复刻：离线列表空时也显示none（此前返回值被忽略，离线none缺失）。
+		if (offline_drawn == 0)
+			party_none_text.draw(position + Point<int16_t>(24, PARTY_OFFLINE_Y));
 		party_slider.draw(position);
 	}
 
@@ -2508,10 +2559,8 @@ namespace ms
 			blacklist_banner.draw(position + Point<int16_t>(12, 55));
 		// 计数文案在 update() 同步（const 方法不重建布局），容量 26（oracle 帧「0/26」）。
 		blacklist_count_text.draw(position + Point<int16_t>(233, 65));
-		if (blacklist_col_header)
-			blacklist_col_header.draw(position + Point<int16_t>(12, 83));
-		if (blacklist_separator)
-			blacklist_separator.draw(position + Point<int16_t>(12, 101));
+		// 2026-12-09按083复刻：拒绝列表无列头/分隔线（CTabBlackList::Draw@0x918a9b全DrawTextA无bitmap），
+		// 移除blacklist1列头与blacklist2分隔线多画，横幅下直接none。
 
 		if (blacklist_names.empty())
 		{
@@ -2519,19 +2568,22 @@ namespace ms
 		}
 		else
 		{
-			// r3：本地拒绝列表行渲染（Angel 列表按名字排序；选中行深蓝高亮，
-			// 与好友/组员页同款）。
-			int16_t y = BLACKLIST_ROW_Y;
-
-			for (size_t i = 0; i < blacklist_names.size() && i < 13; i++)
+			// 2026-12-09按083复刻（CTabBlackList::Draw@0x918a9b）：双列(26项=13行x2列)、
+			// 选中行深蓝背景条(0xFF244768,128x18)、文字列偏移0/128、行步进18。
+			for (size_t i = 0; i < blacklist_names.size() && i < BLACKLIST_CAPACITY; i++)
 			{
-				const Color::Name cname =
-					(static_cast<int32_t>(i) + 1 == blacklist_selected)
-					? Color::Name::MEDIUMBLUE : Color::Name::BLACK;
+				const int16_t col = static_cast<int16_t>(i / 13);   // 0左/1右
+				const int16_t rowidx = static_cast<int16_t>(i % 13);
+				const int16_t rx = 24 + col * 128;
+				const int16_t ry = static_cast<int16_t>(BLACKLIST_ROW_Y + rowidx * BLACKLIST_ROW_H);
+				const bool selected = (static_cast<int32_t>(i) + 1 == blacklist_selected);
+				if (selected)
+					ColorBox(128, BLACKLIST_ROW_H, Color(0xFF244768u), 1.0f).draw(
+						position + Point<int16_t>(rx - 1, ry));
 				Text row(Text::Font::A11M, Text::Alignment::LEFT,
-					cname, blacklist_names[i]);
-				row.draw(position + Point<int16_t>(24, y));
-				y += BLACKLIST_ROW_H;
+					selected ? Color::Name::MEDIUMBLUE : Color::Name::BLACK,
+					blacklist_names[i]);
+				row.draw(position + Point<int16_t>(rx + 1, ry));
 			}
 		}
 
@@ -2547,14 +2599,15 @@ namespace ms
 		if (rel.x() < 12 || rel.x() > 280)
 			return 0;
 
-		const int16_t visible =
-			static_cast<int16_t>(blacklist_names.size() < 13 ? blacklist_names.size() : 13);
-
-		if (rel.y() < BLACKLIST_ROW_Y
-			|| rel.y() >= BLACKLIST_ROW_Y + visible * BLACKLIST_ROW_H)
+		// 2026-12-09按083：双列命中，左列x12-139/右列x140-280。
+		const int16_t col = (rel.x() > 140) ? 1 : 0;
+		const int16_t rowidx = static_cast<int16_t>((rel.y() - BLACKLIST_ROW_Y) / BLACKLIST_ROW_H);
+		if (rel.y() < BLACKLIST_ROW_Y || rowidx < 0 || rowidx >= 13)
 			return 0;
-
-		return (rel.y() - BLACKLIST_ROW_Y) / BLACKLIST_ROW_H + 1;
+		const int32_t idx = col * 13 + rowidx;
+		if (static_cast<size_t>(idx) >= blacklist_names.size())
+			return 0;
+		return idx + 1;
 	}
 
 	int32_t UIUserList::union_row_at(Point<int16_t> cursorpos) const

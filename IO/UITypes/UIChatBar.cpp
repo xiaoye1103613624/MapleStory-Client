@@ -610,6 +610,10 @@ namespace ms
 					if (message_y > user_view_y + LOG_LINE_SLACK)
 						break;
 
+					// 2026-12-08: GM发言灰白背景条。
+					if (message_history[i].has_bg)
+						ColorBox(566, LOG_LINE_H, Color::Name::LIGHTGREY, 1.0f).draw(
+							input_pos + Point<int16_t>(0, -message_y));
 					message_history[i].text.draw(
 						input_pos + Point<int16_t>(LOG_TEXT_X, -message_y));
 					message_y += LOG_LINE_H;
@@ -637,6 +641,10 @@ namespace ms
 
 				for (int i = static_cast<int>(message_history.size()) - 1; i >= first_visible; i--)
 				{
+					// 2026-12-08: GM发言灰白背景条。
+					if (message_history[i].has_bg)
+						ColorBox(566, LOG_LINE_H, Color::Name::LIGHTGREY, 1.0f).draw(
+							input_pos + Point<int16_t>(0, -message_y));
 					message_history[i].text.draw(
 						input_pos + Point<int16_t>(LOG_TEXT_X, -message_y));
 					message_y += LOG_LINE_H;
@@ -2433,7 +2441,10 @@ namespace ms
 	{
 		Color::Name color = channel_color(ch);
 
-		message_history.push_back(Message(group_of_channel(ch), ch, Text(Text::Font::A11M, Text::Alignment::LEFT, color, message)));
+		Message msg(group_of_channel(ch), ch, Text(Text::Font::A11M, Text::Alignment::LEFT, color, message));
+		// 2026-12-08: GM发言灰白背景（仅用现有GM标记，不改服务端）。
+		if (ch == ChatChannel::GM) { msg.has_bg = true; msg.bg_color = Color::Name::LIGHTGREY; }
+		message_history.push_back(std::move(msg));
 		trim_message_history();
 
 		// 行数变了要重算可滚范围；贴在最新一条（offset==0）时保持贴底，
@@ -2451,6 +2462,7 @@ namespace ms
 		msg.speaker = speaker;
 		msg.prefix = prefix;
 		msg.clickable = !speaker.empty();
+		if (ch == ChatChannel::GM) { msg.has_bg = true; msg.bg_color = Color::Name::LIGHTGREY; }
 		// 量出前缀与名字像素宽，供 send_cursor 实时算名字热区（不存 stale 坐标）。
 		Text prefix_t(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, prefix);
 		Text speaker_t(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, speaker);
