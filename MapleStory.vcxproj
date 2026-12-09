@@ -339,6 +339,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="IO\Components\MapTooltip.cpp" />
     <ClCompile Include="IO\Components\NameTag.cpp" />
     <ClCompile Include="IO\Components\NpcText.cpp" />
+    <ClCompile Include="IO\Components\MapNameTransition.cpp" />
     <ClCompile Include="IO\Components\ScrollingNotice.cpp" />
     <ClCompile Include="IO\Components\SkillTooltip.cpp" />
     <ClCompile Include="IO\Components\Slider.cpp" />

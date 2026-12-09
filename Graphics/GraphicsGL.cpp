@@ -2311,6 +2311,18 @@ namespace ms
 		scene_flushed_ = true;
 	}
 
+	// 2026-12-07: 过图触发地图名过场动画。
+	void GraphicsGL::play_map_name(int32_t mapid)
+	{
+		mapnametransition.play(mapid);
+	}
+
+	// 2026-12-07: 每帧推进地图名过场动画。
+	void GraphicsGL::update_map_name()
+	{
+		mapnametransition.update();
+	}
+
 	void GraphicsGL::flush(float opacity)
 	{
 		if (!scene_flushed_)
@@ -2321,7 +2333,6 @@ namespace ms
 		}
 
 		// fade 黑幕覆盖整帧（作用于已提交到 framebuffer 的场景 + 本批 UI）。
-		// 原 flush 在批次首尾临时压入/弹出，这里等价保留在 UI 批次上。
 		const bool coverscene = opacity != 1.0f;
 		if (coverscene)
 		{
@@ -2330,6 +2341,7 @@ namespace ms
 			quads.emplace_back(SCREEN.left(), SCREEN.right(), SCREEN.top(), SCREEN.bottom(), nulloffset, color, 0.0f);
 		}
 
+		// 2026-12-07: 地图名过场已全局关闭（play_map_name注释），不再往批次插入quad。
 		draw_batches();
 
 		if (coverscene)

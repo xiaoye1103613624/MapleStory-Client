@@ -1047,6 +1047,9 @@ namespace ms
 		}
 
 		poll_events();
+
+		// 2026-12-07: 推进地图名过场动画。
+		GraphicsGL::get().update_map_name();
 	}
 
 	void Window::begin() const

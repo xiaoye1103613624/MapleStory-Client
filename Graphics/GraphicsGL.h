@@ -23,6 +23,7 @@
 #include "../Error.h"
 
 #include "../Util/QuadTree.h"
+#include "../IO/Components/MapNameTransition.h"
 
 #include <cstdint>
 #include <unordered_map>
@@ -116,6 +117,9 @@ namespace ms
 
 		// Draw the buffer contents with the specified scene opacity
 		void flush(float opacity);
+		// 2026-12-07: 过图地图名过场动画（黑幕之上绘制）。
+		void play_map_name(int32_t mapid);
+		void update_map_name();
 		// 场景批次即时提交：夜色 multiply / 灯光 / 光晕只作用于场景，
 		// 在其后绘制的 UI 不再被乘色压暗。必须在 Stage::draw() 末尾、UI 绘制前调用。
 		// 修复前所有 quad 挤到帧末唯一 flush()，乘色覆盖整屏导致所有窗口变暗
@@ -136,6 +140,8 @@ namespace ms
 		void read_pixels(int16_t width, int16_t height, uint8_t* out) const;
 
 	private:
+		MapNameTransition mapnametransition; // 2026-12-07 地图名过场
+
 		// 批次绘制核心（主 quad → 乘色 → 加色 → 光晕），供 flush/flush_scene 复用。
 		// scene_only=true 时只绘制并清空乘色/加色/光晕与主 quad，不施加 fade 黑幕。
 		void draw_batches();

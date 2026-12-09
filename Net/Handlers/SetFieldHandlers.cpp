@@ -15,6 +15,7 @@
 //	You should have received a copy of the GNU Affero General Public License	//
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
+#include "../../Graphics/GraphicsGL.h"
 #include "SetFieldHandlers.h"
 
 #include "Helpers/CharacterParser.h"
@@ -135,6 +136,10 @@ namespace ms
 				enter_game_log(std::string("[SetField] fade done map=") + std::to_string(mapid)
 					+ " portal=" + std::to_string(portalid)
 					+ " enter_game=" + (enter_game ? "1" : "0"));
+
+				// 2026-12-07: 过场动画暂时关闭——P0黑屏止血（play_map_name在unload_atlas前加载纹理，
+				// 随后unload_atlas清空atlas导致过场纹理失效/黑幕残留）。待重做正确时序后恢复。
+				// GraphicsGL::get().play_map_name(mapid);
 
 				// 首次进游戏也清空 atlas：登录期 MapLogin 大背景已占满 atlas，
 				// 装图中途 clearinternal 会打乱已上传图块 → 黑屏+BGM。
