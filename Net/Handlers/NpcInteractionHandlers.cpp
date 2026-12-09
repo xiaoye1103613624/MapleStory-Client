@@ -463,11 +463,14 @@ namespace ms
 		// 2026-12-01 原生回购(repurchase)移植 —— wire 规范（与服务端 subagent 对齐，197/282 原生口径）：
 		//   OPEN_NPC_SHOP(0x131) 原 items 循环之后，包尾追加独立段：
 		//     [short repurchaseCount] + ×{ int itemId, short qty, int price, int position }
+		//   2026-12-09 wire 对齐：s9 PacketCreator.java:2875 实测 position 用 writeInt(4B)，
+		//   本端旧代码误按 2B short 读（每条 12B），count>1 时后续条目错位。改为 read_int(4B)
+		//   （每条 14B），与服务端权威一致；count=0/1 老包零回归。
 		//   position = items.size() + index；BUY 时作为 slot 回传，服务端据此路由回购分支。
 		//   count 是独立 short，不改上面的 items count（size），保证老包零回归。
 		// 零回归：老服务端不发此段 → available()==0 → 直接走旧 skip 循环，UIShop 回购列表为空。
 		// 防臆造/防崩：每段读取前逐字段校验 available()，任何不足即停止解析（不越界读、不抛 PacketError）。
-		constexpr size_t REPURCHASE_ENTRY_BYTES = 4 + 2 + 4 + 2; // itemId(i32)+qty(i16)+price(i32)+position(i16)
+		constexpr size_t REPURCHASE_ENTRY_BYTES = 4 + 2 + 4 + 4; // 2026-12-09：itemId(i32)+qty(i16)+price(i32)+position(i32)，服务端 writeInt
 		if (recv.available() >= 2)
 		{
 			int16_t repurchaseCount = recv.read_short();
@@ -486,7 +489,9 @@ namespace ms
 				int32_t itemId = recv.read_int();
 				int16_t qty = recv.read_short();
 				int32_t price = recv.read_int();
-				int16_t position = recv.read_short();
+				// 2026-12-09：服务端 position 为 4B int（PacketCreator.java:2875 writeInt），
+				// 旧 read_short 只读低 2B，count>1 时下一条 itemId 从剩余 2B 起读 → 列表错乱。
+				int16_t position = static_cast<int16_t>(recv.read_int());
 
 				shop.add_repurchase(itemId, qty, price, position);
 			}
