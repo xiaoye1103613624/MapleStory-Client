@@ -81,6 +81,8 @@ namespace ms
 			"uniform sampler2D texture;"
 			"uniform vec2 atlassize;"
 			"uniform int fontregion;"
+			// 2026-12-10: 文字锐化——把FreeType灰阶coverage二值化，模拟083 WZ点阵字模硬边。
+			"uniform float fontsharp;"
 
 			"void main(void)"
 			"{"
@@ -90,7 +92,11 @@ namespace ms
 			"	}"
 			"	else if (texpos.y <= fontregion)"
 			"	{"
-			"		gl_FragColor = vec4(1, 1, 1, texture2D(texture, texpos / atlassize).r) * colormod;"
+			"		{"
+			"			float cov = texture2D(texture, texpos / atlassize).r;"
+			"			cov = mix(cov, step(0.5, cov), fontsharp);"
+			"			gl_FragColor = vec4(1, 1, 1, cov) * colormod;"
+			"		}"
 			"	}"
 			"	else"
 			"	{"
@@ -198,6 +204,7 @@ namespace ms
 		uniform_screensize = glGetUniformLocation(shaderProgram, "screensize");
 		uniform_yoffset = glGetUniformLocation(shaderProgram, "yoffset");
 		uniform_fontregion = glGetUniformLocation(shaderProgram, "fontregion");
+		uniform_fontsharp = glGetUniformLocation(shaderProgram, "fontsharp");
 
 		if (attribute_coord == -1 || attribute_color == -1 || uniform_texture == -1 || uniform_atlassize == -1 || uniform_screensize == -1 || uniform_yoffset == -1)
 			return Error::Code::SHADER_VARS;
@@ -599,6 +606,8 @@ namespace ms
 		glUseProgram(shaderProgram);
 
 		glUniform1i(uniform_fontregion, fontymax);
+		// 2026-12-10: 文字锐化测试——1.0=模拟083点阵硬边；改0.0回退原抗锯齿。
+		glUniform1f(uniform_fontsharp, 1.0f);
 		glUniform2f(uniform_atlassize, ATLASW, ATLASH);
 		glUniform2f(uniform_screensize, VWIDTH, VHEIGHT);
 
