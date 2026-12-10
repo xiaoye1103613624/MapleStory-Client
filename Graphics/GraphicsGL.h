@@ -412,8 +412,6 @@ namespace ms
 		GLint uniform_screensize;
 		GLint uniform_yoffset;
 		GLint uniform_fontregion;
-		// 2026-12-10: 文字锐化强度(0=原抗锯齿,1=点阵硬边)。
-		GLint uniform_fontsharp;
 
 		// 图集最近占用百分比（clear()/unload_atlas 刷新），供采样观测。
 		double atlas_used_percent = 0.0;
