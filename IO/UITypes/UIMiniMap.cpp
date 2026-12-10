@@ -1222,7 +1222,12 @@ namespace ms
 		{
 			int portal_type = portal["pt"];
 
-			if (portal_type == 2)
+			// 2026-12-10 与光柱/交互口径统一：无传送目标(tm>=999999999)的门不画小地图图标。
+			// 依据 Portal.h:73 WarpInfo::valid = mapid < 999999999、MapPortals.cpp:52 光柱过滤同口径；
+			// 原生 pt==2 过滤不变，仅补 tm 有效性，避免 pt=2 但无目标的装饰门误画图标。
+			int32_t portal_target = portal["tm"];
+
+			if (portal_type == 2 && portal_target < 999999999)
 			{
 				Point<int16_t> canvas_pos = (Point<int16_t>(portal["x"], portal["y"]) + center_offset) / scale;
 				Point<int16_t> marker_pos = canvas_pos - marker_offset
