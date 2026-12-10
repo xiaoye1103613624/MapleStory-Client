@@ -46,10 +46,12 @@ namespace ms
 			Point<int16_t> position = { sub["x"], sub["y"] };
 
 			// 2026-11-23: 隐藏「无效装饰传送门」的空中光柱。
-			// 明珠港 104000000 浮空岛有 4 个 pt=6(WARP)/tm=999999999 的门，
-			// Portal.h:72 WarpInfo::valid = mapid < 999999999，即无传送目标的纯装饰。
-			// 用户确认为本端画面光柱来源并要求隐藏；这类门不进渲染列表，对玩法零影响。
-			if (type == Portal::WARP && target_id >= 999999999)
+			// 2026-12-10 扩展：原只挡 pt=6(WARP)/tm>=999999999；真机确认
+			// 无目标门在 083 一律不显示常驻光柱，而 pt=7(SCRIPTED, 如 in03)
+			// 因落在 is_explicit_visible 集合被挂了 regular_anim(pv) → 多画光柱。
+			// 故扩到「任何常驻可见类型 + 无目标」都排除；HIDDEN/SCRIPTED_HIDDEN
+			// 本就走 ph/psh 三态不受影响；玩法零影响（find_warp_at 按 valid 本就拒绝）。
+			if (target_id >= 999999999 && Portal::is_explicit_visible(type))
 				continue;
 
 			bool intramap = target_id == mapid;
