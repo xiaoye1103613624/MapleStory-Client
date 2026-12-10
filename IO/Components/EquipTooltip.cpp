@@ -56,7 +56,12 @@ namespace ms
 			const int64_t rest = v % 10000LL;
 			char buf[32];
 			if (yi > 0) { snprintf(buf, sizeof(buf), "%lld亿", (long long)yi); out += buf; }
-			if (yi > 0 || wan > 0) { snprintf(buf, sizeof(buf), "%04lld万", (long long)wan); out += buf; }
+			if (yi > 0 || wan > 0)
+			{
+				// 2026-12-10: 有亿时万保4位，无亿时显示实际万数不补零。
+				snprintf(buf, sizeof(buf), yi > 0 ? "%04lld万" : "%lld万", (long long)wan);
+				out += buf;
+			}
 			snprintf(buf, sizeof(buf), "%04lld", (long long)rest); out += buf;
 			return out;
 		}
@@ -348,11 +353,11 @@ namespace ms
 		separator = ColorLine(FRAME_WIDTH, Color::Name::WHITE, 1.0f, false);
 
 		// 095 布局分组标题：潜在属性(绿) / 附加潜能(紫)，参考图「● 潜在属性 / ● 附加潜能」。
-		pot_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::GREEN,
+		pot_title = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::GREEN,
 			Locale::text("equip.potential.title"));
 		// 2026-11-25 按 192 原生：附加潜能标题圆点是琥珀/黄褐色（参考图像素采样 R>G>B
 		// 如 174,158,70），不是原来的 VIOLET 紫。改用 ORANGE 贴近原生色。
-		bonus_title = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::ORANGE,
+		bonus_title = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::ORANGE,
 			Locale::text("equip.bonus.title"));
 		pot_title_preview = pot_title;
 		bonus_title_preview = bonus_title;
@@ -1098,7 +1103,7 @@ namespace ms
 							if (i >= 3)
 								content = "(B) " + content;
 
-							potlines_preview[i] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+							potlines_preview[i] = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::WHITE,
 								content, FRAME_WIDTH - 20);
 							haspotlines_preview[i] = true;
 							pot_height_preview += LINE_STEP;
@@ -1511,12 +1516,12 @@ namespace ms
 			const int64_t dmg_cap = synced_cap > 0
 				? synced_cap
 				: damage::effective_cap(Configuration::get().get_damage_cap());
-			breakthrough_label = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
+			breakthrough_label = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::LIGHTGREEN,
 				Locale::text("equip.breakthrough.label"));
-			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
 				Locale::format_all("equip.breakthrough.cap", { format_cn_big_number(dmg_cap) }),
 				FRAME_WIDTH - 20);
-			height += LINE_STEP;
+			// 2026-12-10: 突破移到需求区右侧战力上方，与战力同理不占正文行。
 		}
 
 		statlabels.clear();
@@ -1683,7 +1688,8 @@ namespace ms
 				if (i >= 3)
 					content = "(B) " + content;
 
-				potlines[i] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+				// 2026-12-10: 潜能属性白字加粗、无前置点(高版本格式)。
+				potlines[i] = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::WHITE,
 					content, FRAME_WIDTH - 20);
 				haspotlines[i] = true;
 				pot_height += LINE_STEP;
@@ -2033,8 +2039,6 @@ namespace ms
 			measure.shift_y((sub_y > HEADER_SHIFT) ? sub_y : HEADER_SHIFT);
 			measure.shift_y(req_shift);
 			measure.shift_y(37); // 职业行/分隔线
-			// 2026-12-10: 突破词条移到道具id前、标题+数值两行，测算链同步补2×LINE_STEP。
-			if (has_breakthrough_line) measure.shift_y(LINE_STEP * 2);
 			measure.shift_y(LINE_STEP * 2); // itemid/category 两行
 			if (is_weapon) measure.shift_y(LINE_STEP);
 			for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP;
@@ -2159,6 +2163,14 @@ namespace ms
 		// REQ_ROW 定义在前段函数作用域(:394)，本函数不可见——用其字面值(14)避免 C2065。
 		// 与需求属性行距保持同源口径(REQ_ROW*2=28)。
 		constexpr int16_t COMBAT_POWER_RIGHT_DY = 14 * 2;
+		// 2026-12-10: 突破两行移到战力正上方同一列(x=232)，单点常量便于真机微调。
+		constexpr int16_t BREAKTHROUGH_CP_DY = COMBAT_POWER_RIGHT_DY - 2 * LINE_STEP;
+		if (has_breakthrough_line)
+		{
+			breakthrough_label.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, BREAKTHROUGH_CP_DY));
+			breakthrough_line.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX,
+				static_cast<int16_t>(BREAKTHROUGH_CP_DY + LINE_STEP)));
+		}
 		if (!combatpower.empty())
 			combatpower.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, COMBAT_POWER_RIGHT_DY));
 		// 2026-12-10: 已穿戴字样画在战力正下方一行。
@@ -2203,15 +2215,6 @@ namespace ms
 		// q1（2026-11-20）：行距统一走 LINE_STEP，与对比窗共用同一常量。
 		const int16_t stat_y = LINE_STEP;
 
-		// 2026-12-10 高版本格式：突破词条在道具id上方第一排，标题+数值两行。
-		if (has_breakthrough_line)
-		{
-			const Point<int16_t> blpos = pos + Point<int16_t>(BODY_LEFT_X, 0);
-			breakthrough_label.draw(blpos);
-			pos.shift_y(stat_y);
-			breakthrough_line.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-			pos.shift_y(stat_y);
-		}
 		itemid.draw(pos);
 		pos.shift_y(stat_y);
 
@@ -2283,11 +2286,8 @@ namespace ms
 
 				if (has_main)
 				{
-					// 2026-11-30 参考端：标题前画品阶色点（grade_tex[prank]，7px 小色点）。
-					const int pidx = static_cast<int>(prank);
-					if (pidx >= 0 && pidx < 6 && grade_tex[pidx].is_valid())
-						grade_tex[pidx].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-					pot_title.draw(pos + Point<int16_t>(BODY_LEFT_X + 10, 0));
+					// 2026-12-10: 移除标题品阶色点(高版本格式)。
+					pot_title.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
 					pos.shift_y(LINE_STEP);
 
 					for (size_t i = 0; i < 3; ++i)
@@ -2295,10 +2295,8 @@ namespace ms
 						if (!haspotlines[i])
 							continue;
 
-						// 2026-11-30 参考端：潜能行前置方形点（颜色随品阶强弱），文字右移。
-						{ ColorBox dot(5, 5, potline_dot_color[i], 1.0f);
-						  dot.draw(pos + Point<int16_t>(BODY_LEFT_X, 5)); }
-						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X + 9, 0));
+						// 2026-12-10: 移除潜能行前置方形点(高版本格式)。
+						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
 						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
 						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
 						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，
@@ -2309,11 +2307,8 @@ namespace ms
 
 				if (has_bonus)
 				{
-					// 附加潜能标题前同样画品阶色点。
-					const int bidx = static_cast<int>(prank);
-					if (bidx >= 0 && bidx < 6 && grade_tex[bidx].is_valid())
-						grade_tex[bidx].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
-					bonus_title.draw(pos + Point<int16_t>(BODY_LEFT_X + 10, 0));
+					// 2026-12-10: 移除标题品阶色点(高版本格式)。
+					bonus_title.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
 					pos.shift_y(LINE_STEP);
 
 					for (size_t i = 3; i < 6; ++i)
@@ -2321,10 +2316,8 @@ namespace ms
 						if (!haspotlines[i])
 							continue;
 
-						// 2026-11-30 参考端：潜能行前置方形点（颜色随品阶强弱），文字右移。
-						{ ColorBox dot(5, 5, potline_dot_color[i], 1.0f);
-						  dot.draw(pos + Point<int16_t>(BODY_LEFT_X, 5)); }
-						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X + 9, 0));
+						// 2026-12-10: 移除潜能行前置方形点(高版本格式)。
+						potlines[i].draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
 						// 2026-11-25 按 192 原生：潜能行是纯文本「属性名：+数值」，
 						// 原生 UIToolTip.img/AddOption/0..5 实为粉色「+数值底板」，
 						// 不属于行尾品级图标。旧代码把它画在每行尾 + 用逻辑宽定位，

@@ -189,9 +189,7 @@ namespace ms
 			return Color::Name::SILVER;
 		}
 
-		// 2026-11-21 用户实拍「档位标题颜色偏灰、要纯色、加粗」：
-		// 旧 GAUGEGREEN(153,204,51) 在深色背板上发灰；改用 LIGHTGREEN(0,1,0)
-		// 纯饱和绿，字体在构造处改 A11B 加粗。阶段标题恒绿，与是否达到无关。
+		// 2026-12-10: 阶段标题达成=GAUGEGREEN(与套装标题同色)、未达成=SILVER，A11B加粗。
 		Color::Name tier_header_color(int16_t count, bool reached)
 		{
 			(void)count;
@@ -426,8 +424,9 @@ namespace ms
 			Line line;
 			line.active = worn || hover;
 			// 2026-11-20 高版本：名称前有装备图标，故文字整体右移 ICON_TEXT_X。
-			line.left = Text(Text::Font::A11M, Text::Alignment::LEFT,
-				line_color(worn, hover, false), name,
+			// 2026-12-10: 已激活装备列表加粗(A11B)。
+			line.left = Text((worn || hover) ? Text::Font::A11B : Text::Font::A11M,
+				Text::Alignment::LEFT, line_color(worn, hover, false), name,
 				FRAME_WIDTH - PAD_X * 2 - 48 - ICON_TEXT_X);
 
 			// 2026-11-20 用户新参考图：每个成员名前显示装备图标。
@@ -442,8 +441,8 @@ namespace ms
 			if (part && part[0])
 			{
 				line.has_right = true;
-				line.right = Text(Text::Font::A11M, Text::Alignment::RIGHT,
-					line_color(worn, hover, false),
+				line.right = Text((worn || hover) ? Text::Font::A11B : Text::Font::A11M,
+					Text::Alignment::RIGHT, line_color(worn, hover, false),
 					std::string("(") + part + ")", 48);
 			}
 
@@ -498,10 +497,11 @@ namespace ms
 				line.active = reached;
 				line.indent = ATTR_INDENT;
 				line.split_value = true;
-				line.left = Text(Text::Font::A11M, Text::Alignment::LEFT,
-					vcolor, stat_label(t.stat_key), ATTR_LABEL_W);
-				line.value = Text(Text::Font::A11M, Text::Alignment::LEFT,
-					vcolor, valuestr, FRAME_WIDTH - PAD_X * 2 - ATTR_LABEL_W);
+				// 2026-12-10: 已激活属性加粗(A11B)。
+				line.left = Text(reached ? Text::Font::A11B : Text::Font::A11M,
+					Text::Alignment::LEFT, vcolor, stat_label(t.stat_key), ATTR_LABEL_W);
+				line.value = Text(reached ? Text::Font::A11B : Text::Font::A11M,
+					Text::Alignment::LEFT, vcolor, valuestr, FRAME_WIDTH - PAD_X * 2 - ATTR_LABEL_W);
 				lines.push_back(std::move(line));
 			}
 		}
