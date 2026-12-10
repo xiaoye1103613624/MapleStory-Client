@@ -175,7 +175,8 @@ namespace ms
 		// 标签一并改纯白后整行观感与职业行对齐。
 		const Color::Name namecolor = Color::Name::WHITE;
 		// 2026-12-08: 可选粗体（金锤子强化次数等行，A11M最亮仅233显灰）。
-		const Text::Font bodyfont = bold ? Text::Font::A11B : Text::Font::A11M;
+		// 2026-12-10 字号A/B测试: A11->A13(高版本13px)，更清晰；溢出则退A12。
+		const Text::Font bodyfont = bold ? Text::Font::A13B : Text::Font::A13M;
 
 		if (pos == std::string::npos)
 		{
