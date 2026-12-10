@@ -105,6 +105,11 @@ namespace ms
 			BLOCK_RATE,
 			POISON_RESIST, BLIND_RESIST, STUN_RESIST, CURSE_RESIST,
 			BLEED_RESIST, IGNITE_RESIST, SLOW_RESIST, SHOCK_RESIST,
+			// 2026-12-10：主栏左栏 3×2 抗性格（物理减伤/火/冰/电/毒素/神圣）。
+			// 放在 LUK 之后、NUM_LABELS 之前但不进 NUM_NORMAL 主栏遍历：
+			// v4 走 classic 分支由显式 draw 绘制；非 classic 遍历上界 NUM_NORMAL 不覆盖它们。
+			MAIN_DAMAGE_REDUCE, MAIN_FIRE_RESIST, MAIN_ICE_RESIST,
+			MAIN_LIGHTNING_RESIST, MAIN_TOXIN_RESIST, MAIN_HOLY_RESIST,
 			// 2026-11-29：攻击速度（CharStats.get_attackspeed，与移动速度 SPEED 区分）
 			ATTACK_SPEED,
 			// 2026-11-29：施法速度（本端=手技 HANDS 手速，与 row5 手技同源不同标签位）

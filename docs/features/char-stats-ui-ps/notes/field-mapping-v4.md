@@ -27,8 +27,10 @@ Locale：`Configuration::get_ui_language() == "en-US"` 时切 EN 底板。
 | 公会 | 暂无 | `-` |
 | 伤害 | mindamage ~ maxdamage | — |
 | EP | 无 | `-` |
-| 物理减伤 | `CombatPanelStats.damage_reduce`（0x175） | 未同步 `-` |
-| 火/冰/电/毒/神圣抗性 | 无 | `-` |
+| 物理减伤 | `CombatPanelStats.damage_reduce`（0x175） | 未同步 `-`（2026-12-10 已接线显示） |
+| 火/冰/电/毒/神圣抗性 | 火/冰/电/神圣=`fire_resist/ice_resist/lightning_resist/holy_resist`；毒素=`poison_resist`（2026-12-10 已接线显示） | 未同步 `-` |
+
+> 2026-12-10 补线：左栏 3×2 抗性格此前只有底图空框、无绘制代码（`RES_X0/X1/X2/Y0/Y1` 常量定义了但无人引用）。现已在 `UIStatsInfo` 补齐枚举/Text/坐标/赋值/draw 五段。注意现行服务端 `PacketCreator.setItemFinalDamageBonus` 只下发到 `damage_reduce`（:7782），尾部 5 字段恒 0 → 除物理减伤外 5 格显示 `0%` 属数据现状，非绘制 bug。详见 `xy_docs/char-stats-resist-6cells-2026-12-10/`。
 
 ## 详情
 

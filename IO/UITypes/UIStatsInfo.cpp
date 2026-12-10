@@ -319,6 +319,20 @@ namespace ms
 				statoffsets[d.R] = Point<int16_t>(DETAIL_VAL_RX, y);
 				statinktops[d.R] = static_cast<int16_t>(y + INK_PAD_Y);
 			}
+			// 2026-12-10：主栏左栏 3×2 抗性格坐标（背景图空值框 RES_X0/X1/X2 × RES_Y0/Y1）。
+			const StatLabel res_labels[6] = {
+				StatLabel::MAIN_DAMAGE_REDUCE, StatLabel::MAIN_FIRE_RESIST, StatLabel::MAIN_ICE_RESIST,
+				StatLabel::MAIN_LIGHTNING_RESIST, StatLabel::MAIN_TOXIN_RESIST, StatLabel::MAIN_HOLY_RESIST
+			};
+			const int16_t res_xs[3] = { RES_X0, RES_X1, RES_X2 };
+			const int16_t res_ys[2] = { RES_Y0, RES_Y1 };
+			for (int i = 0; i < 6; i++)
+			{
+				const int16_t x = res_xs[i % 3];
+				const int16_t y = res_ys[i / 3];
+				statoffsets[res_labels[i]] = Point<int16_t>(x, y);
+				statinktops[res_labels[i]] = static_cast<int16_t>(y + INK_PAD_Y);
+			}
 		}
 		else if (classic)
 		{
@@ -418,6 +432,16 @@ namespace ms
 			for (StatLabel l : ex)
 				statlabels[l] = Text(Text::Font::A11M, detail_align, value_color);
 		}
+		// 2026-12-10：主栏左栏 3×2 抗性格 Text（值框左对齐，与 v4 主栏一致）
+		{
+			const StatLabel main_res[] = {
+				StatLabel::MAIN_DAMAGE_REDUCE, StatLabel::MAIN_FIRE_RESIST,
+				StatLabel::MAIN_ICE_RESIST, StatLabel::MAIN_LIGHTNING_RESIST,
+				StatLabel::MAIN_TOXIN_RESIST, StatLabel::MAIN_HOLY_RESIST
+			};
+			for (StatLabel l : main_res)
+				statlabels[l] = Text(Text::Font::A11M, Text::Alignment::LEFT, value_color);
+		}
 		// 2026-11-29：攻击速度 / 施法速度(=手技HANDS)
 		statlabels[StatLabel::ATTACK_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
 		statlabels[StatLabel::CAST_SPEED] = Text(Text::Font::A11M, detail_align, value_color);
@@ -513,6 +537,24 @@ namespace ms
 					: statlabels[StatLabel::MIN_DAMAGE].y_for_ink_top(ink_top);
 				statlabels[StatLabel::MIN_DAMAGE].draw(
 					position + Point<int16_t>(statoffsets[StatLabel::MIN_DAMAGE].x(), y));
+			}
+
+			if (custom_v4)
+			{
+				// 2026-12-10：主栏左栏 3×2 抗性格（底图空值框，墨迹顶按 INK_PAD_Y 反解）。
+				static const StatLabel main_res_labels[6] = {
+					StatLabel::MAIN_DAMAGE_REDUCE, StatLabel::MAIN_FIRE_RESIST,
+					StatLabel::MAIN_ICE_RESIST, StatLabel::MAIN_LIGHTNING_RESIST,
+					StatLabel::MAIN_TOXIN_RESIST, StatLabel::MAIN_HOLY_RESIST
+				};
+				for (StatLabel label : main_res_labels)
+				{
+					const int16_t ink_top = statinktops[label];
+					const int16_t ry = ink_top == INK_TOP_NONE
+						? statoffsets[label].y()
+						: statlabels[label].y_for_ink_top(ink_top);
+					statlabels[label].draw(position + Point<int16_t>(statoffsets[label].x(), ry));
+				}
 			}
 
 			// 不可加点灰标签：仅原生 208 布局；v4 底板自带框，不叠 Disabled 条。
@@ -825,6 +867,22 @@ namespace ms
 			};
 			for (int i = 0; i < 13; i++)
 				statlabels[exL[i]].change_text(cps_ok ? std::to_string(exV[i]) + "%" : "-");
+		}
+		// 2026-12-10：主栏左栏 3×2 抗性格赋值（与右栏同口径 cps_ok ? 值% : "-"）。
+		// 物理减伤=damage_reduce；四元素=fire/ice/lightning/holy；
+		// 毒素=poison_resist（协议无独立"毒素抗性"，取逐病种首项"避免中毒"口径，见开发文档风险节）。
+		{
+			const StatLabel resL[6] = {
+				StatLabel::MAIN_DAMAGE_REDUCE, StatLabel::MAIN_FIRE_RESIST,
+				StatLabel::MAIN_ICE_RESIST, StatLabel::MAIN_LIGHTNING_RESIST,
+				StatLabel::MAIN_TOXIN_RESIST, StatLabel::MAIN_HOLY_RESIST
+			};
+			const int32_t resV[6] = {
+				cps.damage_reduce, cps.fire_resist, cps.ice_resist,
+				cps.lightning_resist, cps.poison_resist, cps.holy_resist
+			};
+			for (int i = 0; i < 6; i++)
+				statlabels[resL[i]].change_text(cps_ok ? std::to_string(resV[i]) + "%" : "-");
 		}
 		// 2026-11-29：额外伤害(固定值，无%)，有值才显示真值
 		statlabels[StatLabel::EXTRA_DAMAGE].change_text(
