@@ -23,12 +23,14 @@
 #include "../../Data/ItemData.h"
 #include "../../Data/WeaponData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Gameplay/Combat/Damage.h"
 #include "../../Graphics/EquipStarPixels.h"
 #include "../../Graphics/EquipGradePixels.h"
 #include "../../Util/Locale.h"
 #include "../../Util/UiAssetResolve.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -43,6 +45,21 @@ namespace ms
 		constexpr int16_t BODY_CENTER_X = 132;
 		// 元信息行（道具ID/装备分类/攻击速度/…）的正文左缘。
 		constexpr int16_t BODY_LEFT_X = 9;
+
+		// 2026-12-10 高版本格式：把伤害上限值格式化为「169亿0649万9999」。
+		inline std::string format_cn_big_number(int64_t v)
+		{
+			if (v < 0) return "0";
+			std::string out;
+			const int64_t yi = v / 100000000LL;
+			const int64_t wan = (v % 100000000LL) / 10000LL;
+			const int64_t rest = v % 10000LL;
+			char buf[32];
+			if (yi > 0) { snprintf(buf, sizeof(buf), "%lld亿", (long long)yi); out += buf; }
+			if (yi > 0 || wan > 0) { snprintf(buf, sizeof(buf), "%04lld万", (long long)wan); out += buf; }
+			snprintf(buf, sizeof(buf), "%04lld", (long long)rest); out += buf;
+			return out;
+		}
 	}
 
 	// 停靠链 [悬停][套装?][成长?][对比]
@@ -1488,16 +1505,16 @@ namespace ms
 		has_breakthrough_line = (equip.get_total_limit_break() > 0);
 		if (has_breakthrough_line)
 		{
-			const int64_t lb_total = equip.get_total_limit_break();
-			const int32_t used = equip.get_add_limit_num() > 0 ? 1 : 0;
-			// 数值部分以 192 原生 YellowNumber canvas 字模绘制（has_breakthrough_nums 时），
-			// 标签仍走 locale 文案；字模缺失时整行回退为原 Text 行。
-			breakthrough_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
+			// 2026-12-10 按高版本格式：标题"突破上限武器" + 数值"伤害上限突破至X"。
+			// X=服务端同步破功值(0x371C)优先，否则生效伤害上限配置；均非编造，来自真实数据源。
+			const int64_t synced_cap = damage::server_limit_break();
+			const int64_t dmg_cap = synced_cap > 0
+				? synced_cap
+				: damage::effective_cap(Configuration::get().get_damage_cap());
+			breakthrough_label = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
 				Locale::text("equip.breakthrough.label"));
-			breakthrough_value = "+" + std::to_string(lb_total);
-			breakthrough_times = std::to_string(used);
-			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREEN,
-				Locale::format_all("equip.breakthrough", { std::to_string(lb_total), std::to_string(used) }),
+			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
+				Locale::format_all("equip.breakthrough.cap", { format_cn_big_number(dmg_cap) }),
 				FRAME_WIDTH - 20);
 			height += LINE_STEP;
 		}
@@ -2016,15 +2033,14 @@ namespace ms
 			measure.shift_y((sub_y > HEADER_SHIFT) ? sub_y : HEADER_SHIFT);
 			measure.shift_y(req_shift);
 			measure.shift_y(37); // 职业行/分隔线
+			// 2026-12-10: 突破词条移到道具id前、标题+数值两行，测算链同步补2×LINE_STEP。
+			if (has_breakthrough_line) measure.shift_y(LINE_STEP * 2);
 			measure.shift_y(LINE_STEP * 2); // itemid/category 两行
 			if (is_weapon) measure.shift_y(LINE_STEP);
 			for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP;
 				es = static_cast<EquipStat::Id>(es + 1))
 				if (!statlabels[es].empty()) measure.shift_y(LINE_STEP);
 			if (hasslots) { measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP); }
-			// 2026-12-10: 突破上限行实际绘制(:2247 pos.shift_y(stat_y))测算链漏算 → drawn_height偏小15px
-			// → 双tooltip下件上移重叠。补上与绘制链对齐的shift_y。
-			if (has_breakthrough_line) measure.shift_y(LINE_STEP);
 			// 2026-12-01：战力挪到需求属性区右侧，不再占正文行，无需 shift_y 占位。
 			bool anypot = false;
 			for (bool h : haspotlines) anypot = anypot || h;
@@ -2187,6 +2203,15 @@ namespace ms
 		// q1（2026-11-20）：行距统一走 LINE_STEP，与对比窗共用同一常量。
 		const int16_t stat_y = LINE_STEP;
 
+		// 2026-12-10 高版本格式：突破词条在道具id上方第一排，标题+数值两行。
+		if (has_breakthrough_line)
+		{
+			const Point<int16_t> blpos = pos + Point<int16_t>(BODY_LEFT_X, 0);
+			breakthrough_label.draw(blpos);
+			pos.shift_y(stat_y);
+			breakthrough_line.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+			pos.shift_y(stat_y);
+		}
 		itemid.draw(pos);
 		pos.shift_y(stat_y);
 
@@ -2238,27 +2263,7 @@ namespace ms
 		// 2026-12-01：战力已挪到需求属性区右侧（见上方需求块绘制处），
 		// 此处不再画，也不再 shift_y —— 属性区高度回归无战力行时的原状。
 
-		// 197 武器突破上限行：紧跟金锤子之后，与 height 里的 LINE_STEP 补偿一一对应。
-		if (has_breakthrough_line)
-		{
-			// 与 potlines 同口径：左对齐正文统一加 BODY_LEFT_X，避免贴到 tooltip 左缘。
-			const Point<int16_t> blpos = pos + Point<int16_t>(BODY_LEFT_X, 0);
-			if (has_breakthrough_nums)
-			{
-				// 192 原生重画：文字标签用 Text，数值/次数用 YellowNumber canvas 字模。
-				breakthrough_label.draw(blpos);
-				const int16_t lw = breakthrough_label.width();
-				Point<int16_t> vpos = blpos + Point<int16_t>(lw + 2, 0);
-				breakthroughNums[true].draw(breakthrough_value, vpos);
-				vpos.shift_x(static_cast<int16_t>(breakthrough_value.size() * 5) + 4);
-				breakthroughNums[true].draw(breakthrough_times, vpos);
-			}
-			else
-			{
-				breakthrough_line.draw(blpos);
-			}
-			pos.shift_y(stat_y);
-		}
+		// 2026-12-10: 突破词条已移到道具id上方第一排绘制（见下方 itemid 前）。
 
 		// ⑦ 095 潜能行：画在「可升级次数/金锤子」之后、「描述」之前，
 		// 顺序与原生 tip 的「附加属性块」位置一致。
