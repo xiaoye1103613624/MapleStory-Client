@@ -45,12 +45,10 @@ namespace ms
 			int32_t target_id = sub["tm"];
 			Point<int16_t> position = { sub["x"], sub["y"] };
 
-			// 2026-11-23: 隐藏「无效装饰传送门」的空中光柱。
-			// 2026-12-10 扩展：原只挡 pt=6(WARP)/tm>=999999999；真机确认
-			// 无目标门在 083 一律不显示常驻光柱，而 pt=7(SCRIPTED, 如 in03)
-			// 因落在 is_explicit_visible 集合被挂了 regular_anim(pv) → 多画光柱。
-			// 故扩到「任何常驻可见类型 + 无目标」都排除；HIDDEN/SCRIPTED_HIDDEN
-			// 本就走 ph/psh 三态不受影响；玩法零影响（find_warp_at 按 valid 本就拒绝）。
+			// 隐藏「无效装饰传送门」的空中光柱：无目标(tm>=999999999)的常驻可见门不画。
+			// 2026-12-11：is_explicit_visible 已收窄为只 REGULAR(pt=2)，与小地图同口径；
+			// 本过滤即该口径的"tm 有效"半边——合起来 = 小地图 pt==2 && tm<999999999。
+			// 无目标门玩法上本就无效（find_warp_at 按 valid 拒绝），过滤零玩法影响。
 			if (target_id >= 999999999 && Portal::is_explicit_visible(type))
 				continue;
 
@@ -63,9 +61,10 @@ namespace ms
 				// SCRIPTED_HIDDEN → psh；普通 HIDDEN → ph
 				hide = (type == Portal::SCRIPTED_HIDDEN) ? psh : ph;
 			}
-			else if (type == Portal::REGULAR || type == Portal::TOUCH
-				|| type == Portal::SCRIPTED || type == Portal::SCRIPTED_TOUCH)
+			else if (Portal::is_explicit_visible(type))
 			{
+				// 2026-12-11：常驻 pv 光柱集合统一小地图口径（只 REGULAR pt=2 + tm 有效），
+				// 与 Portal.cpp:42 名牌、:54 无目标过滤共用 is_explicit_visible 一棵判定树。
 				shared = &regular_anim;
 			}
 

@@ -103,13 +103,15 @@ namespace ms
 			return t == HIDDEN || t == SCRIPTED_HIDDEN;
 		}
 
-		// 2026-12-07：显式可见门（常驻画目的地名牌）集合。
-		// 依据 MapPortals.cpp:64-68/:155 REGULAR/TOUCH/WARP/SCRIPTED/SCRIPTED_TOUCH 均显式可见；
-		// SPAWN/INVISIBLE/HIDDEN/SCRIPTED_HIDDEN/SPRING 不是常驻可见门。
+		// 显式可见门（常驻画 pv 光柱 + 目的地名牌）集合。
+		// 2026-12-11 收窄：与小地图 UIMiniMap.cpp:1225 同口径，只认 REGULAR(pt=2)。
+		// 小地图画 pt==2 && tm<999999999 的门；实际地图此处定"类型"部分，
+		// "tm 有效"部分由 MapPortals.cpp:54 的无目标过滤承担，两者合起来同口径。
+		// TOUCH/SCRIPTED/SCRIPTED_TOUCH/WARP 及隐藏门族一律非常驻可见
+		//（交互传送不受影响，find_warp_at 按 bounds+valid 另判）。
 		static bool is_explicit_visible(Type t)
 		{
-			return t == REGULAR || t == TOUCH || t == WARP
-				|| t == SCRIPTED || t == SCRIPTED_TOUCH;
+			return t == REGULAR;
 		}
 
 	private:
