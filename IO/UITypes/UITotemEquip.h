@@ -77,6 +77,9 @@ namespace ms
 
 		void load_icons();
 		void update_slot(EquipSlot::Id slot);
+		// 返回该图腾格实际穿戴槽位：cash 镜像 slot+100 优先，无则普通 slot。
+		// tooltip 取数与双击卸下都必须用它，否则现金图腾（wire 155）按普通槽 55 取数/卸下会失败。
+		EquipSlot::Id actual_slot(EquipSlot::Id slot) const;
 		EquipSlot::Id slot_by_position(Point<int16_t> position) const;
 		void show_equip(EquipSlot::Id slot);
 		void clear_tooltip();

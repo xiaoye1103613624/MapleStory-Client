@@ -74,6 +74,14 @@ namespace ms
 			update_slot(slot);
 	}
 
+	EquipSlot::Id UITotemEquip::actual_slot(EquipSlot::Id slot) const
+	{
+		const EquipSlot::Id cash_slot = static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100);
+		if (inventory.get_item_id(InventoryType::Id::EQUIPPED, cash_slot) > 0)
+			return cash_slot;
+		return slot;
+	}
+
 	void UITotemEquip::update_slot(EquipSlot::Id slot)
 	{
 		size_t index = 0;
@@ -88,18 +96,16 @@ namespace ms
 		// 旧实现只读普通槽 → 现金图腾（轮回碑石 1602008）在独立图腾窗永远空白。
 		// 对齐主装备栏 UIEquipInventory.cpp:486-512 的 cash 层优先逻辑：
 		// TotemIcon 必须用实际槽位（含镜像值）构造，否则卸下会卸错槽。
-		const EquipSlot::Id actual_slot = static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100);
-		int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, actual_slot);
-		bool is_cash = (item_id != 0);
-		if (!is_cash)
-			item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot);
+		const EquipSlot::Id real_slot = actual_slot(slot);
+		const bool is_cash = (real_slot != slot);
+		const int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, real_slot);
 
 		if (item_id)
 		{
 			const Texture& texture = ItemData::get(item_id).get_icon(false);
 
 			icons[index] = std::make_unique<Icon>(
-				std::make_unique<TotemIcon>(is_cash ? actual_slot : slot),
+				std::make_unique<TotemIcon>(real_slot),
 				texture,
 				-1
 				);
@@ -212,11 +218,12 @@ namespace ms
 
 		if (keycode == 'U' || keycode == 'u' || keycode == 'S' || keycode == 's')
 		{
-			if (selected_slot != EquipSlot::Id::NONE
-				&& inventory.get_item_id(InventoryType::Id::EQUIPPED, selected_slot) > 0)
+			if (selected_slot != EquipSlot::Id::NONE)
 			{
-				if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-					UnequipItemPacket(selected_slot, freeslot).dispatch();
+				const EquipSlot::Id real = actual_slot(selected_slot);
+				if (inventory.get_item_id(InventoryType::Id::EQUIPPED, real) > 0)
+					if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
+						UnequipItemPacket(real, freeslot).dispatch();
 			}
 		}
 		else if (keycode == 'I' || keycode == 'i')
@@ -243,7 +250,7 @@ namespace ms
 
 		if (index < SLOT_COUNT && icons[index])
 			if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-				UnequipItemPacket(slot, freeslot).dispatch();
+				UnequipItemPacket(actual_slot(slot), freeslot).dispatch();
 	}
 
 	bool UITotemEquip::is_in_range(Point<int16_t> cursorpos) const
@@ -273,7 +280,10 @@ namespace ms
 
 	void UITotemEquip::show_equip(EquipSlot::Id slot)
 	{
-		UI::get().show_equip(Tooltip::Parent::EQUIPINVENTORY, slot);
+		// 用同槽双装备入口：它按 cash(slot+100)/normal(slot) 精确取数，
+		// 兼容现金图腾(155)与普通图腾(55)同格并存；UI::show_equip 的 +100 兜底
+		// 对已传镜像槽会二次 +100 取空，故不能用。
+		UI::get().show_equip_slot(Tooltip::Parent::EQUIPINVENTORY, static_cast<int16_t>(slot));
 	}
 
 	void UITotemEquip::clear_tooltip()
