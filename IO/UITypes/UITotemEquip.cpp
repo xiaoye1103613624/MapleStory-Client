@@ -84,15 +84,26 @@ namespace ms
 		if (index >= SLOT_COUNT)
 			return;
 
-		if (int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot))
+		// 现金图腾穿在镜像槽 slot+100（如 TOTEM1=55 → 155），普通图腾在 slot。
+		// 旧实现只读普通槽 → 现金图腾（轮回碑石 1602008）在独立图腾窗永远空白。
+		// 对齐主装备栏 UIEquipInventory.cpp:486-512 的 cash 层优先逻辑：
+		// TotemIcon 必须用实际槽位（含镜像值）构造，否则卸下会卸错槽。
+		const EquipSlot::Id actual_slot = static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100);
+		int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, actual_slot);
+		bool is_cash = (item_id != 0);
+		if (!is_cash)
+			item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot);
+
+		if (item_id)
 		{
 			const Texture& texture = ItemData::get(item_id).get_icon(false);
 
 			icons[index] = std::make_unique<Icon>(
-				std::make_unique<TotemIcon>(slot),
+				std::make_unique<TotemIcon>(is_cash ? actual_slot : slot),
 				texture,
 				-1
 				);
+			icons[index]->set_cash(is_cash || ItemData::get(item_id).is_cashitem());
 		}
 		else
 		{
