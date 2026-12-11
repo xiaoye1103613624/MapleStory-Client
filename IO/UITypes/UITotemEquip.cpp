@@ -74,12 +74,10 @@ namespace ms
 			update_slot(slot);
 	}
 
-	EquipSlot::Id UITotemEquip::actual_slot(EquipSlot::Id slot) const
+	bool UITotemEquip::is_cash_slot(EquipSlot::Id slot) const
 	{
 		const EquipSlot::Id cash_slot = static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100);
-		if (inventory.get_item_id(InventoryType::Id::EQUIPPED, cash_slot) > 0)
-			return cash_slot;
-		return slot;
+		return inventory.get_item_id(InventoryType::Id::EQUIPPED, cash_slot) > 0;
 	}
 
 	void UITotemEquip::update_slot(EquipSlot::Id slot)
@@ -96,16 +94,19 @@ namespace ms
 		// 旧实现只读普通槽 → 现金图腾（轮回碑石 1602008）在独立图腾窗永远空白。
 		// 对齐主装备栏 UIEquipInventory.cpp:486-512 的 cash 层优先逻辑：
 		// TotemIcon 必须用实际槽位（含镜像值）构造，否则卸下会卸错槽。
-		const EquipSlot::Id real_slot = actual_slot(slot);
-		const bool is_cash = (real_slot != slot);
+		const bool is_cash = is_cash_slot(slot);
+		const EquipSlot::Id real_slot = is_cash
+			? static_cast<EquipSlot::Id>(static_cast<int16_t>(slot) + 100) : slot;
 		const int32_t item_id = inventory.get_item_id(InventoryType::Id::EQUIPPED, real_slot);
 
 		if (item_id)
 		{
 			const Texture& texture = ItemData::get(item_id).get_icon(false);
 
+			// TotemIcon.source 必须是普通槽：拖拽/穿戴判断与 EquipItemPacket 内部
+			// wire_bodypart(src)+(cash?100:0) 口径一致；传镜像枚举值会算错。
 			icons[index] = std::make_unique<Icon>(
-				std::make_unique<TotemIcon>(real_slot),
+				std::make_unique<TotemIcon>(slot, is_cash),
 				texture,
 				-1
 				);
@@ -220,10 +221,12 @@ namespace ms
 		{
 			if (selected_slot != EquipSlot::Id::NONE)
 			{
-				const EquipSlot::Id real = actual_slot(selected_slot);
+				const bool cash = is_cash_slot(selected_slot);
+				const EquipSlot::Id real = cash
+					? static_cast<EquipSlot::Id>(static_cast<int16_t>(selected_slot) + 100) : selected_slot;
 				if (inventory.get_item_id(InventoryType::Id::EQUIPPED, real) > 0)
 					if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-						UnequipItemPacket(real, freeslot).dispatch();
+						UnequipItemPacket(selected_slot, freeslot, cash).dispatch();
 			}
 		}
 		else if (keycode == 'I' || keycode == 'i')
@@ -250,7 +253,7 @@ namespace ms
 
 		if (index < SLOT_COUNT && icons[index])
 			if (int16_t freeslot = inventory.find_free_slot(InventoryType::Id::EQUIP))
-				UnequipItemPacket(actual_slot(slot), freeslot).dispatch();
+				UnequipItemPacket(slot, freeslot, is_cash_slot(slot)).dispatch();
 	}
 
 	bool UITotemEquip::is_in_range(Point<int16_t> cursorpos) const
@@ -304,7 +307,7 @@ namespace ms
 		return TYPE;
 	}
 
-	UITotemEquip::TotemIcon::TotemIcon(EquipSlot::Id s) : source(s) {}
+	UITotemEquip::TotemIcon::TotemIcon(EquipSlot::Id s, bool cash) : source(s), cash_equip(cash) {}
 
 	void UITotemEquip::TotemIcon::drop_on_equips(EquipSlot::Id slot) const
 	{
@@ -320,11 +323,11 @@ namespace ms
 		if (equip)
 		{
 			if (eqslot == source)
-				EquipItemPacket(slot, eqslot).dispatch();
+				EquipItemPacket(slot, eqslot, cash_equip).dispatch();
 		}
 		else
 		{
-			UnequipItemPacket(source, slot).dispatch();
+			UnequipItemPacket(source, slot, cash_equip).dispatch();
 		}
 
 		return true;
