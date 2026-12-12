@@ -78,7 +78,10 @@ namespace ms
 		nl::node gift = nl::nx::UI["DailyGiftStage.img"]["dailyGift"];
 		if (!gift)
 			gift = UiAssetResolve::window4("dailyGift");
-		nl::node bg = gift["backgrnd"];
+		// 高版本完整原生窗是 backgrnd2（741×677：5 条规则 + 等级范围怪物计数框 + 正确日期条/格标签）；
+		// backgrnd（741×647）是残缺版（3 条规则、错乱日期条、无计数框），仅作老包兜底。
+		nl::node bg = gift["backgrnd2"];
+		if (!UiAssetResolve::usable(bg)) bg = gift["backgrnd"];
 		if (UiAssetResolve::usable(bg))
 		{
 			native_bg = Texture(bg);
@@ -95,19 +98,28 @@ namespace ms
 			LOG(LOG_WARN, "[DailyGift] 192 native window4(\"dailyGift\")/backgrnd unavailable; gray-box fallback");
 #endif
 
+		// 2026-12-10 修复：按钮坐标/尺寸必须按当前生效窗（原生 741×677 或灰盒 560×520）取，
+		// 不能一律用灰盒 kWinW/kWinH——否则原生模式下关闭钮/CLAIM 落在窗中间、格子命中区比绘制格小一圈。
+		const int16_t view_w = has_native_bg ? kNativeWinW : kWinW;
+		const int16_t view_h = has_native_bg ? kNativeWinH : kWinH;
+		const int16_t hit_w = has_native_bg ? kNativeSlotW : kSlotW;
+		const int16_t hit_h = has_native_bg ? kNativeSlotH : kSlotH;
+
 		nl::node close = UiAssetResolve::close_btn();
 		if (close)
-			buttons[Buttons::CLOSE] = std::make_unique<MapleButton>(close, Point<int16_t>(kWinW - 22, 3));
+			buttons[Buttons::CLOSE] = std::make_unique<MapleButton>(close, Point<int16_t>(view_w - 22, 3));
+		else
+			buttons[Buttons::CLOSE] = std::make_unique<AreaButton>(Point<int16_t>(view_w - 22, 3), Point<int16_t>(13, 13));
 
 		for (int16_t i = 0; i < kTotalDays; ++i)
 		{
 			Point<int16_t> origin = slot_origin(i);
 			buttons[Buttons::SLOT_BASE + i] = std::make_unique<AreaButton>(
-				origin, Point<int16_t>(kSlotW, kSlotH));
+				origin, Point<int16_t>(hit_w, hit_h));
 		}
 
-		const int16_t claim_x = kWinW - 150;
-		const int16_t claim_y = kWinH - 52;
+		const int16_t claim_x = view_w - 150;
+		const int16_t claim_y = view_h - 52;
 		buttons[Buttons::CLAIM] = std::make_unique<AreaButton>(
 			Point<int16_t>(claim_x, claim_y), Point<int16_t>(130, 36));
 
@@ -412,6 +424,8 @@ namespace ms
 			native_bg.draw(DrawArgument(position, alpha));
 			for (int16_t i = 0; i < kTotalDays; ++i)
 				draw_slot(i, alpha);
+			// 2026-12-10：backgrnd2 烧录了「等级范围怪物 /」标签，但数值须动态画（真 kill_count）。
+			draw_native_kill_count(alpha);
 			// 领奖结果（服务端事件驱动）叠在原生图底部文字区，避免完全无反馈。
 			result_text.draw(DrawArgument(position + Point<int16_t>(kNativeWinW / 2, kNativeWinH - 96), alpha));
 			UIElement::draw_buttons(alpha);
@@ -608,6 +622,29 @@ namespace ms
 		claim_label.draw(origin + Point<int16_t>(65, 10));
 	}
 
+	void UIDailyGift::draw_native_kill_count(float alpha) const
+	{
+		// backgrnd2 已烧录「等级范围怪物 /」标签；这里只画 / 之后的真数值。
+		// orange-wz 节点 countPos0=(677,537)、countPos1=(637,537)：两位数字右对齐槽位，
+		// 个位右缘≈677+字形宽。真 kill_count 最多 3 位（300），按右对齐从右往左排。
+		if (!has_snapshot)
+			return;
+
+		std::string text = std::to_string(std::max(0, kill_count));
+		if (text.size() > 3)
+			text = text.substr(text.size() - 3);
+		// 个位右缘对齐到 countPos0.x + 单字宽；整串右对齐到该点。
+		const int16_t right_edge = static_cast<int16_t>(677 + kDigitAdvance);
+		const int16_t total_w = static_cast<int16_t>(text.size() * kDigitAdvance);
+		Point<int16_t> cursor(position.x() + right_edge - total_w, position.y() + 537);
+		for (char ch : text)
+		{
+			const int idx = (ch >= '0' && ch <= '9') ? (ch - '0') : 0;
+			digit_glyphs[idx].draw(DrawArgument(cursor, alpha));
+			cursor = cursor + Point<int16_t>(kDigitAdvance, 0);
+		}
+	}
+
 	void UIDailyGift::update()
 	{
 		UIElement::update();
@@ -658,8 +695,11 @@ namespace ms
 
 		Point<int16_t> local = cursor_offset - position;
 
-		const int16_t claim_x = kWinW - 150;
-		const int16_t claim_y = kWinH - 52;
+		// 2026-12-10：与构造函数同口径，原生窗用 741×677，灰盒用 560×520。
+		const int16_t view_w = has_native_bg ? kNativeWinW : kWinW;
+		const int16_t view_h = has_native_bg ? kNativeWinH : kWinH;
+		const int16_t claim_x = view_w - 150;
+		const int16_t claim_y = view_h - 52;
 		Rectangle<int16_t> claim_rc(
 			Point<int16_t>(claim_x, claim_y),
 			Point<int16_t>(claim_x + 130, claim_y + 36));

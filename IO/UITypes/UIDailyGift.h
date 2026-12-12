@@ -105,6 +105,9 @@ namespace ms
 		void draw_slot(int16_t day_index, float alpha) const;
 		void draw_progress_bar(Point<int16_t> origin) const;
 		void draw_claim_button(Point<int16_t> origin) const;
+		// 原生 backgrnd2 模式：在烧录的「等级范围怪物 /」框内右对齐画真 kill_count。
+		// 位置来自 orange-wz 节点 countPos0=(677,537)/countPos1=(637,537)。
+		void draw_native_kill_count(float alpha) const;
 		// 用 0-9 字形数组从左到右拼数字；返回绘制后光标 x 偏移
 		int16_t draw_digits(int32_t value, Point<int16_t> origin, float alpha, bool zero_pad2, bool date_style = false) const;
 		void draw_day_label(int16_t day_1based, Point<int16_t> slot_abs, float alpha) const;
@@ -122,17 +125,18 @@ namespace ms
 		static constexpr int16_t kSlotH = 78;
 		static constexpr int16_t kSlotGapX = 4;
 		static constexpr int16_t kSlotGapY = 4;
-		// 192 原生 dailyGift 整窗 741x647 的 28 格几何（orange-wz 导出 PNG 像素实测）：
-		// 7 列 x 起点 12/115/218/321/424/527/630（步长 103，格宽~100）；
-		// 4 行 y 起点 141/244/346/449（步长 ~102，内容区高 72）。
+		// 192 原生 dailyGift 完整窗 backgrnd2（741×677）的 28 格几何：
+		// 2026-12-10 PIL 扫描白框分隔得出（见 xy_docs/dailygift-ui-incomplete-2026-12-10/开发详细文档.md）：
+		//   X 分隔 8/112/215/318/421/524/627/730（步长≈103）；Y 分隔 112/215/318/420/523（步长≈103）。
+		// 内容区起点取边框内 +1 → X0=9, Y0=113；格宽≈102, 格高≈101（旧 backgrnd 的 Y0=141/H=72 会使图标偏下压边）。
 		static constexpr int16_t kNativeWinW = 741;
-		static constexpr int16_t kNativeWinH = 647;
-		static constexpr int16_t kNativeSlotX0 = 12;
-		static constexpr int16_t kNativeSlotY0 = 141;
+		static constexpr int16_t kNativeWinH = 677;
+		static constexpr int16_t kNativeSlotX0 = 9;
+		static constexpr int16_t kNativeSlotY0 = 113;
 		static constexpr int16_t kNativeSlotStepX = 103;
 		static constexpr int16_t kNativeSlotStepY = 103;
-		static constexpr int16_t kNativeSlotW = 100;
-		static constexpr int16_t kNativeSlotH = 72;
+		static constexpr int16_t kNativeSlotW = 102;
+		static constexpr int16_t kNativeSlotH = 101;
 		static constexpr int16_t kDigitAdvance = 10;
 
 		static constexpr int16_t kHighlightDays[5] = { 9, 12, 17, 24, 26 };
