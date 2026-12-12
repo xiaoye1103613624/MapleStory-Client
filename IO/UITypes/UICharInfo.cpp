@@ -116,8 +116,17 @@ namespace ms
 		// 兼容保留：旧子窗/调试按钮（运行时扁平 UserInfo 多不存在，try_btn guard 跳过），不给定坐标。
 		try_btn(Buttons::BtDamage, character["BtDamage"]);
 		try_btn(Buttons::BtPersonality, character["BtPersonality"]);
-		try_btn(Buttons::BtPopDown, character["BtPopDown"]);
-		try_btn(Buttons::BtPopUp, character["BtPopUp"]);
+		// 2026-12-09 修复：人气增减箭头用 Basic.img 原生素材（Basic.img/BtUP=橙上箭头,
+		// BtDown=橙下箭头，12x12 四态齐全，orange-wz 实测）。UserInfo 无同名节点→回退 Basic.img。
+		// 取代旧的程序化灰框（ColorBox+^/v）。
+		{
+			nl::node basic = nl::nx::UI["Basic.img"];
+			nl::node up = character["BtPopUp"] ? character["BtPopUp"] : basic["BtUP"];
+			nl::node dn = character["BtPopDown"] ? character["BtPopDown"] : basic["BtDown"];
+			// 色块定位：人气度灰底第3行 y≈108..126 中心≈117，12x12 按钮垂直居中 → ink_top≈111。
+			try_btn(Buttons::BtPopUp, up, Point<int16_t>(232, 111));
+			try_btn(Buttons::BtPopDown, dn, Point<int16_t>(249, 111));
+		}
 		// 不加载 BtBook：正确端主窗无此按钮（「道具/想买的」已占右上区域）。
 
 		// 正确端个人情报框字段值：深色黑字、A11M 字重，与粉底标签同一行基线。
@@ -233,14 +242,18 @@ namespace ms
 #pragma endregion
 
 		/// Full-fill 子窗背景板（运行时 UserInfo.img 独立 canvas）
-		// 右侧浮层板（240x162/159x147）挂在 right_window_adj；整窗展开板（275宽）挂 (0,0)。
-		panel_offset = right_window_adj;
+		// 2026-12-09 色块定位：右侧浮层紧贴主窗右缘（主窗宽275），旧 right_window_adj=(270,0)
+		// 与主窗右缘重叠 5px → 浮层压在主窗上（图5）。改为 x=主窗宽，浮层在主窗右侧不压。
+		panel_offset = Point<int16_t>(backgrnd_dim.x(), 0);
 		if (UserInfo["backgrnd2"]) panel_bg_pet = Sprite(UserInfo["backgrnd2"], Point<int16_t>(0, 0));
 		if (UserInfo["backgrnd5"]) panel_bg_mount = Sprite(UserInfo["backgrnd5"], Point<int16_t>(0, 0));
 		if (UserInfo["backgrnd7"]) panel_bg_medal = Sprite(UserInfo["backgrnd7"], Point<int16_t>(0, 0));
-		if (UserInfo["backgrnd3"]) panel_bg_wish = Sprite(UserInfo["backgrnd3"], panel_offset);
-		if (UserInfo["backgrnd4"]) panel_bg_item = Sprite(UserInfo["backgrnd4"], panel_offset);
-		if (UserInfo["backgrnd6"]) panel_bg_exclude = Sprite(UserInfo["backgrnd6"], panel_offset);
+		// 2026-12-09 修复：右侧浮层板构造时不得带 panel_offset——Sprite::draw() 内部会
+		// stateargs+parentpos，绘制处 draw_*_panel 已传 position+panel_offset，若构造再带即
+		// 双重偏移(x=540)，浮层飘到画面最右。与 backgrnd2/5/7 一致构造 (0,0)，仅绘制时加偏移。
+		if (UserInfo["backgrnd3"]) panel_bg_wish = Sprite(UserInfo["backgrnd3"], Point<int16_t>(0, 0));
+		if (UserInfo["backgrnd4"]) panel_bg_item = Sprite(UserInfo["backgrnd4"], Point<int16_t>(0, 0));
+		if (UserInfo["backgrnd6"]) panel_bg_exclude = Sprite(UserInfo["backgrnd6"], Point<int16_t>(0, 0));
 
 		// 子窗数据文本（A11M/LEFT/EMPEROR 与字段区风格一致）
 		for (int i = 0; i < 3; i++)
@@ -289,18 +302,21 @@ namespace ms
 			if (it != buttons.end() && it->second)
 				it->second->draw(position);
 		}
-		// 2026-11-30：宠物 tab 按钮（追加枚举 > BtArrayGet，需显式绘制）；仅宠物子窗展开时显示。
+		// 2026-12-09 图4：三个宠物 tab 恒画（原生 BtPet1/2/3 恒建3个，空槽 disabled 态）。
+		// 旧代码只画实际拥有的槽 → 真机看不到 tab。改为恒画，空槽靠 disabled 态显示。
 		if (active_panel == SubPanel::PET)
 		{
 			for (uint8_t t = 0; t < 3; ++t)
 			{
-				// 2026-12-02：只画实际拥有的宠物tab（原生只enable this+446非空槽）。
-				if (t >= full_data.pets.size() || full_data.pets[t].itemid == 0)
-					continue;
 				uint16_t id = static_cast<uint16_t>(Buttons::BtPetTab1) + t;
 				auto it = buttons.find(id);
 				if (it != buttons.end() && it->second)
+				{
+					// 空槽置 disabled（有资源时），有宠置 normal
+					bool has = t < full_data.pets.size() && full_data.pets[t].itemid != 0;
+					it->second->set_state(has ? Button::State::NORMAL : Button::State::DISABLED);
 					it->second->draw(position);
+				}
 			}
 		}
 
@@ -308,8 +324,10 @@ namespace ms
 		// 正确端（个人请报框.png，r04 量取）：粉底标签 x=102 起、y=75/93/111/129/147（行距18）；
 		// 值起点 x≈155，与标签同一基线。旧值 text_pos=(153,65) 使值字 y≈60，比标签偏上约19px。
 		// 修正为 y=75 首行，与标签齐平；字体 A11M 深黑（构造函数已改）。
+		// 2026-12-09 色块定位总纲：灰值底行中心 y≈81/99/117/135/153，A11M 字高≈11
+		// → ink_top = 中心 − 5 = 76/94/112/130/148；左对齐 x=灰底左边 155。
 		int16_t row_height = 18;
-		Point<int16_t> text_pos = position + Point<int16_t>(155, 75);
+		Point<int16_t> text_pos = position + Point<int16_t>(155, 76);
 
 		// 目标可能已离图：禁止裸解引用（双击开窗后角色瞬移会空指针崩绘）。
 		if (target_character)
@@ -318,19 +336,18 @@ namespace ms
 		if (boss_pet_crown.width() > 0)
 			boss_pet_crown.draw(DrawArgument(position + Point<int16_t>(63, 118)));
 
-		// 名字条：正确端 y=147..162，居中文字基线取 y=150（旧值 131 偏上约16px）。
-		name.draw(position + Point<int16_t>(59, 150));
+		// 2026-12-09 色块定位总纲：名称处于蓝名牌色块(x≈10..95,y≈140..156)的水平+垂直双中心。
+		// CENTER 对齐，锚点 x=名牌中心≈52；A12M 字高≈13，ink_top=中心(148)−6≈142。
+		name.draw(position + Point<int16_t>(52, 142));
 		level.draw(text_pos + Point<int16_t>(0, row_height * 0));
 		job.draw(text_pos + Point<int16_t>(0, row_height * 1));
 		fame.draw(text_pos + Point<int16_t>(0, row_height * 2));
 		guild.draw(text_pos + Point<int16_t>(0, row_height * 3));
 		alliance.draw(text_pos + Point<int16_t>(0, row_height * 4));
-		// 2026-12-02：结婚状态图标（原生按 SP_2577/2578 切已婚/未婚，数据 full_data.married）。
-		{
-			const Texture& mtex = full_data.married ? marry_married : marry_unmarried;
-			if (mtex.width() > 0)
-				mtex.draw(DrawArgument(position + Point<int16_t>(212, 150)));
-		}
+		// 2026-12-09 修复"爱心是什么"：Marry/unmarried/0 是灰色心形(20x17)，语义=未婚，
+		// 真机画出来即截图中的突兀♡。原生仅已婚时显示戒指图标 → 未婚不再绘制。
+		if (full_data.married && marry_married.width() > 0)
+			marry_married.draw(DrawArgument(position + Point<int16_t>(212, 146)));
 
 		/// Farm（v83 扁平面常无 farm 节点；invalid Texture 跳过）
 		Point<int16_t> farm_pos = position + farm_adj;
@@ -406,11 +423,15 @@ namespace ms
 		// 正确端主窗无独立 BOOK INFO 按钮：顶部「道具/想买的」已占该区域；
 		// 旧的 BtBook @(backgrnd_dim.x()-40,40) 会压在「想买的」上，故不加载也不绘制。
 
-		// 全功能子窗（宠物/坐骑/心愿/道具/勋章/排除道具）叠加绘制
+		// 左侧主窗态子窗（宠物/坐骑/勋章）绘制 —— 与右侧浮层独立，可并存。
 		draw_subpanel(inter);
-		// 人气 ± 箭头（默认态显示；子窗展开时随整窗板覆盖）
-		if (active_panel == SubPanel::NONE)
-			draw_fame_arrows();
+		// 2026-12-09：右侧浮层（心愿/道具/排除）走独立通道，可与左侧主窗态同屏。
+		// 对齐原生 OnCreate 用独立 CUIWnd 子对象实现 Detail/WishList 并存。
+		if (right_panel == SubPanel::WISH)   draw_wish_panel(inter);
+		if (right_panel == SubPanel::ITEM)   draw_item_panel(inter);
+		if (right_panel == SubPanel::EXCLUDE) draw_exclude_panel(inter);
+		// 人气 ± 箭头已改用 Basic.img/BtUP|BtDown 真按钮，由上方主按钮循环(:283)统一绘制，
+		// 不再程序化画灰框（draw_fame_arrows 已停用）。
 	}
 
 	void UICharInfo::update()
@@ -461,8 +482,9 @@ namespace ms
 			}
 			case Buttons::BtItem:
 			{
-				show_subpanel(SubPanel::ITEM);
-
+				// 2026-12-09：道具浮层走右侧独立通道，可与宠物/骑宠主窗态并存（对齐原生独立CUIWnd子窗）。
+				right_panel = (right_panel == SubPanel::ITEM) ? SubPanel::NONE : SubPanel::ITEM;
+				hovered_slot = -1;
 				return Button::State::NORMAL;
 			}
 			case Buttons::BtBook:
@@ -474,14 +496,18 @@ namespace ms
 			case Buttons::BtWish:
 			{
 				// 「想买的」= 心愿单子窗（UserInfo/backgrnd3），数据来自 CHAR_INFO wishlist。
-				show_subpanel(SubPanel::WISH);
+				// 右侧独立通道，可与主窗态并存。
+				right_panel = (right_panel == SubPanel::WISH) ? SubPanel::NONE : SubPanel::WISH;
+				hovered_slot = -1;
 				return Button::State::NORMAL;
 			}
 			case Buttons::BtException:
 			{
-				// 「排除道具」子窗（UserInfo/backgrnd6）。列表数据由 PET_EXCEPTION_LIST(173)
-				// 提供，当前 handler 仅记录日志；子窗面板先展示原生背景 + 已有数据占位。
-				show_subpanel(SubPanel::EXCLUDE);
+				// 「排除道具」子窗（UserInfo/backgrnd6）。数据由 PET_EXCEPTION_LIST(173)
+				// 端到端下发（服务端 Character.java → 客户端 PetExceptionListHandler → store_excluded_items）。
+				// 右侧独立通道，可与主窗态并存。
+				right_panel = (right_panel == SubPanel::EXCLUDE) ? SubPanel::NONE : SubPanel::EXCLUDE;
+				hovered_slot = -1;
 				return Button::State::NORMAL;
 			}
 			case Buttons::BtRide:
@@ -651,7 +677,7 @@ namespace ms
 			bottom_bounds.shift(bottom_window_adj);
 		}
 
-		// 旧 item_enabled 只覆盖 UserInfo/item 小浮层；六子窗改走 active_panel + 独立底板。
+		// 2026-12-09：右侧浮层命中看 right_panel（与左侧主窗态独立）。
 		if (item_enabled)
 		{
 			right_bounds = Rectangle<int16_t>(position, position + item_dimensions);
@@ -668,36 +694,30 @@ namespace ms
 		};
 
 		Rectangle<int16_t> sub_bounds(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
-
+		// 左侧主窗态（宠物/骑宠/勋章）
 		switch (active_panel)
 		{
-		case SubPanel::ITEM:
-			sub_bounds = panel_bounds(panel_bg_item, true);
-			break;
-		case SubPanel::WISH:
-			sub_bounds = panel_bounds(panel_bg_wish, true);
-			break;
-		case SubPanel::EXCLUDE:
-			sub_bounds = panel_bounds(panel_bg_exclude, true);
-			break;
-		case SubPanel::PET:
-			sub_bounds = panel_bounds(panel_bg_pet, false);
-			break;
-		case SubPanel::MOUNT:
-			sub_bounds = panel_bounds(panel_bg_mount, false);
-			break;
-		case SubPanel::MEDAL:
-			sub_bounds = panel_bounds(panel_bg_medal, false);
-			break;
-		default:
-			break;
+		case SubPanel::PET:    sub_bounds = panel_bounds(panel_bg_pet, false); break;
+		case SubPanel::MOUNT:  sub_bounds = panel_bounds(panel_bg_mount, false); break;
+		case SubPanel::MEDAL:  sub_bounds = panel_bounds(panel_bg_medal, false); break;
+		default: break;
+		}
+		// 右侧浮层（心愿/道具/排除）—— 与主窗态独立，二者都命中则为并存。
+		Rectangle<int16_t> right_bounds2(Point<int16_t>(0, 0), Point<int16_t>(0, 0));
+		switch (right_panel)
+		{
+		case SubPanel::WISH:    right_bounds2 = panel_bounds(panel_bg_wish, true); break;
+		case SubPanel::ITEM:    right_bounds2 = panel_bounds(panel_bg_item, true); break;
+		case SubPanel::EXCLUDE: right_bounds2 = panel_bounds(panel_bg_exclude, true); break;
+		default: break;
 		}
 
 		return bounds.contains(cursorpos)
 			|| farm_bounds.contains(cursorpos)
 			|| bottom_bounds.contains(cursorpos)
 			|| right_bounds.contains(cursorpos)
-			|| sub_bounds.contains(cursorpos);
+			|| sub_bounds.contains(cursorpos)
+			|| right_bounds2.contains(cursorpos);
 	}
 
 	Cursor::State UICharInfo::send_cursor(bool clicked, Point<int16_t> cursorpos)
@@ -705,10 +725,11 @@ namespace ms
 		Cursor::State state = UIDragElement<PosCHARINFO>::send_cursor(clicked, cursorpos);
 
 		// 道具/想买的：每帧重挂 tip（UIStateGame 派发入口先清 tooltip，仅 on-change 会一闪即没）。
+		// 2026-12-09：改看 right_panel 独立通道（右侧浮层与主窗态可并存）。
 		int16_t new_hover = -1;
-		if (active_panel == SubPanel::ITEM || active_panel == SubPanel::WISH)
+		if (right_panel == SubPanel::ITEM || right_panel == SubPanel::WISH)
 		{
-			const std::vector<ItemSlotView>& views = (active_panel == SubPanel::ITEM) ? item_views : wish_views;
+			const std::vector<ItemSlotView>& views = (right_panel == SubPanel::ITEM) ? item_views : wish_views;
 			Point<int16_t> org = position + panel_offset;
 			for (size_t i = 0; i < views.size(); i++)
 			{
@@ -718,7 +739,7 @@ namespace ms
 				hit.shift(org);
 				if (hit.contains(cursorpos))
 				{
-					new_hover = (active_panel == SubPanel::ITEM)
+					new_hover = (right_panel == SubPanel::ITEM)
 						? static_cast<int16_t>(i)
 						: static_cast<int16_t>(100 + i);
 					break;
@@ -1019,7 +1040,9 @@ namespace ms
 				v.itemid = itemid;
 				if (idata)
 				{
-					v.icon = ItemData::get_display_icon(idata.get_id());
+					// 2026-12-09：get_display_icon 真机可能返回空（图2只见名称无图标）→ 改用 get_icon(false)，
+					// 与宠物/坐骑预览一致，保证道具/心愿列表图标稳定显示。
+					v.icon = idata.get_icon(false);
 					v.name = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, idata.get_name());
 				}
 				else
@@ -1031,9 +1054,10 @@ namespace ms
 		{
 			v.name = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-"); // 2026-12-06
 		}
-			// 命中矩形：图标框 x≈5..45、整行 y=top..top+40（相对面板左上角）
-			v.hit = Rectangle<int16_t>(left, static_cast<int16_t>(left + 230),
-				top, static_cast<int16_t>(top + 40));
+			// 2026-12-09 命中矩形对齐色块：整行 x≈15..205、行中心 top（build_view 传入 39+i*38）±19。
+			(void)left; // left/top 保留形参兼容，命中按色块常量
+			v.hit = Rectangle<int16_t>(static_cast<int16_t>(15), static_cast<int16_t>(205),
+				static_cast<int16_t>(top - 19), static_cast<int16_t>(top + 19));
 			return v;
 		};
 
@@ -1041,7 +1065,7 @@ namespace ms
 		for (size_t i = 0; i < 3; i++)
 		{
 			int32_t iid = i < data.wishlist.size() ? data.wishlist[i] : 0;
-			wish_views.push_back(build_view(iid, 5, static_cast<int16_t>(24 + i * 44)));
+			wish_views.push_back(build_view(iid, 15, static_cast<int16_t>(39 + i * 38)));
 			// 兼容旧文本成员（draw 仍可能用到）
 			wish_item_texts[i].change_text(iid ? (std::to_string(iid)) : "");
 		}
@@ -1051,14 +1075,18 @@ namespace ms
 		for (size_t i = 0; i < 3; i++)
 		{
 			int32_t iid = i < data.equips.size() ? data.equips[i].itemid : 0;
-			item_views.push_back(build_view(iid, 5, static_cast<int16_t>(24 + i * 44)));
+			item_views.push_back(build_view(iid, 15, static_cast<int16_t>(39 + i * 38)));
 			item_slot_texts[i].change_text(iid ? std::to_string(iid) : "");
 		}
 
-		// 图鉴 / 勋章（backgrnd7：标签由资源烘焙，这里只填数值，避免英文串压在中文标签上）
+		// 图鉴 / 勋章（backgrnd7：标签由资源烘焙，数值分行填右侧空栏，避免挤成一团）
 		book_info_text.change_text(std::to_string(data.book.level) + " / "
 			+ std::to_string(data.book.normal) + " / " + std::to_string(data.book.special)
 			+ " / " + std::to_string(data.book.total));
+		book_level_text.change_text(std::to_string(data.book.level));
+		book_total_text.change_text(std::to_string(data.book.total));
+		book_normal_text.change_text(std::to_string(data.book.normal));
+		book_special_text.change_text(std::to_string(data.book.special));
 		medal_info_text.change_text((data.medalId ? std::to_string(data.medalId) : std::string("-")));
 		for (size_t i = 0; i < medal_quest_texts.size(); i++)
 		{
@@ -1084,11 +1112,8 @@ namespace ms
 		set_btn_state(Buttons::BtPet, pet_st);
 		set_btn_state(Buttons::BtRide, ride_st);
 
-		// 2026-12-02：道具子窗与宠物子窗并存（原生 OnCreate@0x8ff1ae 用独立CUIWnd子对象）。
-		// show_right_window(:953) 定义了从未调用→item_enabled恒false→道具浮层永不显示。
-		// 道具数据到位即显示（右侧浮层，与 active_panel 独立，不互斥）。
-		if (!data.equips.empty())
-			item_enabled = true;
+		// 2026-12-09：道具浮层改由玩家点 BtItem 打开（right_panel 独立通道），
+		// 对齐原生 OnButtonClicked 2000——不再"收到数据即自动弹出"。数据存 item_views，显示开关在 right_panel。
 	}
 
 	void UICharInfo::show_subpanel(SubPanel panel)
@@ -1102,39 +1127,48 @@ namespace ms
 	void UICharInfo::draw_pet_panel(float inter) const
 	{
 		if (panel_bg_pet.width() > 0) panel_bg_pet.draw(position, inter);
-		// 2026-11-30：改为三只宠物 tab 切换——一次只画 pet_tab_index 选中的那只
-		// （原生 BtPet1/2/3，MinMS UIUserInfo 同款单套显示）。右侧信息 y=210 起，
-		// 避开顶部 tab 按钮 y=179..206 的交叠带。
+		// 2026-12-09 图4：宠物子窗缺角色预览 → 上半头像框色块(x≈10..95,y≈15..120,中心≈52)画角色。
+		if (target_character)
+			target_character->draw_preview(position + Point<int16_t>(52, 60), inter);
+		// 三只宠物 tab 切换——一次只画选中的那只，属性按色块对齐。
 		const size_t i = pet_tab_index < pet_name_texts.size() ? pet_tab_index : 0;
 		const bool has_pet = i < full_data.pets.size() && full_data.pets[i].itemid != 0;
 		if (has_pet)
 		{
-			Point<int16_t> base = position + Point<int16_t>(110, 210);
-			pet_name_texts[i].draw(base);
-			pet_level_texts[i].draw(base + Point<int16_t>(0, 15));
+			// 色块定位：backgrnd2(275x399) 下半宠物区，头像框(x≈10..95,y≈220..325,中心≈52,272)，
+			// 右侧 4 信息条 y≈215/245/275/305，底部标签「种类/等级」y≈330、「亲密度/饱清感」y≈350。
+			Point<int16_t> base = position + Point<int16_t>(110, 220);
+			pet_name_texts[i].draw(base);                       // 名字：信息条左对齐+垂直中心
+			pet_level_texts[i].draw(base + Point<int16_t>(0, 30)); // Lv/亲密/饱：下一条信息行
 			const ItemData& pdata = ItemData::get(full_data.pets[i].itemid);
 			if (pdata)
 			{
 				Texture picon = pdata.get_icon(false);
-				if (picon.width() > 0)
-					picon.draw(DrawArgument(position + Point<int16_t>(40, 210)));
+				if (picon.width() > 0) // 宠物本体图标=头像框色块中心
+					picon.draw(DrawArgument(position + Point<int16_t>(
+						static_cast<int16_t>(52 - picon.width() / 2),
+						static_cast<int16_t>(272 - picon.height() / 2))));
 			}
-			// 2026-12-02：宠物装备图标（数据 full_data.pets[i].equipItemid 已解析，
-			// 原生 CUIUserInfo SetPetInfo 有渲染，本端此前仅用本体icon）。叠在本体右下。
+			// 宠物装备图标 + 名称（2026-12-09 图4：此前只有图标无名称）
 			const int32_t equip = full_data.pets[i].equipItemid;
 			if (equip > 0)
 			{
 				const ItemData& edata = ItemData::get(equip);
-				Texture eicon = edata.get_icon(false);
-				if (eicon.width() > 0)
-					eicon.draw(DrawArgument(position + Point<int16_t>(62, 232)));
+				if (edata)
+				{
+					Texture eicon = edata.get_icon(false);
+					if (eicon.width() > 0)
+						eicon.draw(DrawArgument(position + Point<int16_t>(70, 290)));
+					Text ename(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, edata.get_name());
+					ename.draw(position + Point<int16_t>(110, 250));
+				}
 			}
 		}
 		else
 		{
 			// 空态：该 tab 对应的宠物不存在时保持可见"-"，不整片空白。
 			Text empty(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-");
-			empty.draw(position + Point<int16_t>(110, 210));
+			empty.draw(position + Point<int16_t>(110, 300));
 		}
 	}
 
@@ -1154,98 +1188,120 @@ namespace ms
 					icon.draw(DrawArgument(position + Point<int16_t>(40, 220)));
 			}
 		}
-		// 原生 backgrnd5(275x361) 底部四个烘焙标签（orange-wz 导 PNG 实测，见
-		// ui/_ref/backgrnd5_native.png）：种类(6-53,y292-307) / 等级(6-53,y310-325)
-		// 在左列，经验值(138-185,y292-307) / 疲劳度(138-185,y310-325) 在右列。
-		// 值必须画在各标签右侧空栏：种类/等级 x≈56、经验/疲劳 x≈188；
-		// 旧代码把两行都画在 x=110（压在标签/空白分界），且把 种类+等级 并一行、
-		// 经验+疲劳 并一行 → 与四标签两列布局不符。按原生四格拆开对齐。
-		mount_info_text.draw(position + Point<int16_t>(56, 293));   // 种类（值）
-		mount_exinfo_text.draw(position + Point<int16_t>(56, 311)); // 等级（值）
-		mount_exp_text.draw(position + Point<int16_t>(188, 293));   // 经验值（值）
-		mount_tired_text.draw(position + Point<int16_t>(188, 311)); // 疲劳度（值）
+		// 2026-12-09 真机图修复：backgrnd5(275x361) 下半坐骑区，右侧有 4 条信息行
+		// （y≈215/245/275/305 的浅蓝空条），底部才烘焙「种类/等级/经验值/疲劳度」标签(y≈330/350)。
+		// 旧代码把值画在 y=293/311 → 压在底部标签上、上半信息行全空 = 看起来"内容缺失"。
+		// 修正：值画在右侧信息行 x≈150，逐行 215/245/275/305。无坐骑时给空态"-"。
+		if (full_data.mount.id != 0)
+		{
+			mount_info_text.draw(position + Point<int16_t>(150, 215));   // 种类
+			mount_exinfo_text.draw(position + Point<int16_t>(150, 245)); // 等级
+			mount_exp_text.draw(position + Point<int16_t>(150, 275));    // 经验值
+			mount_tired_text.draw(position + Point<int16_t>(150, 305));  // 疲劳度
+		}
+		else
+		{
+			// 坐骑按钮置灰时的空态：四行都给可见"-"，不整片空白。
+			Text empty(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-");
+			for (int row = 0; row < 4; row++)
+				empty.draw(position + Point<int16_t>(150, static_cast<int16_t>(215 + row * 30)));
+		}
+	}
+
+	// 2026-12-09 色块定位总纲：backgrnd3/4 同构（240x162，3 行），统一按背景色块绘制。
+	// 色块：左侧图标框 x≈15..50（中心 x≈32），右侧灰信息条 x≈55..205（左对齐 x≈57），
+	// 行中心 y≈39/77/115（行高38）。图标=框内中心(垂直中心 y−12)；名称=信息条左对齐+垂直中心(y−6)。
+	void UICharInfo::draw_item_rows(const Sprite& bg, const std::vector<ItemSlotView>& views, float inter) const
+	{
+		Point<int16_t> org = position + panel_offset;
+		if (bg.width() > 0) bg.draw(org, inter);
+		for (size_t i = 0; i < views.size(); i++)
+		{
+			const ItemSlotView& v = views[i];
+			const int16_t row_center = static_cast<int16_t>(39 + i * 38);
+			if (v.icon.width() > 0)
+			{
+				// 图标框色块中心 (org.x+32, org.y+row_center)，图标按自身宽高居中
+				Point<int16_t> ic = org + Point<int16_t>(
+					static_cast<int16_t>(32 - v.icon.width() / 2),
+					static_cast<int16_t>(row_center - v.icon.height() / 2));
+				v.icon.draw(DrawArgument(ic));
+			}
+			v.name.draw(org + Point<int16_t>(57, static_cast<int16_t>(row_center - 6))); // 信息条左对齐+垂直中心
+		}
 	}
 
 	void UICharInfo::draw_wish_panel(float inter) const
 	{
-		Point<int16_t> org = position + panel_offset;
-		if (panel_bg_wish.width() > 0) panel_bg_wish.draw(org, inter);
-		// backgrnd3 三空槽：图标(x≈8) + 名称(x≈52)；悬浮由 send_cursor 弹 tooltip。
-		for (size_t i = 0; i < wish_views.size(); i++)
-		{
-			const ItemSlotView& v = wish_views[i];
-			int16_t y = static_cast<int16_t>(24 + i * 44);
-			if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
-			v.name.draw(org + Point<int16_t>(52, y + 2));
-		}
+		draw_item_rows(panel_bg_wish, wish_views, inter);
 	}
 
 	void UICharInfo::draw_item_panel(float inter) const
 	{
-		Point<int16_t> org = position + panel_offset;
-		if (panel_bg_item.width() > 0) panel_bg_item.draw(org, inter);
-		// backgrnd4 三空槽：他人装备图标(x≈8) + 名称(x≈52)；悬浮弹 item tooltip。
-		for (size_t i = 0; i < item_views.size(); i++)
-		{
-			const ItemSlotView& v = item_views[i];
-			int16_t y = static_cast<int16_t>(24 + i * 44);
-			if (v.icon.width() > 0) v.icon.draw(DrawArgument(org + Point<int16_t>(8, y)));
-			v.name.draw(org + Point<int16_t>(52, y + 2));
-		}
+		draw_item_rows(panel_bg_item, item_views, inter);
 	}
 
 	void UICharInfo::draw_medal_panel(float inter) const
 	{
 		if (panel_bg_medal.width() > 0) panel_bg_medal.draw(position, inter);
-		// backgrnd7(275x404) 下半：「手册名/总卡片/一般/特殊/佩戴中/总勋章数/获得过的勋章」标签由资源烘焙。
-		// 旧值 book_info_text@(150,205) 压在中文标签上（用户图5「一般 .I Nor 特殊 Special」重叠即此）→
-		// 改为把数值画在标签右侧空栏：手册名/总卡片值 x≈150,y≈210/225；佩戴中/总勋章数 x≈150,y≈310/330。
-		book_info_text.draw(position + Point<int16_t>(150, 210));
-		medal_info_text.draw(position + Point<int16_t>(150, 330));
-		for (size_t i = 0; i < medal_quest_texts.size() && i < 12; i++)
-			medal_quest_texts[i].draw(position + Point<int16_t>(110, static_cast<int16_t>(350 + i * 15)));
-		// 空态（Admin 无勋章任务）：避免列表整片空白
+		// 2026-12-09 图6：收藏子窗缺角色预览 → 在左侧头像框色块(x≈10..95,y≈15..120，
+		// 中心 x≈52)画角色预览。与主窗同款 draw_preview。
+		if (target_character)
+			target_character->draw_preview(position + Point<int16_t>(52, 60), inter);
+		// 2026-12-09 按导出的 backgrnd7(275x404) 烘焙标签逐行对齐（真机六图修复）：
+		//   手册名 y≈190 / 总卡片 y≈210 / 一般 y≈230 / 特殊 y≈230（右列）/
+		//   佩戴中 y≈250 / 总勋章数 y≈270 / 获得过的勋章 y≈290。
+		// 数值画在各标签右侧空栏 x≈150（一般/特殊分列 x≈150/230）。
+		// 旧 book_info_text 把 "level/normal/special/total" 塞一个 Text → 截图4「1/0/7/特殊」挤成一团。
+		// 改为四个独立 Text 成员分行绘制（成员在构造函数初始化，避免每帧构造）。
+		book_level_text.draw(position + Point<int16_t>(150, 190));   // 手册名/等级
+		book_total_text.draw(position + Point<int16_t>(150, 210));   // 总卡片
+		book_normal_text.draw(position + Point<int16_t>(150, 230));  // 一般
+		book_special_text.draw(position + Point<int16_t>(230, 230)); // 特殊
+		// 2026-12-09 图6：medalId 裸数字语义错误 → 转勋章名画在"佩戴中"值栏(y≈250)。
+		if (full_data.medalId)
+		{
+			const ItemData& mi = ItemData::get(full_data.medalId);
+			Text medal_name(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+				mi ? mi.get_name() : std::to_string(full_data.medalId));
+			medal_name.draw(position + Point<int16_t>(150, 250));
+		}
+		else
+		{
+			Text none(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-");
+			none.draw(position + Point<int16_t>(150, 250));
+		}
+		// 总勋章数 = 已获得的勋章任务数（medalQuests.size()），画 y≈270。
+		Text medal_count(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			std::to_string(full_data.medalQuests.size()));
+		medal_count.draw(position + Point<int16_t>(150, 270));
+		for (size_t i = 0; i < medal_quest_texts.size() && i < 8; i++)
+			medal_quest_texts[i].draw(position + Point<int16_t>(110, static_cast<int16_t>(292 + i * 14)));
+		// 空态：获得过的勋章列表为空时给可见占位，禁止整片空白
 		if (full_data.medalQuests.empty())
 		{
 			Text empty(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY, "-");
-			empty.draw(position + Point<int16_t>(110, 350));
+			empty.draw(position + Point<int16_t>(110, 292));
 		}
 	}
 
 	void UICharInfo::draw_fame_arrows() const
 	{
-		// 运行时 IMG 无独立人气箭头节点，程序化绘制两个灰框按钮（↑加人气/↓减人气）。
-		// 正确端（个人请报框.png，r04 量取权威）：按钮 x=232..246 / x=249..263，人气行 y=113..127（14×14）。
-		// 旧值 x=158 偏左约 74px；上轮 x=239 又与参照左边界差 7px。本轮对齐 r04 权威值 232/249。
-		// 浅灰底 + 深灰描边 + 黑色 ▲/▼ 字形，保证浅色字段底上清晰可见且语义正确（非纯色块）。
-		const int16_t ay = 113;
-		Point<int16_t> b1 = position + Point<int16_t>(232, ay);
-		Point<int16_t> b2 = position + Point<int16_t>(249, ay);
-		// 边框（深灰）+ 内底（浅灰）
-		ColorBox(14, 14, Color(0x808080FFu), 1.0f).draw(DrawArgument(b1));
-		ColorBox(14, 14, Color(0x808080FFu), 1.0f).draw(DrawArgument(b2));
-		ColorBox(12, 12, Color(0xE8E8E8FFu), 1.0f).draw(DrawArgument(b1 + Point<int16_t>(1, 1)));
-		ColorBox(12, 12, Color(0xE8E8E8FFu), 1.0f).draw(DrawArgument(b2 + Point<int16_t>(1, 1)));
-		// ▲ / ▼ 三角（程序化像素三角，居中于按钮）
-		Text up(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK, "^");
-		Text dn(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK, "v");
-		up.draw(position + Point<int16_t>(232 + 7, ay + 1));
-		dn.draw(position + Point<int16_t>(249 + 7, ay + 1));
+		// 2026-12-09 修正：人气箭头已改用 Basic.img/BtUP|BtDown 原生素材真按钮
+		// （构造函数 :119-129 加载，主按钮循环 cpp:283 统一绘制）。本函数停用，保留空实现
+		// 避免改动 .h 声明。旧版权宜之计的 ColorBox+▲/▼ 已移除。
 	}
 
 	void UICharInfo::draw_subpanel(float inter) const
 	{
+		// 2026-12-09：仅左侧主窗态（宠物/骑宠/勋章）。WISH/ITEM/EXCLUDE 已迁到
+		// right_panel 独立通道，由 draw() 单独绘制，可与本通道并存。
 		if (!has_full_data) return;
 		switch (active_panel)
 		{
 			case SubPanel::PET:    draw_pet_panel(inter); break;
 			case SubPanel::MOUNT:  draw_mount_panel(inter); break;
-			case SubPanel::WISH:   draw_wish_panel(inter); break;
-			case SubPanel::ITEM:   draw_item_panel(inter); break;
 			case SubPanel::MEDAL:  draw_medal_panel(inter); break;
-			case SubPanel::EXCLUDE:
-				draw_exclude_panel(inter);
-				break;
 			default: break;
 		}
 	}
@@ -1277,7 +1333,7 @@ namespace ms
 		// 原生 MinMS UIEquipInventory.cpp:486-493 是点屏添加，本端个人情报窗改为拖入。
 		// 只对 EXCLUDE 子窗激活 + 真实道具图标(itemId>0, tab!=NONE)生效，其它情况
 		// 交回基类（return true 吞掉，保持原拖拽路由不变）。
-		if (active_panel != SubPanel::EXCLUDE)
+		if (right_panel != SubPanel::EXCLUDE)
 			return true;
 		const int32_t item_id = icon.get_item_id();
 		if (item_id <= 0 || icon.get_inventory_tab() == InventoryType::Id::NONE)

@@ -1,0 +1,323 @@
+int __thiscall CUIUserInfo::OnCreate(CUIUserInfo *this, void *a2)
+{
+  int v3; // ecx
+  _DWORD *Instance; // eax
+  int v5; // eax
+  int *v6; // eax
+  int v7; // eax
+  int v8; // eax
+  int v9; // eax
+  int v10; // eax
+  int **v11; // eax
+  int **v12; // ebx
+  int v13; // eax
+  int v14; // eax
+  int *Layer; // eax
+  bool v16; // zf
+  int v17; // ecx
+  int v18; // eax
+  int v19; // eax
+  int *v20; // eax
+  int v21; // ecx
+  int v22; // eax
+  int v23; // eax
+  int v24; // eax
+  int v25; // edi
+  int *v26; // esi
+  int v27; // eax
+  int *v28; // eax
+  int v29; // ecx
+  int v30; // eax
+  int v31; // eax
+  int *v32; // esi
+  int v33; // eax
+  int *v34; // esi
+  int v35; // eax
+  int v36; // eax
+  int v37; // eax
+  int v38; // eax
+  int v39; // eax
+  int v40; // eax
+  int v41; // eax
+  CUIUserInfo *v42; // esi
+  __int64 v43; // rax
+  _DWORD *v44; // eax
+  __int64 v45; // rax
+  _DWORD *v46; // eax
+  CUIUserInfo **v47; // eax
+  int result; // eax
+  int v49; // [esp-14h] [ebp-D0h] BYREF
+  __int64 v50; // [esp-10h] [ebp-CCh]
+  int v51; // [esp-8h] [ebp-C4h]
+  int v52; // [esp-4h] [ebp-C0h] BYREF
+  VARIANTARG v53; // [esp+Ch] [ebp-B0h] BYREF
+  VARIANTARG pvarg; // [esp+1Ch] [ebp-A0h] BYREF
+  VARIANTARG v55; // [esp+2Ch] [ebp-90h] BYREF
+  VARIANTARG v56; // [esp+3Ch] [ebp-80h] BYREF
+  VARIANTARG v57; // [esp+4Ch] [ebp-70h] BYREF
+  VARIANTARG v58; // [esp+5Ch] [ebp-60h] BYREF
+  VARIANTARG pvargDest; // [esp+6Ch] [ebp-50h] BYREF
+  int Unknown; // [esp+7Ch] [ebp-40h] BYREF
+  VARIANTARG v61; // [esp+80h] [ebp-3Ch] BYREF
+  VARIANTARG v62; // [esp+90h] [ebp-2Ch] BYREF
+  CUIUserInfo *v63; // [esp+A0h] [ebp-1Ch]
+  int v64; // [esp+A4h] [ebp-18h]
+  int *v65; // [esp+A8h] [ebp-14h] BYREF
+  int *v66; // [esp+ACh] [ebp-10h] BYREF
+  int v67; // [esp+B8h] [ebp-4h]
+  _DWORD *v68; // [esp+C4h] [ebp+8h]
+  _DWORD *v69; // [esp+C4h] [ebp+8h]
+
+  v63 = this; /*0x8feccf*/
+  sub_402F85(&pvargDest, pvargSrc: &pvargSrc); /*0x8fecd2*/
+  v67 = 0; /*0x8fece0*/
+  sub_402F85(pvargDest: &v55, pvargSrc: &pvargSrc); /*0x8fece3*/
+  v52 = 0; /*0x8fece8*/
+  v51 = 0; /*0x8fece9*/
+  HIDWORD(v50) = &pvargDest; /*0x8feced*/
+  LODWORD(v50) = &v55; /*0x8fecf4*/
+  v49 = v3; /*0x8fecf5*/
+  v66 = &v49; /*0x8fecf8*/
+  LOBYTE(v67) = 1; /*0x8fed01*/
+  Instance = StringPool::GetInstance(); /*0x8fed05*/
+  StringPool::GetBSTR(this: Instance, a2: &v49, a3: SP_4682_UI_UIWINDOWIMG_USERINFO_BOSSPETCROWN); /*0x8fed0c*/
+  LOBYTE(v67) = 1; /*0x8fed18*/
+  v5 = sub_406472(); /*0x8fed1c*/
+  v6 = sub_402680(a1: v5); /*0x8fed23*/
+  IWzResMan::GetObjectA(this: v6, pvargDest: &pvarg, sUOL: v49, vParam: v50, vAux: SHIDWORD(v50)); /*0x8fed2a*/
+  LOBYTE(v67) = 3; /*0x8fed31*/
+  Unknown = Ztl_variant_t::GetUnknown(a1: v51, a2: v52); /*0x8fed3c*/
+  v64 = 0; /*0x8fed3f*/
+  if ( Unknown != 0 ) /*0x8fed42*/
+  {
+    v7 = sub_41E527(a1: &Unknown); /*0x8fed4b*/
+    if ( v7 < 0 && v7 != -2147467262 ) /*0x8fed59*/
+      _com_issue_error(a1: v7); /*0x8fed5c*/
+  }
+  LOBYTE(v67) = 7; /*0x8fed68*/
+  v8 = ZComAPI::ZComVariantCopy(&pvarg); /*0x8fed6c*/
+  if ( v8 < 0 ) /*0x8fed74*/
+    _com_issue_error(a1: v8); /*0x8fed77*/
+  LOBYTE(v67) = 6; /*0x8fed83*/
+  v9 = ZComAPI::ZComVariantCopy(pvarg: &v55); /*0x8fed87*/
+  if ( v9 < 0 ) /*0x8fed8f*/
+    _com_issue_error(a1: v9); /*0x8fed92*/
+  LOBYTE(v67) = 5; /*0x8fed9b*/
+  v10 = ZComAPI::ZComVariantCopy(pvarg: &pvargDest); /*0x8fed9f*/
+  if ( v10 < 0 ) /*0x8feda7*/
+    _com_issue_error(a1: v10); /*0x8fedaa*/
+  sub_402F85(pvargDest: &v62, pvargSrc: &pvargSrc); /*0x8fedb3*/
+  LOBYTE(v67) = 8; /*0x8fedbe*/
+  sub_402FAB(a1: 0, a2: 3); /*0x8fedc2*/
+  LOBYTE(v67) = 9; /*0x8fedcd*/
+  if ( dword_BF14EC == 0 ) /*0x8fedd1*/
+    _com_issue_error(a1: -2147467261); /*0x8fedd8*/
+  v11 = IWzGr2D::CreateLayer( /*0x8fedf4*/
+          this: dword_BF14EC,
+          a2: &v65,
+          nLeft: 0,
+          nTop: 0,
+          uWidth: 0,
+          uHeight: 0,
+          z: 0,
+          vCanvas: &v61,
+          dwFilter: &v62);
+  v12 = (this + 1780); /*0x8fedfb*/
+  sub_428712(a1: *v11); /*0x8fee03*/
+  sub_4156C5(a1: &v65); /*0x8fee0b*/
+  LOBYTE(v67) = 8; /*0x8fee14*/
+  v13 = ZComAPI::ZComVariantCopy(pvarg: &v61); /*0x8fee18*/
+  if ( v13 < 0 ) /*0x8fee20*/
+    _com_issue_error(a1: v13); /*0x8fee23*/
+  LOBYTE(v67) = 5; /*0x8fee2c*/
+  v14 = ZComAPI::ZComVariantCopy(pvarg: &v62); /*0x8fee30*/
+  if ( v14 < 0 ) /*0x8fee38*/
+    _com_issue_error(a1: v14); /*0x8fee3b*/
+  Layer = CWnd::GetLayer(a1: &v66); /*0x8fee46*/
+  sub_410FDF(this: &v62, a2: *Layer, a3: 1); /*0x8fee53*/
+  v16 = *v12 == 0; /*0x8fee58*/
+  LOBYTE(v67) = 11; /*0x8fee5a*/
+  if ( v16 ) /*0x8fee5e*/
+    _com_issue_error(a1: -2147467261); /*0x8fee65*/
+  v17 = **v12; /*0x8fee6c*/
+  v65 = *v12; /*0x8fee7a*/
+  v18 = (*(v17 + 100))(a1: v65, a2: *&v62.vt, a3: v62.decVal.Hi32, a4: v62.lVal, a5: v62.cyVal.Hi); /*0x8fee7e*/
+  if ( v18 < 0 ) /*0x8fee83*/
+    _com_issue_errorex(a1: v18, a2: v65, a3: dword_BD8348); /*0x8fee8e*/
+  LOBYTE(v67) = 10; /*0x8fee97*/
+  v19 = ZComAPI::ZComVariantCopy(pvarg: &v62); /*0x8fee9b*/
+  if ( v19 < 0 ) /*0x8feea3*/
+    _com_issue_error(a1: v19); /*0x8feea6*/
+  LOBYTE(v67) = 5; /*0x8feeae*/
+  sub_4156C5(a1: &v66); /*0x8feeb2*/
+  sub_402F85(pvargDest: &v61, pvargSrc: &pvargSrc); /*0x8feec0*/
+  LOBYTE(v67) = 12; /*0x8feec9*/
+  sub_402F85(pvargDest: &v62, pvargSrc: &pvargSrc); /*0x8feecd*/
+  v16 = *v12 == 0; /*0x8feed2*/
+  LOBYTE(v67) = 13; /*0x8feed5*/
+  if ( v16 ) /*0x8feed9*/
+    _com_issue_error(a1: -2147467261); /*0x8feee0*/
+  v20 = *v12; /*0x8feeea*/
+  v50 = *&v61.vt; /*0x8feeef*/
+  v21 = *v20; /*0x8feef1*/
+  v66 = v20; /*0x8fef08*/
+  v22 = (*(v21 + 144))( /*0x8fef0c*/
+          a1: v20,
+          a2: 44,
+          a3: 267,
+          a4: *&v62.vt,
+          a5: v62.decVal.Hi32,
+          a6: v62.lVal,
+          a7: v62.cyVal.Hi,
+          a8: *&v61.vt,
+          a9: v61.decVal.Hi32,
+          a10: v61.lVal,
+          a11: v61.cyVal.Hi);
+  if ( v22 < 0 ) /*0x8fef14*/
+    _com_issue_errorex(a1: v22, a2: v66, a3: dword_BD8348); /*0x8fef1f*/
+  LOBYTE(v67) = 12; /*0x8fef28*/
+  v23 = ZComAPI::ZComVariantCopy(pvarg: &v62); /*0x8fef2c*/
+  if ( v23 < 0 ) /*0x8fef34*/
+    _com_issue_error(a1: v23); /*0x8fef37*/
+  LOBYTE(v67) = 5; /*0x8fef40*/
+  v24 = ZComAPI::ZComVariantCopy(pvarg: &v61); /*0x8fef44*/
+  if ( v24 < 0 ) /*0x8fef4c*/
+    _com_issue_error(a1: v24); /*0x8fef4f*/
+  if ( *(v63 + 408) != 1 || *(v63 + 417) != 0 ) /*0x8fef67*/
+    v25 = 0xFFFFFF; /*0x8fef6e*/
+  else
+    v25 = -1; /*0x8fef69*/
+  if ( *v12 == 0 ) /*0x8fef76*/
+    _com_issue_error(a1: -2147467261); /*0x8fef7d*/
+  v26 = *v12; /*0x8fef82*/
+  v27 = (*(**v12 + 224))(a1: *v12, a2: v25); /*0x8fef88*/
+  if ( v27 < 0 ) /*0x8fef90*/
+    _com_issue_errorex(a1: v27, a2: v26, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8fef99*/
+  v28 = CWnd::GetLayer(a1: &v65); /*0x8fefa5*/
+  sub_410FDF(this: &v62, a2: *v28, a3: 1); /*0x8fefb2*/
+  v16 = *v12 == 0; /*0x8fefb7*/
+  LOBYTE(v67) = 15; /*0x8fefba*/
+  if ( v16 ) /*0x8fefbe*/
+    _com_issue_error(a1: -2147467261); /*0x8fefc5*/
+  v29 = **v12; /*0x8fefcc*/
+  v66 = *v12; /*0x8fefda*/
+  v30 = (*(v29 + 252))(a1: v66, a2: *&v62.vt, a3: v62.decVal.Hi32, a4: v62.lVal, a5: v62.cyVal.Hi); /*0x8fefde*/
+  if ( v30 < 0 ) /*0x8fefeb*/
+    _com_issue_errorex(a1: v30, a2: v66, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8feff2*/
+  LOBYTE(v67) = 14; /*0x8feffb*/
+  v31 = ZComAPI::ZComVariantCopy(pvarg: &v62); /*0x8fefff*/
+  if ( v31 < 0 ) /*0x8ff007*/
+    _com_issue_error(a1: v31); /*0x8ff00a*/
+  LOBYTE(v67) = 5; /*0x8ff012*/
+  sub_4156C5(a1: &v65); /*0x8ff016*/
+  if ( *v12 == 0 ) /*0x8ff01e*/
+    _com_issue_error(a1: -2147467261); /*0x8ff025*/
+  v32 = *v12; /*0x8ff02a*/
+  v33 = (*(**v12 + 180))(a1: *v12, a2: 1); /*0x8ff031*/
+  if ( v33 < 0 ) /*0x8ff039*/
+    _com_issue_errorex(a1: v33, a2: v32, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ff03e*/
+  if ( *v12 == 0 ) /*0x8ff046*/
+    _com_issue_error(a1: -2147467261); /*0x8ff04d*/
+  v34 = *v12; /*0x8ff052*/
+  v35 = (*(**v12 + 216))(a1: *v12, a2: 1); /*0x8ff059*/
+  if ( v35 < 0 ) /*0x8ff061*/
+    _com_issue_errorex(a1: v35, a2: v34, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ff066*/
+  sub_402F85(pvargDest: &v57, pvargSrc: &pvargSrc); /*0x8ff074*/
+  LOBYTE(v67) = 16; /*0x8ff07d*/
+  sub_402F85(pvargDest: &v58, pvargSrc: &pvargSrc); /*0x8ff081*/
+  LOBYTE(v67) = 17; /*0x8ff08a*/
+  sub_402F85(pvargDest: &v56, pvargSrc: &pvargSrc); /*0x8ff08e*/
+  LOBYTE(v67) = 18; /*0x8ff097*/
+  sub_402F85(pvargDest: &v61, pvargSrc: &pvargSrc); /*0x8ff09b*/
+  LOBYTE(v67) = 19; /*0x8ff0a4*/
+  sub_402F85(pvargDest: &v62, pvargSrc: &pvargSrc); /*0x8ff0a8*/
+  v16 = *v12 == 0; /*0x8ff0af*/
+  LOBYTE(v67) = 20; /*0x8ff0b1*/
+  if ( v16 ) /*0x8ff0b5*/
+    _com_issue_error(a1: -2147467261); /*0x8ff0bc*/
+  IWzGr2DLayer::Animate(pvargDest: &v53, a2: v64, a3: &v62, a4: &v61, a5: &v56, a6: &v58, a7: &v57); /*0x8ff0e3*/
+  v36 = ZComAPI::ZComVariantCopy(pvarg: &v53); /*0x8ff0ef*/
+  if ( v36 < 0 ) /*0x8ff0f7*/
+    _com_issue_error(a1: v36); /*0x8ff0fa*/
+  LOBYTE(v67) = 19; /*0x8ff103*/
+  v37 = ZComAPI::ZComVariantCopy(pvarg: &v62); /*0x8ff107*/
+  if ( v37 < 0 ) /*0x8ff10f*/
+    _com_issue_error(a1: v37); /*0x8ff112*/
+  LOBYTE(v67) = 18; /*0x8ff11b*/
+  v38 = ZComAPI::ZComVariantCopy(pvarg: &v61); /*0x8ff11f*/
+  if ( v38 < 0 ) /*0x8ff127*/
+    _com_issue_error(a1: v38); /*0x8ff12a*/
+  LOBYTE(v67) = 17; /*0x8ff133*/
+  v39 = ZComAPI::ZComVariantCopy(pvarg: &v56); /*0x8ff137*/
+  if ( v39 < 0 ) /*0x8ff13f*/
+    _com_issue_error(a1: v39); /*0x8ff142*/
+  LOBYTE(v67) = 16; /*0x8ff14b*/
+  v40 = ZComAPI::ZComVariantCopy(pvarg: &v58); /*0x8ff14f*/
+  if ( v40 < 0 ) /*0x8ff157*/
+    _com_issue_error(a1: v40); /*0x8ff15a*/
+  LOBYTE(v67) = 5; /*0x8ff163*/
+  v41 = ZComAPI::ZComVariantCopy(pvarg: &v57); /*0x8ff167*/
+  if ( v41 < 0 ) /*0x8ff16f*/
+    _com_issue_error(a1: v41); /*0x8ff172*/
+  v42 = v63; /*0x8ff177*/
+  CUIUserInfo::SetLayer(this: v63); /*0x8ff17c*/
+  sub_8FFE3B(this: v42); /*0x8ff183*/
+  v66 = &v52; /*0x8ff18b*/
+  v52 = 0; /*0x8ff195*/
+  sub_41C06C(a1: &word_AF0E08, a2: -1); /*0x8ff197*/
+  CUIWnd::OnCreate(a1: a2, a2: v52); /*0x8ff1a1*/
+  if ( *(v42 + 361) != 0 ) /*0x8ff1ae*/
+  {
+    if ( (*(v42 + 361) & 3) == 1 ) /*0x8ff1b8*/
+    {
+      if ( *(v42 + 395) == 0 ) /*0x8ff234*/
+      {
+        v69 = ZAllocEx<ZAllocAnonSelector>::Alloc(a1: 124); /*0x8ff242*/
+        LOBYTE(v67) = 21; /*0x8ff247*/
+        if ( v69 != 0 ) /*0x8ff24b*/
+        {
+          v52 = (*(*(v42 + 1) + 48))(a1: v42 + 4); /*0x8ff258*/
+          v45 = (*(*(v42 + 1) + 44))(a1: v42 + 4); /*0x8ff25d*/
+          v46 = CUIUserInfoDetail::OnCreate(a1: v69, a2: SHIDWORD(v45), a3: v45 + 270, a4: v52); /*0x8ff269*/
+        }
+        else
+        {
+          v46 = 0; /*0x8ff270*/
+        }
+        LOBYTE(v67) = 5; /*0x8ff279*/
+        sub_904E73(a1: v46); /*0x8ff27d*/
+      }
+      *(v42 + 361) = 1; /*0x8ff285*/
+      *(v42 + 451) = 1; /*0x8ff28b*/
+    }
+    else if ( (*(v42 + 361) & 3) == 2 ) /*0x8ff1bb*/
+    {
+      if ( *(v42 + 397) == 0 ) /*0x8ff1c7*/
+      {
+        v68 = ZAllocEx<ZAllocAnonSelector>::Alloc(a1: 1448); /*0x8ff1d8*/
+        LOBYTE(v67) = 22; /*0x8ff1dd*/
+        if ( v68 != 0 ) /*0x8ff1e1*/
+        {
+          v52 = (*(*(v42 + 1) + 48))(a1: v42 + 4); /*0x8ff1ee*/
+          v43 = (*(*(v42 + 1) + 44))(a1: v42 + 4); /*0x8ff1f3*/
+          v44 = CUIUserInfoWishList::OnCreate(a1: v68, a2: SHIDWORD(v43), a3: v43 + 270, a4: v52); /*0x8ff1ff*/
+        }
+        else
+        {
+          v44 = 0; /*0x8ff206*/
+        }
+        LOBYTE(v67) = 5; /*0x8ff20f*/
+        sub_904EC1(a1: v44); /*0x8ff213*/
+      }
+      *(v42 + 361) = 2; /*0x8ff218*/
+      *(v42 + 452) = 1; /*0x8ff222*/
+    }
+  }
+  v47 = ZArray<CUIWnd *>::InsertBefore(a1: -1); /*0x8ff29e*/
+  v67 = -1; /*0x8ff2a3*/
+  *v47 = v42; /*0x8ff2a7*/
+  result = v64; /*0x8ff2a9*/
+  if ( v64 != 0 ) /*0x8ff2ae*/
+    return (*(*v64 + 8))(a1: v64); /*0x8ff2b3*/
+  return result; /*0x8ff2b6*/
+}

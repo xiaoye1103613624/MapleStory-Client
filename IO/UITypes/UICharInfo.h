@@ -114,6 +114,9 @@ namespace ms
 		enum class SubPanel : uint8_t { NONE, PET, MOUNT, WISH, ITEM, MEDAL, EXCLUDE };
 		void show_subpanel(SubPanel panel);
 		SubPanel active_panel = SubPanel::NONE;
+		// 2026-12-09：右侧浮层独立通道（WISH/ITEM/EXCLUDE），与左侧主窗态可并存，
+		// 对齐原生 OnCreate@0x8ff269/0x8ff1ff 的独立 CUIWnd 子对象；右侧三者互斥共用一个 panel_offset。
+		SubPanel right_panel = SubPanel::NONE;
 		uint8_t pet_tab_index = 0;   // 宠物子窗当前选中下标（0/1/2），原生 BtPet1/2/3 切换
 
 		void draw_subpanel(float inter) const;
@@ -231,7 +234,11 @@ namespace ms
 		Text mount_tired_text;    // 疲劳度值
 		std::vector<Text> wish_item_texts;
 		std::vector<Text> item_slot_texts;
-		Text book_info_text;
+		Text book_info_text;   // 旧：level/normal/special/total 挤一行（已弃用，保留避免其它引用）
+		Text book_level_text;  // 手册等级
+		Text book_total_text;  // 总卡片
+		Text book_normal_text; // 一般
+		Text book_special_text;// 特殊
 		Text medal_info_text;
 		std::vector<Text> medal_quest_texts;
 
@@ -246,6 +253,9 @@ namespace ms
 		std::vector<ItemSlotView> item_views;      // 道具子窗 3 槽（与 backgrnd4 空槽对应）
 		std::vector<ItemSlotView> wish_views;      // 想买的 3 槽（与 backgrnd3 空槽对应）
 		int16_t hovered_slot = -1;                 // 当前悬浮槽（道具=0..n，想买的=100+n）
+
+		// 2026-12-09：道具/心愿同构(backgrnd3/4)，共用按色块定位的行绘制
+		void draw_item_rows(const Sprite& bg, const std::vector<ItemSlotView>& views, float inter) const;
 
 	public:
 		// 宠物排除道具列表：PET_EXCEPTION_LIST 由 PetExceptionListHandler 按 cid 填入（看他人时服务端下发）。

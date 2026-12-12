@@ -1,0 +1,334 @@
+int __thiscall CUIUserInfo::SetLayer(CUIUserInfo *this)
+{
+  int v2; // esi
+  int v3; // eax
+  _DWORD **Layer; // eax
+  bool v5; // zf
+  int v6; // eax
+  ULONG Hi; // ecx
+  int v8; // eax
+  int v9; // eax
+  int v10; // eax
+  _DWORD *Instance; // eax
+  CAvatar *v12; // ecx
+  int v13; // esi
+  int v14; // eax
+  _DWORD *v15; // eax
+  CAvatar *v16; // ecx
+  int *v17; // edi
+  int v18; // esi
+  int v19; // eax
+  _DWORD *v20; // eax
+  int *v21; // esi
+  int v22; // eax
+  int v23; // eax
+  int *v24; // esi
+  int v25; // eax
+  int v26; // eax
+  CAvatar *v27; // ecx
+  _DWORD *v28; // eax
+  int *v29; // edi
+  int v30; // esi
+  int v31; // eax
+  _DWORD *v32; // eax
+  int v33; // eax
+  int v34; // ecx
+  int v35; // edx
+  int v36; // eax
+  int v37; // eax
+  int v38; // eax
+  int v39; // edi
+  int v40; // eax
+  int v41; // edi
+  int v42; // eax
+  int v43; // eax
+  int v44; // eax
+  int v45; // eax
+  int v46; // eax
+  int v47; // eax
+  int v48; // eax
+  int result; // eax
+  int v50; // [esp-28h] [ebp-C0h]
+  ULONG Hi32; // [esp-Ch] [ebp-A4h] BYREF
+  CY cyVal; // [esp-8h] [ebp-A0h]
+  VARIANTARG v53; // [esp+Ch] [ebp-8Ch] BYREF
+  VARIANTARG v54; // [esp+1Ch] [ebp-7Ch] BYREF
+  VARIANTARG v55; // [esp+2Ch] [ebp-6Ch] BYREF
+  VARIANTARG v56; // [esp+3Ch] [ebp-5Ch] BYREF
+  VARIANTARG v57; // [esp+4Ch] [ebp-4Ch] BYREF
+  VARIANTARG pvargDest; // [esp+5Ch] [ebp-3Ch] BYREF
+  VARIANTARG pvarg; // [esp+6Ch] [ebp-2Ch] BYREF
+  int v60; // [esp+7Ch] [ebp-1Ch] BYREF
+  int i; // [esp+80h] [ebp-18h] BYREF
+  int v62; // [esp+84h] [ebp-14h] BYREF
+  int v63; // [esp+88h] [ebp-10h] BYREF
+  int v64; // [esp+94h] [ebp-4h]
+
+  if ( *(this + 408) != 1 || *(this + 417) != 0 ) /*0x8ff889*/
+    i = 0xFFFFFF; /*0x8ff893*/
+  else
+    i = -1; /*0x8ff88b*/
+  if ( *(this + 445) == 0 ) /*0x8ff8a0*/
+    _com_issue_error(a1: -2147467261); /*0x8ff8a7*/
+  v2 = *(this + 445); /*0x8ff8ac*/
+  v3 = (*(*v2 + 224))(a1: v2, a2: i); /*0x8ff8b8*/
+  if ( v3 < 0 ) /*0x8ff8c0*/
+    _com_issue_errorex(a1: v3, a2: v2, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ff8c9*/
+  sub_402FAB(a1: -2, a2: 3); /*0x8ff8d5*/
+  v64 = 0; /*0x8ff8e0*/
+  Layer = CWnd::GetLayer(a1: &v62); /*0x8ff8e3*/
+  v5 = *Layer == 0; /*0x8ff8ea*/
+  LOBYTE(v64) = 1; /*0x8ff8ec*/
+  if ( v5 ) /*0x8ff8f0*/
+    _com_issue_error(a1: -2147467261); /*0x8ff8f7*/
+  IWzGr2DLayer::RemoveCanvas(this: *Layer, a2: &i, a3: &pvarg); /*0x8ff908*/
+  sub_4156AB(a1: &i); /*0x8ff910*/
+  sub_4156C5(a1: &v62); /*0x8ff918*/
+  v64 = -1; /*0x8ff91d*/
+  v6 = ZComAPI::ZComVariantCopy(&pvarg); /*0x8ff925*/
+  Hi = cyVal.Hi; /*0x8ff92c*/
+  if ( v6 < 0 ) /*0x8ff92d*/
+    _com_issue_error(a1: v6); /*0x8ff930*/
+  v8 = *(this + 408); /*0x8ff935*/
+  if ( v8 != 0 )
+  {
+    v9 = v8 - 1; /*0x8ff943*/
+    if ( v9 != 0 ) /*0x8ff944*/
+    {
+      v10 = v9 - 1; /*0x8ff94a*/
+      if ( v10 != 0 ) /*0x8ff94b*/
+      {
+        if ( v10 == 1 ) /*0x8ff952*/
+        {
+          cyVal.int64 = 0; /*0x8ff959*/
+          Hi32 = Hi; /*0x8ff95a*/
+          i = &Hi32; /*0x8ff95d*/
+          *(this + 9) = 275; /*0x8ff966*/
+          *(this + 10) = 404; /*0x8ff96d*/
+          Instance = StringPool::GetInstance(); /*0x8ff974*/
+          StringPool::GetBSTR(this: Instance, a2: &Hi32, a3: SP_2057_UI_UIWINDOWIMG_USERINFO_BACKGRND7); /*0x8ff97b*/
+          CWnd::SetBackgrnd(a1: Hi32, a2: cyVal.Lo, a3: cyVal.Hi); /*0x8ff982*/
+          v12 = *(this + 407); /*0x8ff987*/
+          if ( v12 != 0 ) /*0x8ff98f*/
+            CAvatar::SetVisibleTamingMob(this: v12, a2: 0); /*0x8ff992*/
+          v62 = this + 1784; /*0x8ff99d*/
+          for ( i = 3; i != 0; --i ) /*0x8ff9a0*/
+          {
+            v13 = *v62; /*0x8ff9aa*/
+            if ( *v62 != 0 ) /*0x8ff9ae*/
+            {
+              v14 = (*(*v13 + 224))(a1: v13, a2: 0xFFFFFF); /*0x8ff9b8*/
+              if ( v14 < 0 ) /*0x8ff9c0*/
+                _com_issue_errorex(a1: v14, a2: v13, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ff9c9*/
+            }
+            v62 += 4; /*0x8ff9ce*/
+          }
+        }
+      }
+      else
+      {
+        cyVal.int64 = 0; /*0x8ff9dd*/
+        Hi32 = Hi; /*0x8ff9de*/
+        i = &Hi32; /*0x8ff9e1*/
+        *(this + 9) = 275; /*0x8ff9ea*/
+        *(this + 10) = 362; /*0x8ff9f1*/
+        v15 = StringPool::GetInstance(); /*0x8ff9f8*/
+        StringPool::GetBSTR(this: v15, a2: &Hi32, a3: SP_2055_UI_UIWINDOWIMG_USERINFO_BACKGRND5); /*0x8ff9ff*/
+        CWnd::SetBackgrnd(a1: Hi32, a2: cyVal.Lo, a3: cyVal.Hi); /*0x8ffa06*/
+        v16 = *(this + 407); /*0x8ffa0b*/
+        if ( v16 != 0 ) /*0x8ffa13*/
+          CAvatar::SetVisibleTamingMob(this: v16, a2: 1); /*0x8ffa17*/
+        v17 = (this + 1784); /*0x8ffa1c*/
+        for ( i = 3; i != 0; --i ) /*0x8ffa22*/
+        {
+          v18 = *v17; /*0x8ffa29*/
+          if ( *v17 != 0 ) /*0x8ffa2d*/
+          {
+            v19 = (*(*v18 + 224))(a1: v18, a2: 0xFFFFFF); /*0x8ffa37*/
+            if ( v19 < 0 ) /*0x8ffa3f*/
+              _com_issue_errorex(a1: v19, a2: v18, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ffa48*/
+          }
+          ++v17; /*0x8ffa4d*/
+        }
+      }
+      goto LABEL_59; /*0x8ff9d5*/
+    }
+    cyVal.int64 = 0; /*0x8ffa5b*/
+    Hi32 = Hi; /*0x8ffa5c*/
+    i = &Hi32; /*0x8ffa5f*/
+    *(this + 9) = 275; /*0x8ffa68*/
+    *(this + 10) = 400; /*0x8ffa6f*/
+    v20 = StringPool::GetInstance(); /*0x8ffa76*/
+    StringPool::GetBSTR(this: v20, a2: &Hi32, a3: SP_2052_UI_UIWINDOWIMG_USERINFO_BACKGRND2); /*0x8ffa7d*/
+    CWnd::SetBackgrnd(a1: Hi32, a2: cyVal.Lo, a3: cyVal.Hi); /*0x8ffa84*/
+    v62 = 0; /*0x8ffa8f*/
+    i = this + 1784; /*0x8ffa92*/
+    do
+    {
+      v21 = *i; /*0x8ffa98*/
+      if ( *i != 0 )
+      {
+        v22 = *v21; /*0x8ffaa7*/
+        cyVal.Hi = v62 == *(this + 417) ? -1 : 0xFFFFFF;
+        v23 = (*(v22 + 224))(a1: v21, a2: cyVal.Hi); /*0x8ffab5*/
+        if ( v23 < 0 ) /*0x8ffabd*/
+          _com_issue_errorex(a1: v23, a2: v21, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ffac6*/
+      }
+      ++v62; /*0x8ffacb*/
+      i += 4; /*0x8fface*/
+    }
+    while ( v62 < 3 );
+    if ( *(this + 417) != 0 ) /*0x8ffade*/
+    {
+      if ( *(this + 445) == 0 ) /*0x8ffb04*/
+        _com_issue_error(a1: -2147467261); /*0x8ffb0b*/
+      v24 = *(this + 445); /*0x8ffb10*/
+      v25 = *v24; /*0x8ffb16*/
+      cyVal.Hi = 0xFFFFFF; /*0x8ffb18*/
+    }
+    else
+    {
+      if ( *(this + 445) == 0 ) /*0x8ffae6*/
+        _com_issue_error(a1: -2147467261); /*0x8ffaed*/
+      v24 = *(this + 445); /*0x8ffaf2*/
+      v25 = *v24; /*0x8ffaf8*/
+      cyVal.Hi = -1; /*0x8ffafa*/
+    }
+    v26 = (*(v25 + 224))(a1: v24, a2: cyVal.Hi); /*0x8ffb1e*/
+    if ( v26 < 0 ) /*0x8ffb26*/
+      _com_issue_errorex(a1: v26, a2: v24, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ffb2f*/
+    v27 = *(this + 407); /*0x8ffb34*/
+    if ( v27 != 0 ) /*0x8ffb3c*/
+LABEL_58:
+      CAvatar::SetVisibleTamingMob(this: v27, a2: 0); /*0x8ffbbc*/
+  }
+  else
+  {
+    cyVal.int64 = 0; /*0x8ffb4b*/
+    Hi32 = Hi; /*0x8ffb4c*/
+    i = &Hi32; /*0x8ffb4f*/
+    *(this + 9) = 275; /*0x8ffb58*/
+    *(this + 10) = 199; /*0x8ffb5f*/
+    v28 = StringPool::GetInstance(); /*0x8ffb66*/
+    StringPool::GetBSTR(this: v28, a2: &Hi32, a3: SP_2051_UI_UIWINDOWIMG_USERINFO_BACKGRND); /*0x8ffb6d*/
+    CWnd::SetBackgrnd(a1: Hi32, a2: cyVal.Lo, a3: cyVal.Hi); /*0x8ffb74*/
+    v29 = (this + 1784); /*0x8ffb79*/
+    for ( i = 3; i != 0; --i ) /*0x8ffb7f*/
+    {
+      v30 = *v29; /*0x8ffb86*/
+      if ( *v29 != 0 ) /*0x8ffb8a*/
+      {
+        v31 = (*(*v30 + 224))(a1: v30, a2: 0xFFFFFF); /*0x8ffb94*/
+        if ( v31 < 0 ) /*0x8ffb9c*/
+          _com_issue_errorex(a1: v31, a2: v30, a3: _GUID_6dc8c7ce_8e81_4420_b4f6_4b60b7d5fcdf); /*0x8ffba5*/
+      }
+      ++v29; /*0x8ffbaa*/
+    }
+    v27 = *(this + 407); /*0x8ffbb2*/
+    if ( v27 != 0 ) /*0x8ffbba*/
+      goto LABEL_58; /*0x8ffbba*/
+  }
+LABEL_59:
+  v63 = 0; /*0x8ffbc5*/
+  cyVal.Hi = SP_956_CANVAS; /*0x8ffbcb*/
+  cyVal.Lo = &i; /*0x8ffbd0*/
+  v64 = 2; /*0x8ffbd1*/
+  v32 = StringPool::GetInstance(); /*0x8ffbd8*/
+  v33 = *StringPool::GetStringW(this: v32, a2: cyVal.Lo, a3: cyVal.Hi); /*0x8ffbe4*/
+  LOBYTE(v64) = 3; /*0x8ffbec*/
+  PcCreateObject::IWzCanvas(a1: v33, a2: &v63, a3: 0); /*0x8ffbf0*/
+  LOBYTE(v64) = 2; /*0x8ffbfb*/
+  ZXString<unsigned short>::_Release(a1: &i); /*0x8ffbff*/
+  sub_402F85(&pvargDest, pvargSrc: &pvargSrc); /*0x8ffc0d*/
+  LOBYTE(v64) = 4; /*0x8ffc16*/
+  sub_402F85(pvargDest: &pvarg, pvargSrc: &pvargSrc); /*0x8ffc1a*/
+  LOBYTE(v64) = 5; /*0x8ffc24*/
+  if ( v63 == 0 ) /*0x8ffc28*/
+    _com_issue_error(a1: -2147467261); /*0x8ffc2f*/
+  v34 = *(this + 10); /*0x8ffc3a*/
+  Hi32 = pvargDest.decVal.Hi32; /*0x8ffc42*/
+  v35 = *v63; /*0x8ffc44*/
+  cyVal = pvargDest.cyVal; /*0x8ffc46*/
+  v50 = *(this + 9); /*0x8ffc53*/
+  i = v63; /*0x8ffc58*/
+  v36 = (*(v35 + 44))( /*0x8ffc5c*/
+          a1: v63,
+          a2: v50,
+          a3: v34,
+          a4: *&pvarg.vt,
+          a5: pvarg.decVal.Hi32,
+          a6: pvarg.lVal,
+          a7: pvarg.cyVal.Hi,
+          a8: *&pvargDest.vt,
+          a9: pvargDest.decVal.Hi32,
+          a10: pvargDest.lVal,
+          a11: pvargDest.cyVal.Hi);
+  if ( v36 < 0 ) /*0x8ffc66*/
+    _com_issue_errorex(a1: v36, a2: i, a3: _GUID_7600dc6c_9328_4bff_9624_5b0f5c01179e); /*0x8ffc6d*/
+  LOBYTE(v64) = 4; /*0x8ffc76*/
+  v37 = ZComAPI::ZComVariantCopy(&pvarg); /*0x8ffc7a*/
+  if ( v37 < 0 ) /*0x8ffc82*/
+    _com_issue_error(a1: v37); /*0x8ffc85*/
+  LOBYTE(v64) = 2; /*0x8ffc8e*/
+  v38 = ZComAPI::ZComVariantCopy(pvarg: &pvargDest); /*0x8ffc92*/
+  if ( v38 < 0 ) /*0x8ffc9a*/
+    _com_issue_error(a1: v38); /*0x8ffc9d*/
+  if ( v63 == 0 ) /*0x8ffca6*/
+    _com_issue_error(a1: -2147467261); /*0x8ffcad*/
+  v39 = v63; /*0x8ffcb2*/
+  v40 = (*(*v63 + 112))(a1: v63, a2: 0); /*0x8ffcba*/
+  if ( v40 < 0 ) /*0x8ffcbf*/
+    _com_issue_errorex(a1: v40, a2: v39, a3: _GUID_7600dc6c_9328_4bff_9624_5b0f5c01179e); /*0x8ffcc4*/
+  if ( v63 == 0 ) /*0x8ffccd*/
+    _com_issue_error(a1: -2147467261); /*0x8ffcd4*/
+  v41 = v63; /*0x8ffcd9*/
+  v42 = (*(*v63 + 120))(a1: v63, a2: 0); /*0x8ffce1*/
+  if ( v42 < 0 ) /*0x8ffce6*/
+    _com_issue_errorex(a1: v42, a2: v41, a3: _GUID_7600dc6c_9328_4bff_9624_5b0f5c01179e); /*0x8ffceb*/
+  sub_402F85(pvargDest: &v54, pvargSrc: &pvargSrc); /*0x8ffcf9*/
+  LOBYTE(v64) = 6; /*0x8ffd02*/
+  sub_402F85(pvargDest: &v55, pvargSrc: &pvargSrc); /*0x8ffd06*/
+  LOBYTE(v64) = 7; /*0x8ffd0f*/
+  sub_402F85(pvargDest: &v56, pvargSrc: &pvargSrc); /*0x8ffd13*/
+  LOBYTE(v64) = 8; /*0x8ffd1c*/
+  sub_402F85(pvargDest: &v57, pvargSrc: &pvargSrc); /*0x8ffd20*/
+  LOBYTE(v64) = 9; /*0x8ffd29*/
+  sub_402F85(&pvargDest, pvargSrc: &pvargSrc); /*0x8ffd2d*/
+  LOBYTE(v64) = 10; /*0x8ffd38*/
+  v5 = *CWnd::GetLayer(a1: &v60) == 0; /*0x8ffd43*/
+  LOBYTE(v64) = 11; /*0x8ffd46*/
+  if ( v5 ) /*0x8ffd4a*/
+    _com_issue_error(a1: -2147467261); /*0x8ffd51*/
+  IWzGr2DLayer::Animate(pvargDest: &v53, a2: v63, a3: &pvargDest, a4: &v57, a5: &v56, a6: &v55, a7: &v54); /*0x8ffd76*/
+  v43 = ZComAPI::ZComVariantCopy(pvarg: &v53); /*0x8ffd82*/
+  if ( v43 < 0 ) /*0x8ffd8a*/
+    _com_issue_error(a1: v43); /*0x8ffd8d*/
+  LOBYTE(v64) = 10; /*0x8ffd97*/
+  if ( v60 != 0 ) /*0x8ffd9b*/
+    (*(*v60 + 8))(a1: v60); /*0x8ffda0*/
+  LOBYTE(v64) = 9; /*0x8ffda7*/
+  v44 = ZComAPI::ZComVariantCopy(pvarg: &pvargDest); /*0x8ffdab*/
+  if ( v44 < 0 ) /*0x8ffdb3*/
+    _com_issue_error(a1: v44); /*0x8ffdb6*/
+  LOBYTE(v64) = 8; /*0x8ffdbf*/
+  v45 = ZComAPI::ZComVariantCopy(pvarg: &v57); /*0x8ffdc3*/
+  if ( v45 < 0 ) /*0x8ffdcb*/
+    _com_issue_error(a1: v45); /*0x8ffdce*/
+  LOBYTE(v64) = 7; /*0x8ffdd7*/
+  v46 = ZComAPI::ZComVariantCopy(pvarg: &v56); /*0x8ffddb*/
+  if ( v46 < 0 ) /*0x8ffde3*/
+    _com_issue_error(a1: v46); /*0x8ffde6*/
+  LOBYTE(v64) = 6; /*0x8ffdef*/
+  v47 = ZComAPI::ZComVariantCopy(pvarg: &v55); /*0x8ffdf3*/
+  if ( v47 < 0 ) /*0x8ffdfb*/
+    _com_issue_error(a1: v47); /*0x8ffdfe*/
+  LOBYTE(v64) = 2; /*0x8ffe07*/
+  v48 = ZComAPI::ZComVariantCopy(pvarg: &v54); /*0x8ffe0b*/
+  if ( v48 < 0 ) /*0x8ffe13*/
+    _com_issue_error(a1: v48); /*0x8ffe16*/
+  result = v63; /*0x8ffe1b*/
+  v64 = -1; /*0x8ffe1e*/
+  if ( v63 != 0 ) /*0x8ffe24*/
+    return (*(*v63 + 8))(a1: v63); /*0x8ffe29*/
+  return result; /*0x8ffe2c*/
+}
