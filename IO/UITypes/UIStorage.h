@@ -21,6 +21,7 @@
 
 #include "../../Character/Inventory/InventoryType.h"
 #include "../../Graphics/SpecialText.h"
+#include "../../Graphics/Texture.h"
 #include "../../IO/Components/Icon.h"
 
 #include <vector>
@@ -64,14 +65,29 @@ namespace ms
 	private:
 		enum Buttons : uint16_t
 		{
-			BtArrange,
-			BtMesoIn,
-			BtMesoOut,
-			BtClose
+			// 原生 CTrunkDlg@0x7C618E 控件 id：1000=BtGet取出 / 1001=BtPut存入
+			// 1002=BtSort整理 / 1003=BtOutCoin取钱 / 1004=BtInCoin存钱
+			BtGet,       // id1000 (154,35)  掏出道具
+			BtPut,       // id1001 (384,15)  道具保管
+			BtArrange,   // id1002 (154,55)  道具排列/整理
+			BtOutCoin,   // id1003 (5,294)   取钱
+			BtInCoin,    // id1004 (236,294) 存钱
+			BtClose,
+			BtTab0,      // 右列分类页签 装备/消耗/设置/其它/特殊
+			BtTab1,
+			BtTab2,
+			BtTab3,
+			BtTab4
 		};
+		static constexpr uint16_t BT_TAB0 = BtTab0;
+		static constexpr int16_t TAB_COUNT = 5;
+		void change_tab(int16_t idx);
 
 		static constexpr int16_t COLS = 8;
 		static constexpr int16_t CELL = 38;
+		// 原生 Trunk 用 select(162×35) 行选中框 + en(199×35) 条目框渲染
+		static constexpr int16_t SEL_W = 162;
+		static constexpr int16_t SEL_H = 35;
 
 		Point<int16_t> slot_pos(int16_t slot) const;
 		int16_t slot_by_position(Point<int16_t> pos) const;
@@ -81,7 +97,21 @@ namespace ms
 		uint8_t capacity;
 		int64_t meso;
 		int16_t selected_slot = -1;
-		std::vector<StoredItem> stored;
+		std::vector<StoredItem> stored;      // 当前显示（按页签过滤）
+		std::vector<StoredItem> stored_all;  // 服务端全量（切换页签时重新过滤）
 		OutlinedText mesolabel;
+
+		// 原生 Trunk 控件素材（orange-wz 导出，见 evidence/Trunk_*）
+		bool has_select = false;
+		bool has_entry = false;
+		Texture select_tex;   // Trunk/select 162×35 行选中框
+		Texture entry_tex;    // Trunk/en    199×35 条目框
+		Texture tab_enabled[5];   // Trunk/Tab/enabled[i]  选中文字（粉）
+		Texture tab_disabled[5];  // Trunk/Tab/disabled[i] 未选中文字（灰）
+		Texture tab_plate_idle[5];     // Item/New/Tab0[i] 未选中底片（灰）
+		Texture tab_plate_selected[5]; // Item/New/Tab1[i] 选中底片（粉）
+		bool has_tabs = false;
+		bool has_tab_plates = false;
+		int16_t active_tab = 0;
 	};
 }

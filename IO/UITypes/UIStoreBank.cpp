@@ -52,10 +52,12 @@ namespace ms
 		if (root["en"])
 			en = Texture(root["en"]);
 
-		if (root["BtExit"])
-			buttons[Buttons::BtExit] = std::make_unique<MapleButton>(root["BtExit"], Point<int16_t>(static_cast<int16_t>(dimension.x() - 21), 5));
+		// 083 原生 CStoreBankDlg::OnCreate@0x79A0FF 实证（storebank-layout-权威.md）：
+		// 只建 3 控件 —— id2(154,15) / id1000 GetAll(154,35) / id1001 列表(1,3,210,88)。
+		// 原生【不建 BtExit 按钮】（IMG 有素材但无 CreateCtrl，关窗走系统 X / vtable ExitReq），
+		// 上一轮自建 BtExit@(211,5) 属臆造，已移除。GetAll 真实坐标 (154,35)，非旧 (70,278)。
 		if (root["BtGetAll"])
-			buttons[Buttons::BtGetAll] = std::make_unique<MapleButton>(root["BtGetAll"], Point<int16_t>(70, static_cast<int16_t>(dimension.y() - 40)));
+			buttons[Buttons::BtGetAll] = std::make_unique<MapleButton>(root["BtGetAll"], Point<int16_t>(154, 35));
 
 		mesolabel.change_text(Locale::format("storebank.mesos", "0"));
 		center_if_position_unset(dimension);
@@ -98,27 +100,31 @@ namespace ms
 			return;
 		if (backgrnd)
 			backgrnd.draw(position);
-		if (en)
-			en.draw(position + Point<int16_t>(16, 40));
 
+		// "Mesos: 0" 框与底部金币条是背景烘焙（与截图逐像素一致）；数字为动态文本。
 		mesolabel.draw(position + Point<int16_t>(20, 48));
 
-		constexpr int16_t CELL = 32;
-		constexpr int16_t COLS = 4;
-		Point<int16_t> grid = position + Point<int16_t>(20, 72);
-		for (size_t i = 0; i < items.size(); i++)
+		// 083 原生列表容器 id1001 = 矩形 (1,3,210,88)（OnCreate@0x79A35A，权威 §2），
+		// en(199×35) 是条目框；容器高 88 ≈ 2 行 ×35 + 余量。逐图标 draw 公式 IDA 未取到
+		// （绘制在 sub_9DEB57 巨型虚函数内），按容器起点 + en 行高保守落位，不外推 5 行×40。
+		// 上一轮 ROW_Y0=88/ROW_STEP=40/5行 是像素猜测（权威 §3 已证伪），已移除。
+		constexpr int16_t LIST_X = 1;
+		constexpr int16_t LIST_Y = 3;
+		constexpr int16_t ROW_H = 35;   // en 条目框高度
+		constexpr int16_t VISIBLE = 2;  // 容器高 88 / 35 ≈ 2 行可见
+		for (size_t i = 0; i < items.size() && i < VISIBLE; i++)
 		{
-			int16_t col = static_cast<int16_t>(i % COLS);
-			int16_t row = static_cast<int16_t>(i / COLS);
-			Point<int16_t> pos = grid + Point<int16_t>(static_cast<int16_t>(col * CELL), static_cast<int16_t>(row * CELL));
+			Point<int16_t> rowpos = position + Point<int16_t>(LIST_X + 4, static_cast<int16_t>(LIST_Y + i * ROW_H));
+			if (en)
+				en.draw(position + Point<int16_t>(LIST_X, static_cast<int16_t>(LIST_Y + i * ROW_H)));
 			const Texture& icon = ItemData::get(items[i].itemid).get_icon(false);
 			if (icon)
-				icon.draw(pos);
+				icon.draw(rowpos + Point<int16_t>(4, 3));
 			if (items[i].quantity > 1)
 			{
 				Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::WHITE);
 				qty.change_text(std::to_string(items[i].quantity));
-				qty.draw(pos + Point<int16_t>(CELL - 4, CELL - 14));
+				qty.draw(rowpos + Point<int16_t>(176, 4));
 			}
 		}
 
