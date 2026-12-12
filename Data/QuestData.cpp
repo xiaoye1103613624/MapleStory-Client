@@ -450,6 +450,11 @@ namespace ms
 		return true;
 	}
 
+	const std::vector<int16_t>& QuestData::get_mob_quotas() const
+	{
+		return mob_quotas;
+	}
+
 	std::vector<int16_t> QuestData::list_available(int16_t level, uint16_t job, const QuestLog& log)
 	{
 		std::vector<int16_t> result;

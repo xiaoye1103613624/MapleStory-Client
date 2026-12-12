@@ -57,6 +57,8 @@ namespace ms
 		// in Check.img child order — matches s9 QuestStatus.getProgressData()).
 		// Used for the NPC head "completeable" quest mark (QuestIcon/2).
 		bool meets_completion(const std::string& progress) const;
+		// 交付用：Check.img/<id>/1/mob 的需求计数（与 progress 每段3位一一对应）。
+		const std::vector<int16_t>& get_mob_quotas() const;
 
 		// Scan Quest/Check.img for quests the player can accept right now.
 		static std::vector<int16_t> list_available(int16_t level, uint16_t job, const QuestLog& log);

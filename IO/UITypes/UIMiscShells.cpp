@@ -3663,6 +3663,16 @@ UIQuestAlarm::UIQuestAlarm()
 		try_maple_btn(buttons, BT_MINIMIZE, basic["BtMin"], Point<int16_t>(195, 4), "QuestAlarm");
 		nl::node close_n = basic["BtClose2"] ? basic["BtClose2"] : basic["BtClose"];
 		try_maple_btn(buttons, BT_CLOSE, close_n, Point<int16_t>(209, 4), "QuestAlarm");
+		// 原生 detail 2002..2006：每行一个移除钮（BtClose2 缩小精灵），
+		// 位置由 sync_remove_buttons 按行号摆放；初始全部灭活，有行时再激活。
+		for (uint16_t i = 0; i < MAX_SLOTS; i++)
+		{
+			try_maple_btn(buttons, static_cast<uint16_t>(BT_REMOVE0 + i), close_n,
+				Point<int16_t>(LAYER_WIDTH - 20, TOP_H + i * ROW_PITCH), "QuestAlarm");
+			auto it = buttons.find(static_cast<uint16_t>(BT_REMOVE0 + i));
+			if (it != buttons.end() && it->second)
+				it->second->set_active(false);
+		}
 	}
 #endif
 	// 四段至少要有 max/min 之一才算有资源；缺则保留空壳（与旧行为一致）。
@@ -3748,10 +3758,34 @@ int16_t UIQuestAlarm::content_rows() const
 {
 	// 原生 Create: nHeight = 行数*18 + 30；行数 = 追踪任务 + 未过期的进度浮层槽。
 	// 上限 MAX_SLOTS 防止面板过高（5 行 ≈120px，与 083 熟悉观感一致）。
+	// 原生 Draw@0x885eb8:387: `if(this+365 && 有登记任务) 画每一行`——
+	// AUTO(this+365) OFF 时任务行不绘制。本端 auto_mode 等价：OFF 时行数归零（只剩标题栏）。
+	if (!auto_mode)
+		return 0;
 	int16_t rows = static_cast<int16_t>(tracked_quests().size()) + static_cast<int16_t>(progress_slots.size());
 	if (rows > MAX_SLOTS)
 		rows = MAX_SLOTS;
 	return rows;
+}
+void UIQuestAlarm::sync_remove_buttons() const
+{
+	// 每行任务一个移除钮（原生 2002..2006）：按行号摆到行右缘，激活存在的行。
+	// draw() 是 const，但按钮状态属于渲染态（其它窗同样在 draw 里 set_state），
+	// 用 const_cast 取 buttons 引用以符合本端框架惯例。
+	auto& btns = const_cast<std::map<uint16_t, std::unique_ptr<Button>>&>(buttons);
+	const auto tracked = tracked_quests();
+	for (uint16_t i = 0; i < MAX_SLOTS; i++)
+	{
+		auto it = btns.find(static_cast<uint16_t>(BT_REMOVE0 + i));
+		if (it == btns.end() || !it->second)
+			continue;
+		const bool on = i < tracked.size();
+		it->second->set_active(on);
+		if (on)
+			it->second->set_position(Point<int16_t>(
+				LAYER_WIDTH - 20 + it->second->origin().x(),
+				TOP_H + static_cast<int16_t>(i) * ROW_PITCH + it->second->origin().y()));
+	}
 }
 void UIQuestAlarm::update()
 {
@@ -3804,6 +3838,29 @@ void UIQuestAlarm::draw(float) const {
 		bg_max.draw(position);
 	// —— 标题栏：图标贴图 + 标题文字；按钮由 buttons map 的 draw_buttons 绘制 ——
 	title.draw(position + Point<int16_t>(25, title.y_for_ink_top(4)));
+	// 最小化态：只画标题栏，不画任务行，移除钮全灭活。
+	if (minimized)
+	{
+		auto& btns = const_cast<std::map<uint16_t, std::unique_ptr<Button>>&>(buttons);
+		for (uint16_t i = 0; i < MAX_SLOTS; i++)
+		{
+			auto it = btns.find(static_cast<uint16_t>(BT_REMOVE0 + i));
+			if (it != btns.end() && it->second)
+				it->second->set_active(false);
+		}
+		draw_buttons(1.0f);
+		if (bg_bottom)
+			bg_bottom.draw(position + Point<int16_t>(0, TOP_H + BOTTOM_H - BOTTOM_H));
+		return;
+	}
+	sync_remove_buttons();
+	// AUTO 态：切换 BtAuto 外观（pressed=开，normal=关）；原生 this+365。
+	{
+		auto& btns = const_cast<std::map<uint16_t, std::unique_ptr<Button>>&>(buttons);
+		auto it = btns.find(BT_AUTO_ON);
+		if (it != btns.end() && it->second)
+			it->second->set_state(auto_mode ? Button::State::PRESSED : Button::State::NORMAL);
+	}
 	draw_buttons(1.0f);
 	if (rows <= 0)
 	{
@@ -3837,9 +3894,23 @@ void UIQuestAlarm::draw(float) const {
 	{
 		const QuestData& qd = QuestData::get(qid);
 		const std::string progress = Stage::get().get_player().get_quests().get_progress(qid);
-		const std::string label = progress.empty()
+		// 083「任务告知」行内进度是可读的 当前/总数（参考图 1/0），不是服务端原始 3 位串。
+		// progress 每段3位对应 Check/<id>/1/mob 的一个需求，按顺序求和得 current/total。
+		std::string progress_text;
+		const auto& quotas = qd.get_mob_quotas();
+		if (!quotas.empty() && progress.size() >= quotas.size() * 3)
+		{
+			int cur = 0, total = 0;
+			for (size_t m = 0; m < quotas.size(); m++)
+			{
+				cur += std::atoi(progress.substr(m * 3, 3).c_str());
+				total += quotas[m];
+			}
+			progress_text = std::to_string(cur) + "/" + std::to_string(total);
+		}
+		const std::string label = progress_text.empty()
 			? qd.get_name()
-			: (qd.get_name() + "  " + progress);
+			: (qd.get_name() + "  " + progress_text);
 		Text line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, label);
 		const int16_t ink_top = static_cast<int16_t>(TOP_H + row * ROW_PITCH + 3);
 		line.draw(position + Point<int16_t>(10, line.y_for_ink_top(ink_top)));
@@ -3895,8 +3966,12 @@ Button::State UIQuestAlarm::button_pressed(uint16_t buttonid)
 			break;
 		case BT_AUTO_ON:
 		case BT_AUTO_OFF:
-			// 原生 2000/2001 = AUTO 开/关，切换 this+365 并 Destroy/Create 重排。
+			// 原生 2000/2001 = AUTO 开/关，置 this+365，Draw:387 据此门控任务行显示。
+			// 本端 auto_mode 等价：OFF 时 content_rows()=0，任务行隐藏、面板缩回标题栏。
 			auto_mode = !auto_mode;
+			update_screen(Constants::Constants::get().get_viewwidth(),
+				Constants::Constants::get().get_viewheight());
+			LOG(LOG_DEBUG, "UIQuestAlarm: AUTO " << (auto_mode ? "ON" : "OFF"));
 			break;
 		case BT_MINIMIZE:
 			// 原生 2007 = 最小化切换（this+407 取反），高度随行数收缩。
@@ -3933,7 +4008,10 @@ void UIQuestAlarm::update_screen(int16_t new_width, int16_t) {
 	// 原生宽 223；高度随行数：rows*18 + 30（CUIQuestAlarm::Create@0x8881cb）。
 	// 保持旧版右侧竖直位置（y=200）与右缘 20px 留白，只按真实宽度反解左缘：
 	// 旧 (w-200,200)+180 宽 ⇒ 右缘 w-20；新宽 223 ⇒ 左缘 w-223-20 = w-243。
-	const int16_t h = static_cast<int16_t>(content_rows() * ROW_PITCH + 30);
+	// 最小化态：只剩标题栏高度（TOP_H+BOTTOM_H），与原生 this+407 切换一致。
+	const int16_t h = minimized
+		? static_cast<int16_t>(TOP_H + BOTTOM_H)
+		: static_cast<int16_t>(content_rows() * ROW_PITCH + 30);
 	dimension = Point<int16_t>(LAYER_WIDTH, h > 0 ? h : TOP_H + BOTTOM_H);
 	position = Point<int16_t>(
 		static_cast<int16_t>(new_width - LAYER_WIDTH - 20),

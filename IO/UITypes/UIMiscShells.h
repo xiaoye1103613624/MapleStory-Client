@@ -756,7 +756,8 @@ private:
 	// 标题栏左侧小图标（BtQ normal/0）是装饰贴图；AUTO/最小化/关闭按钮改用原生
 	// 四态精灵创建的 Button 控件（buttons map + button_pressed），与原生控件链一致。
 	Texture title_icon;
-	bool auto_mode = false;
+	// 原生 sub_887EE8:2000 置 this+365=1；AUTO 默认开，任务行默认可见。
+	bool auto_mode = true;
 	bool minimized = false;
 	Text tip_label;
 	std::vector<Slot> progress_slots;
@@ -769,6 +770,8 @@ private:
 	std::set<int16_t> excluded;
 	std::vector<int16_t> tracked_quests() const;
 	int16_t content_rows() const;
+	// 依当前行数摆放/激活每行的移除钮(BT_REMOVE0..4)，行消失的钮灭活。
+	void sync_remove_buttons() const;
 };
 class UIMateMessage : public UIDragElement<PosNOTICE> {
 public:

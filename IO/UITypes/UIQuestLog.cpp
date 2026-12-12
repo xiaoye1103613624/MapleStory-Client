@@ -15,6 +15,7 @@
 #include "../../Util/QuestTextFormatter.h"
 #include "../../Util/ResolutionTiers.h"
 #include "../../Util/UiAssetResolve.h"
+#include "../../Util/Resource/ResourceService.h"
 
 #include <algorithm>
 #include <cctype>
@@ -108,7 +109,8 @@ namespace ms
 		// 分组头 (9,) 宽 224→233；选中行 (27,) 宽 204→231（右缘仍 < list_area.right=226 的
 		// 旧注释已过时——实测选中带到 x218..234，以截图为准）。
 		row_highlight = ColorBox(204, 19, Color(0x336699FF), 1.0f);
-		header_highlight = ColorBox(224, 19, Color(0x99BBCCFF), 1.0f);
+		// 2026-12-09：用户反馈分组标题背景偏深，0x99BBCC → 更浅的 0xBBD5E2。
+		header_highlight = ColorBox(224, 19, Color(0xBBD5E2FF), 1.0f);
 
 		for (uint16_t i = 0; i < 3; i++)
 		{
@@ -234,8 +236,9 @@ namespace ms
 
 		// Rectangle(left, right, top, bottom)；列表区实测 x9..226 y48..366（13 行 x23）。
 		list_area = Rectangle<int16_t>(9, 226, 48, BAND_TOP - 1);
-		// 正文区：蓝横幅（烤在 backgrnd2 里，实测到 y117）之下、进度条之上。
-		detail_area = Rectangle<int16_t>(bg_right_pos.x() + 18, bg_right_pos.x() + right_width - 24, 124, 340);
+		// 正文区：像素采样坐实本端蓝条下缘 y=132（参考端是 y98，两版 backgrnd2 高度不同）。
+		// 2026-12-09 修正：进度条占 y=134~148，正文从 y=150 起（原 top=124 压在蓝条内）。
+		detail_area = Rectangle<int16_t>(bg_right_pos.x() + 18, bg_right_pos.x() + right_width - 24, 150, 340);
 		detail_title_pos = Point<int16_t>(bg_right_pos.x() + 34, 40);
 		detail_desc_pos = detail_area.get_left_top();
 		notice_pos = Point<int16_t>(list_area.left(), list_area.top() + 48);
@@ -409,12 +412,14 @@ namespace ms
 				{ std::to_string(order), std::to_string(total) }));
 		const int16_t frame_w = chain_frame.width();
 		const int16_t frame_h = chain_frame.height();
-		const int16_t group_y = detail_area.bottom() + 4; // 正文区下缘再往下 4px，距底带 367 仍有余量
+		// 2026-12-09 四次修（像素采样坐实）：本端蓝条下缘 y=132，正文已下移到 top=150。
+		// 进度条放蓝条与正文之间 y=134（Gauge2 高 8px，y134~142），不压蓝条也不压正文。
+		// 注意：参考端蓝条下缘 y≈98 与本端不同（两版 backgrnd2 高度不同），不可套用参考坐标。
+		const int16_t group_y = 134;
 		const int16_t label_w = page_label.width();
 		const int16_t gap = 6;
-		// 一组总宽 = 文字 + 间距 + 小条，在右板内水平居中。
 		const int16_t group_w = label_w + gap + frame_w;
-		const int16_t group_x = bg_right_pos.x() + (right_width - group_w) / 2;
+		const int16_t group_x = detail_area.left(); // 正文区左缘，与原生进度条同起点
 
 		// 文字：QLeft 对齐，墨迹顶对齐小条中线。
 		page_label.draw(position + Point<int16_t>(group_x,
@@ -553,15 +558,28 @@ namespace ms
 
 	std::string UIQuestLog::area_name(int32_t area) const
 	{
-		// 键名用区域号而不是英文地名：这套区域号来自任务数据，本包没有原生英文地名依据，
-		// 编出 "Ellin Forest" 这种名字会把没核对过的语义写进键名。
-		// default 仍指 30 —— 改动前「除 20 外一律显示金银岛」是既有行为，本批只搬字面量不改语义。
-		switch (area)
+		// 2026-12-09 修复「区域分类缺失」：旧版只硬编码 20/30、其余全落金银岛 →
+		// live 实测 11 种 area(20/50/10/30/33/37/41/44/47/51/15)、260+ 条挤进一组。
+		// 原生权威数据源 = Etc/QuestCategory.img（10=职业/15=冒险骑士团/20=彩虹岛/
+		// 30=金银岛/33=冰峰雪域+水下世界/47=组队任务/50=活动/51=Title…）。
+		// Etc 是懒根，用 query_img_file 直读单文件（SetItemData 同款），避免读空节点。
+		if (area > 0)
 		{
-			case 20: return Locale::text("quest.area.20");
-			case 30: return Locale::text("quest.area.30");
-			default: return Locale::text("quest.area.30");
+			nl::node cat = res::ResourceService::get().query_img_file(
+				res::RootId::Etc, "Etc", "QuestCategory.img");
+			nl::node name = cat[std::to_string(area)];
+			if (name)
+			{
+				std::string s = name.get_string();
+				if (!s.empty() && s != "empty")
+					return s;
+			}
 		}
+		// 数据缺失时按 i18n 键回退（只保留 20/30 两条有据的键），绝不编造地名。
+		const std::string key = "quest.area." + std::to_string(area);
+		if (Locale::get().has(key))
+			return Locale::text(key);
+		return Locale::text("quest.area.unknown"); // 未收录区域显式占位，不再误标金银岛
 	}
 
 	// r07：可读 NPC 名。原生 QuestInfo/MedalQuestInfo 的 sName/sLevelLimit 都是可读串，
@@ -1155,12 +1173,12 @@ namespace ms
 		//   · 详情态(任意 tab) = 寻找NPC位置 + 详细；
 		//   · 摘要态 tab0 = 详细；tab1/tab2 = 放弃(右) + 任务讯息(灰) + 详细。
 		// 顺序「右→左」：向量首元素贴右缘，「详细」恒为最左一颗。
-		static const uint16_t band_detail[] = { Buttons::MARKNPC, Buttons::DETAIL };
-		static const uint16_t band_tab0[] = { Buttons::DETAIL };
-		static const uint16_t band_tab12[] = { Buttons::GIVEUP, Buttons::ALERT, Buttons::DETAIL };
-		const uint16_t* band = detail_mode ? band_detail
-			: ((tab == 0) ? band_tab0 : band_tab12);
-		const size_t band_count = detail_mode ? 2 : ((tab == 0) ? 1 : 3);
+		// 2026-12-09 按 083 参考截图（任务框×3）定稿：tab0=寻找NPC位置；
+		// tab1=任务讯息(灰)+放弃(红)；tab2=任务讯息(灰)+放弃(灰禁用)。**三页均无「详细」钮**。
+		static const uint16_t band_tab0[] = { Buttons::MARKNPC };
+		static const uint16_t band_tab12[] = { Buttons::GIVEUP, Buttons::ALERT };
+		const uint16_t* band = (tab == 0) ? band_tab0 : band_tab12;
+		const size_t band_count = (tab == 0) ? 1 : 2;
 
 		int16_t x = panel_right - BAND_INSET;
 
@@ -1180,9 +1198,10 @@ namespace ms
 			x -= BTN_GAP;
 		}
 
-		// 进度条：右板水平居中，贴在底带之上。
+		// 进度条：2026-12-09 修正——原生在蓝条正下方、正文之上（y≈134），
+		// 旧版贴图带之上(y=345)是错的。水平仍右板居中。
 		gauge_pos = Point<int16_t>(panel_x + (right_width - gauge_frame.width()) / 2,
-			BAND_TOP - gauge_frame.height() - 8);
+			134);
 	}
 
 	void UIQuestLog::layout()
@@ -1234,10 +1253,10 @@ namespace ms
 		//   · 「寻找NPC位置」(BtMarkNpc) 只在详情态(detail_mode=true)显示；
 		//   · 「放弃 / 任务讯息」只在摘要态 tab1/tab2 显示。
 		// 撤销 2026-12-08 误按参考端截图「无详细钮」的改动。
-		act(DETAIL, true);
-		act(MARKNPC, detail_mode);
-		act(ALERT, !detail_mode && (tab == 1 || tab == 2));
-		act(GIVEUP, !detail_mode && (tab == 1 || tab == 2));
+		act(MARKNPC, tab == 0);
+		act(ALERT, tab == 1 || tab == 2);
+		act(GIVEUP, tab == 1 || tab == 2);
+		act(DETAIL, false);   // 083 参考三页底带均无「详细」钮
 		act(OK, false);       // 接受/拒绝只在接受确认弹层出现，本窗底带不显示
 		act(NO, false);
 
