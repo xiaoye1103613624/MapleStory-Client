@@ -108,12 +108,18 @@ namespace ms
 		};
 
 		// 正确截图（怪物手册2/卡片页）：左页 = 搜索+5×5 卡片格，右页 = 怪名/HP/MP。
-		// cardSlot 174×256 落左页；单元 31×42（= select/cover）；旧「右页格」系
-		// 对基本情报截图的误匹配，已翻案。
-		static constexpr int16_t GRID_X = 48;
-		static constexpr int16_t GRID_Y = 55;
-		static constexpr int16_t CELL_W = 31;
-		static constexpr int16_t CELL_H = 42;
+		// 2026-12-12 真机像素校验（live cardSlot 174x256，orange-wz 导出 SHA 9f781ef9...，
+		// 与落盘证据图一致）：顶部 y=0..22 是装饰框，5×5 格子内容区首格(x=8,y=31)、
+		// 列步长33、行步长45、内容区27×38（恰=iconRaw 27×38）。
+		// cardSlot 背景落点固定 org+(40,53)，故格子内容区窗内首格=(48,84)。
+		// 旧 GRID_Y=55 / CELL 31×42 把卡片画在 y=55（比格子首行 84 偏上29px），
+		// 且步长偏小越往后越乱——真机反馈"卡片列表偏上"的确凿根因。
+		static constexpr int16_t CARD_SLOT_X = 40;
+		static constexpr int16_t CARD_SLOT_Y = 53;
+		static constexpr int16_t GRID_X = 48;   // = CARD_SLOT_X + 8（格子内容区左缘）
+		static constexpr int16_t GRID_Y = 84;   // = CARD_SLOT_Y + 31（首行格子内容区顶）
+		static constexpr int16_t CELL_W = 33;   // 列步长（格宽27+间距6）
+		static constexpr int16_t CELL_H = 45;   // 行步长（格高38+间距7）
 		static constexpr int16_t GRID_COLS = 5;
 		static constexpr int16_t GRID_ROWS = 5;
 		static constexpr int16_t CARDS_PER_PAGE = GRID_COLS * GRID_ROWS;
@@ -136,6 +142,10 @@ namespace ms
 		Texture coverOv;
 		Texture fullMark;
 		std::vector<Texture> note_icon;		// LeftTab 0..8（画布态由按钮件承担）
+		std::vector<Texture> info_tab_selected;	// 2026-12-12：RightTab 0..3 selected 激活帧（66×39）
+		// 原生 RightTab 有 normal/mouseOver/disabled/selected 四态，其中 selected 是更宽的
+		// 激活页签贴图；MapleButton 状态机只有 NORMAL/PRESSED/MOUSEOVER/DISABLED，
+		// selected 帧从来没被使用 → 四签永远灰。此处独立持有并在 draw 按 active_infotab 绘制。
 		std::vector<Texture> cell_icon;		// icon 0..7 卡片占位图（兜底）
 		// 2026-12-01：按卡片 suffix 取真实怪物图标（Item/Consume/0238.img/iconRaw），
 		// 替代旧版 i%8 书封循环；对齐参考端「灰卡占位→收集变彩色怪物卡」。

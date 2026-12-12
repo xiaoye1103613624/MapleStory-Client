@@ -198,6 +198,12 @@ namespace ms
 		{
 			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtInfoTab0 + i),
 				root["RightTab"][i], Point<int16_t>(450, 30 + 39 * i), "mb RightTab");
+			// 2026-12-12：selected 激活帧（66×39）MapleButton 状态机用不到，独立加载，
+			// 由 draw 按 active_infotab 覆盖绘制在当前签上（对齐原生选中的更宽粉色页签）。
+			if (UiAssetResolve::usable(root["RightTab"][i]["selected"]["0"]))
+				info_tab_selected.push_back(Texture(root["RightTab"][i]["selected"]["0"]));
+			else
+				info_tab_selected.emplace_back(); // 占位保索引对齐
 		}
 #endif
 
@@ -297,12 +303,13 @@ namespace ms
 		// 右标签常驻激活态（Angel UpdateUI @0x862527 开头 for(i=3){*(this+2836+2i)=1}
 		// 明确设 3 个状态标志）。照 UISkillBook::change_tab（:998-1004）范式：
 		// 旧签 NORMAL + active_infotab PRESSED，按钮视觉态直接由 IMG normal/pressed 帧表达。
+		// 2026-12-12：四签按钮恒 NORMAL 以保证可反复点击；激活态由 draw 覆盖绘制
+		// selected 贴图帧表达（MapleButton 状态机无 selected 态，不能用 set_state）。
 		for (int16_t i = 0; i < INFOTAB_COUNT; ++i)
 		{
 			const uint16_t bid = static_cast<uint16_t>(Buttons::BtInfoTab0 + i);
 			auto it = buttons.find(bid);
 			if (it != buttons.end() && it->second)
-				// 2026-12-01：状态与可点性解耦——恒 NORMAL，选中态由 draw 高亮框表达。
 				it->second->set_state(Button::State::NORMAL);
 		}
 	}
@@ -360,10 +367,15 @@ namespace ms
 				if (it != buttons.end() && it->second)
 					it->second->set_state(st);
 			};
+			// 2026-12-12：按修正后的 id 语义分别判定 enable。
+			// id2001/2002(BtPrevCard/BtNextCard)=翻页 → 看 card_page 边界；
+			// id2003/2004(BtPrevPage/BtNextPage)=选卡 → 看 selected_index 边界（对齐原生 +365）。
 			set_arrow(Buttons::BtPrevCard, card_page <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
 			set_arrow(Buttons::BtNextCard, card_page >= pc - 1 ? Button::State::DISABLED : Button::State::NORMAL);
-			set_arrow(Buttons::BtPrevPage, card_page <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
-			set_arrow(Buttons::BtNextPage, card_page >= pc - 1 ? Button::State::DISABLED : Button::State::NORMAL);
+			set_arrow(Buttons::BtPrevPage, selected_index <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
+			set_arrow(Buttons::BtNextPage,
+				selected_index < 0 || selected_index >= static_cast<int32_t>(cards.size()) - 1
+					? Button::State::DISABLED : Button::State::NORMAL);
 		}
 
 		const MonsterBook& mb = Stage::get().get_player().get_monsterbook();
@@ -430,24 +442,23 @@ namespace ms
 			? nl::nx::String["MonsterBook.img"][std::to_string(mobid)]
 			: nl::node{};
 
-		// RightTab 1..3 附加情报写入 status_line，避免挤占右页 HP/MP 行
+		// 2026-12-12：右四签业务映射按 083 原生 IDA 重排（子代理 d_863C49.c/d_866c2c.c 铁证）。
+		// 原生右侧内容区 switch(tab)：tab0=概要(无列表)、tab1=MOBINFO 描述/故事文本(容器 this+908)、
+		// tab2=掉落道具(GetItemSlot，容器 this+910)、tab3=出没地图(GetMapString，容器 this+909)。
+		// 旧映射把地图放 tab1、编号放 tab3 是错的；卡片编号在原生无独立 tab。
+		// 四签标签（截图确认）：基本情报(0)/怪物情报(1)/战利品(2)/出没地区(3)。
 		if (active_infotab == 1 && mbnode)
 		{
-			std::string maps;
-			int shown = 0;
-			for (const nl::node& m : mbnode["map"])
+			// tab1「怪物情报」= MOBINFO 描述/故事文本（原生按 220px 宽多行排版，本端单行截断）。
+			nl::node ep = mbnode["episode"];
+			if (ep)
 			{
-				if (shown >= 3) break;
-				if (!maps.empty()) maps += ",";
-				const int32_t mapid = static_cast<int32_t>(m.get_integer());
-				// 2026-12-01：IDA 实证 GetMapString 显示地图名（非裸 id）。
-				std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
-				maps += mn.empty() ? std::to_string(mapid) : mn;
-				++shown;
+				std::string story = ep.get_string();
+				if (story.size() > 60) story = story.substr(0, 60) + "...";
+				status_line.change_text(story);
 			}
-			status_line.change_text(maps.empty()
-				? Locale::text("monsterbook.tab_empty")
-				: Locale::format("monsterbook.maps", maps));
+			else
+				status_line.change_text(Locale::text("monsterbook.tab_empty"));
 		}
 		else if (active_infotab == 2 && mbnode)
 		{
@@ -467,22 +478,29 @@ namespace ms
 				? Locale::text("monsterbook.tab_empty")
 				: Locale::format("monsterbook.rewards", drops));
 		}
-		else if (active_infotab == 3)
+		else if (active_infotab == 3 && mbnode)
 		{
-			status_line.change_text(Locale::format("monsterbook.info_id", std::to_string(c.id)));
-		}
-		else if (active_infotab == 0 && mbnode)
-		{
-			// 2026-12-01：原生/MinMS tab0 选中卡时显示怪异故事 episode（IDA LoadMobInfo）。
-			nl::node ep = mbnode["episode"];
-			if (ep)
+			// tab3「出没地区」= 地图名列表（原生 GetMapString，非裸 id）。
+			std::string maps;
+			int shown = 0;
+			for (const nl::node& m : mbnode["map"])
 			{
-				std::string story = ep.get_string();
-				if (story.size() > 60) story = story.substr(0, 60) + "...";
-				status_line.change_text(story);
+				if (shown >= 3) break;
+				if (!maps.empty()) maps += ",";
+				const int32_t mapid = static_cast<int32_t>(m.get_integer());
+				std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
+				maps += mn.empty() ? std::to_string(mapid) : mn;
+				++shown;
 			}
-			else
-				status_line.change_text("");
+			status_line.change_text(maps.empty()
+				? Locale::text("monsterbook.tab_empty")
+				: Locale::format("monsterbook.maps", maps));
+		}
+		else if (active_infotab == 0)
+		{
+			// tab0「基本情报」= 立绘 + HP/MP 概要，右页概要已在上方 info_line[0..2] 画出；
+			// 故事文本已移到 tab1，此处 status_line 留空（原生 tab0 无描述列表分支）。
+			status_line.change_text("");
 		}
 		else
 		{
@@ -636,12 +654,15 @@ namespace ms
 			// 图3/5 卡片页：左 5×5 格，右怪名 + HP/MP。
 			if (has_grid)
 			{
-				cardSlot.draw(DrawArgument(org + Point<int16_t>(GRID_X - 8, GRID_Y - 2)) + fade);
+				// 2026-12-12：背景落点与格子基准解耦。cardSlot 顶部 y=0..22 是装饰框，
+				// 5×5 格子内容区首格在贴图内 (8,31)、步长 33×45 → 窗内 (GRID_X,GRID_Y)。
+				cardSlot.draw(DrawArgument(org + Point<int16_t>(CARD_SLOT_X, CARD_SLOT_Y)) + fade);
 
 				int32_t first = card_page * CARDS_PER_PAGE;
 				for (int32_t i = first; i < first + CARDS_PER_PAGE && i < static_cast<int32_t>(cards.size()); ++i)
 				{
 					int32_t k = i - first;
+					// cell = 格子内容区左上角（27×38，恰=iconRaw 尺寸）
 					const Point<int16_t> cell = org + Point<int16_t>(
 						static_cast<int16_t>(GRID_X + (k % GRID_COLS) * CELL_W),
 						static_cast<int16_t>(GRID_Y + (k / GRID_COLS) * CELL_H));
@@ -665,26 +686,34 @@ namespace ms
 							real_icon = &ins.first->second;
 						}
 					}
-					const Point<int16_t> ipos = cell + Point<int16_t>(2, 3);
+					// 2026-12-12 真机修正：格子内容区 27×38 恰=iconRaw 尺寸。
+					// DrawArgument::get_rectangle:134 图像左上 = pos - origin（与 center 无关），
+					// 故 pos=cell+origin ⇒ 左上=cell，图标正好填满格子并与选中框共用左上。
+					// 旧代码图标左上=cell+(2,3)、选中框左上=cell ⇒ 二者错开2×3px；
+					// 更致命的是旧 GRID_Y=55 比格子实际首行84偏上29px。本次一并修正。
 					if (real_icon && real_icon->is_valid())
 					{
+						const Point<int16_t> drawpos = cell + real_icon->get_origin();
 						if (owned)
-							real_icon->draw(DrawArgument(ipos) + fade);
+							real_icon->draw(DrawArgument(drawpos) + fade);
 						else
-							real_icon->draw(DrawArgument(ipos, 0.30f) + fade); // 未收集灰卡
+							real_icon->draw(DrawArgument(drawpos, 0.30f) + fade); // 未收集灰卡
 					}
 					else if (!cell_icon.empty()) // 兜底书封
-						cell_icon[static_cast<size_t>(i % cell_icon.size())].draw(
-							DrawArgument(ipos, owned ? 1.0f : 0.30f) + fade);
+					{
+						const Texture& ci = cell_icon[static_cast<size_t>(i % cell_icon.size())];
+						ci.draw(DrawArgument(cell + ci.get_origin(), owned ? 1.0f : 0.30f) + fade);
+					}
 
-					// 收集张数数字 1-5（参考端卡面数字；未收集不画）。
+					// 收集张数数字 1-5（参考端卡面数字；未收集不画）。内容区 27×38。
 					if (owned && entry.level > 0)
 					{
 						Text cnt(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
 							std::to_string(entry.level));
-						cnt.draw(DrawArgument(cell + Point<int16_t>(CELL_W - 11, CELL_H - 15)) + fade);
+						cnt.draw(DrawArgument(cell + Point<int16_t>(27 - 11, 38 - 15)) + fade);
 					}
 
+					// 选中/封面框 31×42 origin(2,40)：pos=cell+origin ⇒ 框覆盖 cell 内容区
 					if (i == selected_index && selectOv)
 						selectOv.draw(DrawArgument(cell + selectOv.get_origin()) + fade);
 					if (entry.id == Stage::get().get_player().get_monsterbook().get_cover()
@@ -692,7 +721,7 @@ namespace ms
 						coverOv.draw(DrawArgument(cell + coverOv.get_origin()) + fade);
 					// 满5：奖牌画在格子左下（参考端），非旧版右上。
 					if (owned && entry.level >= 5 && fullMark)
-						fullMark.draw(DrawArgument(cell + Point<int16_t>(0, CELL_H - 11)) + fade);
+						fullMark.draw(DrawArgument(cell + Point<int16_t>(0, 38 - 11)) + fade);
 				}
 			}
 
@@ -707,9 +736,20 @@ namespace ms
 
 		UIElement::draw_buttons(inter);
 
-		// 2026-12-01：选中态不再叠半透明色块——上一版 IRISHCOFFEE 0.45f 在标签上
-		// 呈现为褐色"阴影"（用户真机反馈），与原生白色高亮不符，直接移除；
-		// 选中态交给按钮自身贴图（sync_* 设 MOUSEOVER）表达，避免脏阴影。
+		// 2026-12-12 真机修正：右四签激活态。selected 帧必须与 MapleButton 同一坐标系——
+		// UIElement::draw_buttons 用 button->draw(position)，按钮 pos = 窗口 position + (450,30+39i)
+		// + normal origin(0,0)，**不含 ORG_X**。上一轮误用 org(=position+10) 画 selected，
+		// 偏右10px导致激活帧没盖住按钮，真机仍四签全灰。此处改用 position 与按钮严格对齐。
+		// IDA sub_862527 铁证：原生默认 = 总览页(index 9)，右四签此时无激活；只有选中卡/筛选
+		// 进入内容页后当前签才激活。故 book_stats_mode（总览页）下不画任何 selected 帧。
+		if (!book_stats_mode
+			&& active_infotab >= 0 && active_infotab < INFOTAB_COUNT
+			&& static_cast<size_t>(active_infotab) < info_tab_selected.size())
+		{
+			const Texture& sel = info_tab_selected[static_cast<size_t>(active_infotab)];
+			if (sel.is_valid())
+				sel.draw(DrawArgument(position + Point<int16_t>(450, 30 + 39 * active_infotab)) + fade);
+		}
 	}
 
 	void UIMonsterBook::update()
@@ -731,17 +771,21 @@ namespace ms
 				// GetText → sub_867ABD → CMonsterBookMan::GetCard 精确匹配（非字符串检索可判）。
 				do_search();
 				return Button::State::NORMAL;
-			case Buttons::BtPrevCard:
-				select_card_by_index(selected_index - 1);
-				return Button::State::NORMAL;
-			case Buttons::BtNextCard:
-				select_card_by_index(selected_index + 1);
-				return Button::State::NORMAL;
-			case Buttons::BtPrevPage:
+			// 2026-12-12 真机修正：IDA sub_862009 switch 铁证——
+			// 原生 id2001/2002 改 *(this+364)=page（翻页），id2003/2004 改 *(this+365)=card（选卡）。
+			// 注意本端枚举名与原生 id 语义相反（BtPrevCard=2001 实为翻页、BtPrevPage=2003 实为选卡），
+			// 旧 case 按名字接：2001→选卡、2003→翻页，与原生完全接反。此处按 id 数值接回原生语义。
+			case Buttons::BtPrevCard:   // id2001 @(48,285) 左页箭头 = 上一页（原生翻页）
 				page_cards(-1);
 				return Button::State::NORMAL;
-			case Buttons::BtNextPage:
+			case Buttons::BtNextCard:   // id2002 @(185,285) 左页箭头 = 下一页（原生翻页）
 				page_cards(1);
+				return Button::State::NORMAL;
+			case Buttons::BtPrevPage:   // id2003 @(270,285) 右页箭头 = 上一张卡（原生选卡）
+				select_card_by_index(selected_index - 1);
+				return Button::State::NORMAL;
+			case Buttons::BtNextPage:   // id2004 @(407,285) 右页箭头 = 下一张卡（原生选卡）
+				select_card_by_index(selected_index + 1);
 				return Button::State::NORMAL;
 			default:
 				break;
