@@ -25,6 +25,7 @@
 #include "../../MapleStory.h"
 
 #include <iostream>
+#include <cstdlib>   // std::abs（宠物拾取垂直约束）
 #include <utility>   // std::move（reanchor_spawns 队列迁移）
 
 #ifdef USE_NX
@@ -71,6 +72,11 @@ namespace ms
 
 			if (Optional<MapObject> drop = drops.get(oid))
 			{
+				// 2026-12-10 归属预过滤：服务端 mod=2 更新包（归属过期 dropType→2、
+				// owner→0/-1）必须刷新到本地 Drop，否则 find_pet_loot_at 按 pickuptype
+				// 过滤会永久拦死 15 秒后本该可捡的道具。无条件刷新（初始 spawn 同值）。
+				if (auto* dropobj = dynamic_cast<Drop*>(drop.get()))
+					dropobj->update_owner(spawn.get_owner(), spawn.get_pickuptype());
 				drop->makeactive();
 			}
 			else
@@ -201,10 +207,13 @@ namespace ms
 	}
 
 	// 2026-12-04 宠物拾取：独立通道，不读 lootenabled，按位置+半径取最近。
+	// 2026-12-09 自定义收窄：保留水平"一定距离吸"（2D 圆不变），新增垂直上限，
+	// 禁止下层角色把上层平台的道具隔空吸走（原生 2D 圆无此约束，属有意偏离）。
 	MapDrops::Loot MapDrops::find_pet_loot_at(Point<int16_t> pos, int16_t radius)
 	{
 		const int32_t r = radius > 0 ? radius : 30;
 		const int32_t radius_sq = r * r;
+		constexpr int32_t PET_PICKUP_MAX_DY = 50; // drop 高 32（Drop.cpp:250），50≈1.5 个掉落物高
 		int32_t best_sq = 2147483647;
 		Loot best = { 0, {} };
 		for (auto& mmo : drops)
@@ -212,9 +221,21 @@ namespace ms
 			Optional<const Drop> drop = mmo.second.get();
 			if (!drop || !drop->is_pickable())
 				continue;
+			// 2026-12-10 归属预过滤：保护期内（服务端 dropType 0/1）不发包，
+			// 减少"宠物对着捡不了的道具空发包"。过期后服务端 mod=2 更新包会
+			// 把 pickuptype 刷成 2（MapDrops::update 已刷新）→ 此处放行。
+			if (!drop->can_pickup_by_owner())
+				continue;
+			// 2026-12-11: 玩家主动扔的道具宠物不自动拾取（MinMS find_closest_loot:182
+			// drop->is_player_drop() 排除语义）。手动 Z（find_loot_at）不受此限，
+			// 玩家仍可按 Z 捡回自己扔的东西——服务端 canBePickedBy:183 本就放行。
+			if (drop->is_player_drop())
+				continue;
 			Point<int16_t> dpos = drop->get_position();
 			const int32_t dx = static_cast<int32_t>(dpos.x() + 16) - pos.x(); // MinMS 几何中心+16
 			const int32_t dy = static_cast<int32_t>(dpos.y() + 16) - pos.y();
+			if (std::abs(dy) > PET_PICKUP_MAX_DY) // 跨层：垂直落差过大不吸
+				continue;
 			const int32_t d2 = dx * dx + dy * dy;
 			if (d2 > radius_sq || d2 >= best_sq)
 				continue;

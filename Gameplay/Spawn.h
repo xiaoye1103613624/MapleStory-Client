@@ -124,6 +124,10 @@ namespace ms
 		int32_t get_itemid() const;
 		int32_t get_oid() const;
 		int8_t get_grade() const;
+		// 2026-12-10 归属预过滤：spawn 包携带的 owner/pickuptype(droptype)/mode。
+		int32_t get_owner() const { return owner; }
+		int8_t get_pickuptype() const { return droptype; }
+		int8_t get_mode() const { return mode; }
 		// 重锚用：掉落目的地（落地 y 的权威来源，Drop::basey 由 dest.y()-4 决定）。
 		Point<int16_t> get_destination() const;
 		void set_destination(Point<int16_t> ndest);

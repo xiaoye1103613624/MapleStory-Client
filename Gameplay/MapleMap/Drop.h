@@ -37,6 +37,18 @@ namespace ms
 	// 一直选中正在消失的旧卡、对已移除 oid 反复发包，挡住真正的新掉落。
 	bool is_pickable() const { return state != State::PICKEDUP && is_active(); }
 
+	// 2026-12-10 归属预过滤：服务端 mod=2 更新包（归属过期 dropType→2）会重发，
+	// 本端必须刷新 owner/pickuptype 才能正确放行 15 秒后已过期的道具。
+	void update_owner(int32_t own, int8_t pickup_type) { owner = own; pickuptype = pickup_type; }
+	int32_t get_owner() const { return owner; }
+	int8_t get_pickuptype() const { return pickuptype; }
+	// 2026-12-11: 玩家主动扔出的道具（服务端 isPlayerDrop）。宠物自动拾取应跳过，
+	// 但手动 Z 仍可捡回——两通道区别对待，对齐 MinMS find_closest_loot:182 的排除语义。
+	bool is_player_drop() const { return playerdrop; }
+	// 归属保护期（服务端 dropType 0=非owner / 1=非owner队伍）内不可拾取；
+	// 2=FFA / 3=explosive / owner<=0（无主）可拾取。严格对齐 PacketCreator:2277 语义。
+	bool can_pickup_by_owner() const { return owner <= 0 || pickuptype >= 2; }
+
 	protected:
 		// grade：⑥ 掉落品质（0=不上光环，1..4=Rare..Legendary）。
 		// 素材与档位语义见 DropAuras.h；这里只负责按档位驱动三组 Animation。
