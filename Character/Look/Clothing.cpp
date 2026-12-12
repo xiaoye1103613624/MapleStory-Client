@@ -30,6 +30,9 @@ namespace ms
 {
 	Clothing::Clothing(int32_t id, const BodyDrawInfo& drawinfo) : itemid(id)
 	{
+		// 2026-12-12 武器外观皮肤标志：构造帧时若遇 z=characterStart 置位。
+		weaponSkin = false;
+
 		const EquipData& equipdata = EquipData::get(itemid);
 
 		eqslot = equipdata.get_eqslot();
@@ -136,7 +139,15 @@ namespace ms
 					Clothing::Layer z = chlayer;
 					std::string zs = partnode["z"];
 
-					if (part == "mailArm")
+					// 2026-12-12 动漫/阿尔泰武器外观皮肤：z=characterStart 的武器特效帧。
+					// 归入 CHARACTER_START 层并置 weaponSkin 标志；原生武器由 CharEquips::draw 统一抑制，
+					// 皮肤特效图由 CharLook::draw 在最末单独绘制。
+					if (zs == "characterStart")
+					{
+						z = Clothing::Layer::CHARACTER_START;
+						weaponSkin = true;
+					}
+					else if (part == "mailArm")
 					{
 						z = Clothing::Layer::MAILARM;
 					}
@@ -203,7 +214,12 @@ namespace ms
 						}
 					}
 
-					auto& tex = stances[stance][z].emplace(frame, partnode)->second;
+					// 2026-12-12 武器外观皮肤：islot=Cp/HrCp 会走 getfacepos 分支，但特效图
+				// map 锚点是 navel（身体原点），必须按 body_position 定位，否则整体错位到脸上。
+				if (z == Clothing::Layer::CHARACTER_START && parent == "navel")
+					shift = drawinfo.get_body_position(stance, frame) - parentpos;
+
+				auto& tex = stances[stance][z].emplace(frame, partnode)->second;
 				// ColorPrism: register this frame's bitmap -> itemId so draw-time tint routing
 				// can find this character's HSL without baking colour into the shared Clothing.
 				TintContext::get().register_bitmap(tex.get_bitmap_id(), itemid);
@@ -266,6 +282,12 @@ namespace ms
 	const std::string& Clothing::get_vslot() const
 	{
 		return vslot;
+	}
+
+	// 2026-12-12 武器外观皮肤：是否含 z=characterStart 的武器特效帧。
+	bool Clothing::is_weapon_skin() const
+	{
+		return weaponSkin;
 	}
 
 	const std::unordered_map<std::string, Clothing::Layer> Clothing::sublayernames =

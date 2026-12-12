@@ -27,6 +27,13 @@ namespace ms
 
 	void CharEquips::draw(EquipSlot::Id slot, Stance::Id stance, Clothing::Layer layer, uint8_t frame, const DrawArgument& args) const
 	{
+		// 2026-12-12 武器外观皮肤：穿戴动漫武器皮肤时，原生武器所有层一律不画，
+		// 由皮肤特效图（HAT 槽 CHARACTER_START 层，CharLook::draw 最末绘制）替代呈现。
+		// 统一在此拦截，一处覆盖攀爬/常规/双手的所有 WEAPON 绘制点（CharLook.cpp:133/143/195/201/205/212/218/219），
+		// 避免逐点守卫遗漏；皮肤图走 HAT 槽不受影响。
+		if (slot == EquipSlot::Id::WEAPON && has_weapon_skin())
+			return;
+
 		if (const Clothing* cloth = clothes[slot])
 			cloth->draw(stance, layer, frame, args);
 	}
@@ -128,6 +135,14 @@ namespace ms
 		{
 			return CharEquips::CapType::NONE;
 		}
+	}
+
+	// 2026-12-12 武器外观皮肤：HAT 槽（islot=Cp/HrCp）是否含 z=characterStart 特效帧。
+	bool CharEquips::has_weapon_skin() const
+	{
+		if (const Clothing* hat = clothes[EquipSlot::Id::HAT])
+			return hat->is_weapon_skin();
+		return false;
 	}
 
 	Stance::Id CharEquips::adjust_stance(Stance::Id stance) const

@@ -131,6 +131,10 @@ namespace ms
 
 			equips.draw(EquipSlot::Id::SHIELD, interstance, Clothing::Layer::BACKSHIELD, interframe, args);
 			equips.draw(EquipSlot::Id::WEAPON, interstance, Clothing::Layer::BACKWEAPON, interframe, args);
+			// 2026-12-12 武器外观皮肤：原生武器已由 CharEquips::draw 统一抑制，
+			// 这里画皮肤特效图（HAT 槽 CHARACTER_START 层）作为唯一武器呈现。
+			if (equips.has_weapon_skin())
+				equips.draw(EquipSlot::Id::HAT, interstance, Clothing::Layer::CHARACTER_START, interframe, args);
 		}
 		else
 		{
@@ -219,6 +223,12 @@ namespace ms
 
 			equips.draw(EquipSlot::Id::GLOVES, interstance, Clothing::Layer::WRIST_OVER_HAIR, interframe, args);
 			equips.draw(EquipSlot::Id::GLOVES, interstance, Clothing::Layer::GLOVE_OVER_HAIR, interframe, args);
+
+			// 2026-12-12 武器外观皮肤：原生武器已由 CharEquips::draw 统一抑制，
+			// 这里画皮肤特效图（HAT 槽 CHARACTER_START 层，navel 锚点）作为唯一武器呈现。
+			// 不画时 has_weapon_skin()=false，零额外绘制、原外观零回归。
+			if (equips.has_weapon_skin())
+				equips.draw(EquipSlot::Id::HAT, interstance, Clothing::Layer::CHARACTER_START, interframe, args);
 		}
 	}
 

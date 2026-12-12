@@ -69,6 +69,9 @@ namespace ms
 			WEAPON_OVER_GLOVE,
 			PANTS_DEFAULT,
 			TOP_DEFAULT,
+			// 2026-12-12 动漫/阿尔泰全身皮肤：z=characterStart 的全身覆盖层。
+			// 该层在 CharLook::draw 序列最末单独绘制（不按枚举值顺序），盖住角色本体+已穿装备。
+			CHARACTER_START,
 			NUM_LAYERS
 		};
 
@@ -94,6 +97,8 @@ namespace ms
 		Stance::Id get_walk() const;
 		// Return the vslot, used to distinguish some layering types.
 		const std::string& get_vslot() const;
+		// 2026-12-12 武器外观皮肤：该 Clothing 是否含 z=characterStart 的武器特效帧。
+		bool is_weapon_skin() const;
 
 	private:
 		EnumMap<Stance::Id, EnumMap<Layer, std::unordered_multimap<uint8_t, Texture>, Layer::NUM_LAYERS>> stances;
@@ -104,6 +109,7 @@ namespace ms
 		std::string vslot;
 		bool twohanded;
 		bool transparent;
+		bool weaponSkin;   // 2026-12-12 z=characterStart 武器外观皮肤标志
 
 		static const std::unordered_map<std::string, Layer> sublayernames;
 	};

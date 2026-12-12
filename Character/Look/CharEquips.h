@@ -59,6 +59,8 @@ namespace ms
 		bool is_twohanded() const;
 		// Return the cap type (vslot)
 		CapType getcaptype() const;
+		// 2026-12-12 是否穿戴了 z=characterStart 的武器外观皮肤（原生武器需抑制，皮肤特效替代呈现）。
+		bool has_weapon_skin() const;
 		// Return a stance which has been adjusted to the equipped weapon type
 		Stance::Id adjust_stance(Stance::Id stance) const;
 		// Return the item id of the equip at the specified slot
