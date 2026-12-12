@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "PlayerStates.h"
+#include "../Gameplay/Stage.h"
 
 namespace ms
 {
@@ -418,12 +419,29 @@ namespace ms
 
 		if (!ladder)
 			return;
-		// 2026-12-08 083原生：爬到顶端钳制在y1(等价原生y1-5)，清上爬速度、保持攀爬态，
-		// 不再因越过顶端而FALL；只有越过底端才脱落。
+		// 2026-12-09按083原生(WorkUpdateActiveLadderOrRope@0x9cc627 + OnAttachedObjectChanged@0x9cbb9f)：
+		// 到顶端若同x有平台则脱钩站上平台；无平台才钳制停住(原生 +8 开关=0 分支)。
 		if (y < ladder->get_y1() + 5 && !downwards)
 		{
-			player.get_phobj().set_y(ladder->get_y1() + 5);
-			player.get_phobj().vspeed = 0.0;
+			const int16_t top = ladder->get_y1();
+			const double px = player.get_phobj().get_x();
+			const FootholdTree& fht = Stage::get().get_physics().get_fht();
+			// 顶端锚点原生 y1-5；查 x 处地面在[y1-10, y1+6)的平台。
+			const uint16_t fh = fht.foothold_underneath(static_cast<int16_t>(px),
+				static_cast<int16_t>(top - 10), static_cast<int16_t>(top + 6));
+			if (fh && fht.covers_x(fh, px))
+			{
+				// 有平台：站上平台并脱钩(FALL→落稳STAND)，等价原生脱钩+重建路径。
+				player.get_phobj().set_y(fht.ground_at(fh, static_cast<int16_t>(px)));
+				player.get_phobj().vspeed = 0.0;
+				cancel_ladder(player);
+			}
+			else
+			{
+				// 无平台：钳制在顶端停住。
+				player.get_phobj().set_y(top + 5);
+				player.get_phobj().vspeed = 0.0;
+			}
 		}
 		else if (ladder->felloff(y, downwards))
 			cancel_ladder(player);
