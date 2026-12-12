@@ -315,8 +315,8 @@ namespace ms
 			{ 64, 315 }		// 画面模式 · ALT+回车可切换
 		};
 		// 下拉框：盒体左上 + 中段宽度（右端箭头 18x17 实测落在 x=222）。
-		static constexpr int16_t COMBO_X = 157;
-		static constexpr int16_t COMBO_W = 60;
+		static constexpr int16_t COMBO_X = 68;
+		static constexpr int16_t COMBO_W = 149;
 		static constexpr int16_t COMBO_Y_PATH = 127;	// 截图保存位置
 		static constexpr int16_t COMBO_Y_MOB = 278;	// 怪物情报
 		// 盒体高 = ComboBox 三段贴图的公共高（5x17 / 5x17 / 18x17）；列表行同宽同高。

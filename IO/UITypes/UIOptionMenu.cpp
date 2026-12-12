@@ -739,12 +739,12 @@ namespace ms
 
 		for (uint8_t i = 0; i < SCREENSHOT_PATH_COUNT; i++)
 			buttons[PATH_OPT0 + i] = std::make_unique<AreaButton>(
-				Point<int16_t>(COMBO_X, COMBO_Y_PATH + COMBO_H + COMBO_H * i),
+				Point<int16_t>(COMBO_X, COMBO_Y_PATH - COMBO_H * (i + 1)),
 				Point<int16_t>(COMBO_TOTAL_W, COMBO_H));
 
 		for (uint8_t i = 0; i < MOB_INFO_COUNT; i++)
 			buttons[MOB_OPT0 + i] = std::make_unique<AreaButton>(
-				Point<int16_t>(COMBO_X, COMBO_Y_MOB + COMBO_H + COMBO_H * i),
+				Point<int16_t>(COMBO_X, COMBO_Y_MOB - COMBO_H * (i + 1)),
 				Point<int16_t>(COMBO_TOTAL_W, COMBO_H));
 
 		// 多分辨率：第三个下拉盒体 (76,343,166,18) + 9 个向上展开的条目（本端盒体顶边取 343，对齐新底图）。
@@ -956,7 +956,7 @@ namespace ms
 
 	void UISysOpt::draw_combo_list(int16_t y, uint8_t count, const char* key_prefix, uint8_t selected) const
 	{
-		const Point<int16_t> lt(position.x() + COMBO_X, position.y() + y + COMBO_H);
+		const Point<int16_t> lt(position.x() + COMBO_X, position.y() + y - COMBO_H * count);
 
 		// 三层：外框 / 内底 / 当前序号那一行的高亮。配色沿用引擎自带 MapleComboBox
 		// 的那一套（DUSTYGRAY + GALLERY + GRAYOLIVE）—— 原生展开态没有截帧依据，
