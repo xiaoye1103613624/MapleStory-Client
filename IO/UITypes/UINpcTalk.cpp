@@ -271,30 +271,68 @@ namespace ms
 			// 而 ink_offset = linespace - maxbt (:487)，代入 = vline + maxbt ≈ 基线下方
 			// 10px → 正是用户实拍「横线跑到下一行」。11-26 之前版 vline+3 也偏低。
 			// 正解：画在基线下方 2px（字底）。
-			const int16_t row_bottom = static_cast<int16_t>(vline + 2);
+			// 2026-12-10 严格还原 083：IDA sub_9A3E9F(选中绘制)/sub_9ABEBD(命中)
+			// 都以「行框」为单位——elem[28]=行框顶(=基线-bt)，elem[36]=行高(≈行距)。
+			// 此前用基线盒+墨迹盒混合，与原生差一个 bt(≈10px)：下划线画在基线+2
+			// (原生在行框顶+2)、命中盒在基线上方，故「字下没横线/整行选不中」。
+			const int16_t bt = static_cast<int16_t>(ls - text.ink_offset());
+			const int16_t frame_top = static_cast<int16_t>(vline - bt);
 			const int16_t band_top = top.height() - 1;
 			const int16_t band_bottom = static_cast<int16_t>(band_top + height - TEXT_SLACK);
-			// 2026-12-09 083对照 P1：可见判据与 send_cursor 命中严格同源——
-			// 都用「基线在带内 + 真实高度 hit_h 不越下界」。原生绘制(sub_9A3E9F:9a3f8c)
-			// 与命中(sub_9ABEBD:9abf23/9abf67)统一用 elem[28]-offset 与 elem[36]，
-			// 旧实现 draw 用 ls、hit 用 hit_h，跨行标签会出现「画得出但点不到」窄带。
-			const int16_t hit_h = static_cast<int16_t>(std::max<int16_t>(ls, c.size.y()));
-			const bool visible = !show_slider
-				|| (vline >= band_top && vline + hit_h <= band_bottom);
+			// 原生可见判 sub_9A3E9F:0x9a3f8c `v7=elem[28]-offset; if(v7<-48||v7>=band+24) continue`。
+			// draw 与 send_cursor 必须用**同一个**判据，否则出现「画得出点不到/反之」。
+			const auto band_visible = [&](int16_t ftop) {
+				return !show_slider || (ftop >= band_top - 48 && ftop < band_bottom + 24);
+			};
+			const bool visible = band_visible(frame_top);
 
-			if (visible && c.size.x() > 0)
-			{
-				const int16_t ux = static_cast<int16_t>(position.x() + TEXT_X + c.pos.x());
-				const int16_t uy = static_cast<int16_t>(position.y() + row_bottom);
-				const int16_t uw = static_cast<int16_t>(c.size.x() + SIMPLE_UL_EXT);
-				ColorBox(uw, 1, Color::Name::BLACK, 1.0f)
-					.draw(DrawArgument(Point<int16_t>(ux, uy)));
+			// 2026-12-10 严格还原 083 选中下划线：IDA sub_9A3E9F case4
+			// 0x9a4174 y=内容原点-offset+elem[28]+2（=行框顶+2），
+			// 0x9a47df 宽=elem[8]+8（=行宽+8），黑1px实线 + #919191 虚线(3实3空)。
+			// 之前画在基线+2、宽去掉+8 → 横线高于字/偏短，与"字下没横线"观感吻合。
+			auto draw_underline = [&](int16_t lx, int16_t lbaseline, int16_t lw) {
+				// 2026-12-10 23:00 修复：下划线画在【字底】=基线+2，不是行框顶。
+				// 命中框用行框(elem[28]..+elem[36]，覆盖整行含空隙，好点)是对的，
+				// 但下划线是视觉元素必须贴合文字底部、宽度=文字实宽，二者用途不同、
+				// 不必同源。前几轮强行同源：把 elem[28](=基线-bt=字顶)当下划线 y，
+				// 横线就跑到字上方；再 +8 宽度就超出字数。这里 lx/uy 均为绝对屏幕坐标。
+				const int16_t uy = static_cast<int16_t>(position.y() + lbaseline + 2);
+				ColorBox(lw, 1, Color::Name::BLACK, 1.0f)
+					.draw(DrawArgument(Point<int16_t>(lx, uy)));
 				const Color dash(SIMPLE_DASH_R, SIMPLE_DASH_G, SIMPLE_DASH_B, 255);
-				for (int16_t dx = 0; dx + 3 <= uw; dx = static_cast<int16_t>(dx + 6))
+				for (int16_t dx = 0; dx + 3 <= lw; dx = static_cast<int16_t>(dx + 6))
 				{
 					ColorBox(3, 1, dash, 1.0f)
 						.draw(DrawArgument(Point<int16_t>(
-							static_cast<int16_t>(ux + dx), uy)));
+							static_cast<int16_t>(lx + dx), uy)));
+				}
+			};
+			if (visible)
+			{
+				if (!c.hit_lines.empty())
+				{
+					// 单行选项：用同一段 Text 量出的精确渲染宽 c.size.x()。
+					// hl.w=(maxx-minx)+12 是命中兜底宽(末字按12px估)，对 ASCII 结尾
+					// (如"高版本BOSS")偏大 → 横线超出字数，故单行不用它。
+					const bool single_line = c.size.y() <= ls + 2 || c.hit_lines.size() <= 1;
+					for (const SimpleChoice::HitLine& hl : c.hit_lines)
+					{
+						const int16_t hl_baseline = static_cast<int16_t>(text_draw_y + hl.y - scroll);
+						const int16_t hl_frame_top = static_cast<int16_t>(hl_baseline - bt);
+						if (!band_visible(hl_frame_top))
+							continue;
+						draw_underline(
+							static_cast<int16_t>(position.x() + TEXT_X + hl.x),
+							hl_baseline,
+							single_line ? c.size.x() : hl.w);
+					}
+				}
+				else if (c.size.x() > 0)
+				{
+					draw_underline(
+						static_cast<int16_t>(position.x() + TEXT_X + c.pos.x()),
+						vline,
+						c.size.x());
 				}
 			}
 		}
@@ -664,13 +702,16 @@ namespace ms
 			// 选项随正文一起滚动，命中框必须跟着同一套偏移；否则翻页后点的是
 			// 屏幕上的空位，真正被选中的是另一行。
 			const int16_t scroll = show_slider ? offset * scroll_step : 0;
-			const int16_t band_top = top.height() - 1;
-			const int16_t band_bottom = band_top + height - TEXT_SLACK;
-			// 命中框按墨迹对齐（与 draw() 的选中虚线同一套换算）：行墨迹 =
-			// [基线 - bt, 基线 - bt + linespace]。旧框 [基线, 基线 + label.height]
-			// 整体低大半行 —— 点文字上半截落进上一行、点下半截才算本行。
+			// 2026-12-10 严格还原 083：命中用「行框」= [基线-bt, 基线-bt+行高]，
+			// 与 draw() 的选中下划线同一原点、与原生 CheckMousePoint@0x9ABEBD
+			// (elem[28]..elem[28]+elem[36]) 一致。整行区域（含字上空隙）均可命中。
 			const int16_t ls = Text::linespace(Text::Font::A12M);
 			const int16_t bt = static_cast<int16_t>(ls - text.ink_offset());
+			const int16_t band_top = top.height() - 1;
+			const int16_t band_bottom = static_cast<int16_t>(band_top + height - TEXT_SLACK);
+			const auto band_visible = [&](int16_t ftop) {
+				return !show_slider || (ftop >= band_top - 48 && ftop < band_bottom + 24);
+			};
 
 			for (size_t i = 0; i < simple_choices.size(); ++i)
 			{
@@ -682,11 +723,11 @@ namespace ms
 				{
 					for (const SimpleChoice::HitLine& hl : c.hit_lines)
 					{
-						const int16_t vline = static_cast<int16_t>(text_draw_y + hl.y - scroll);
-						const int16_t y = static_cast<int16_t>(vline - bt);
-						const int16_t y2 = static_cast<int16_t>(y + ls);
-						// 可视带判与单行同构：基线在带内且墨迹行框不越下界。
-						if (show_slider && (vline < band_top || vline + ls > band_bottom))
+						const int16_t baseline = static_cast<int16_t>(text_draw_y + hl.y - scroll);
+						const int16_t frame_top = static_cast<int16_t>(baseline - bt);
+						const int16_t y = frame_top;
+						const int16_t y2 = static_cast<int16_t>(frame_top + ls);
+						if (!band_visible(frame_top))
 							continue;
 						Rectangle<int16_t> box(
 							TEXT_X + hl.x,
@@ -705,19 +746,18 @@ namespace ms
 							return Cursor::State::CANCLICK;
 						}
 					}
-					continue;
+					// 2026-12-09：不再 continue —— hit_lines 采样若有缺口，继续走下面的
+					// 整段 box 兜底，避免"采样漏字节→整项点不到"。
 				}
 
-				// 行基线位置：与绘制 Range 同一坐标系（band_top/band_bottom 也按基线裁）。
-				const int16_t vline = static_cast<int16_t>(text_draw_y + c.pos.y() - scroll);
-				const int16_t y = static_cast<int16_t>(vline - bt);  // 墨迹顶 = 命中框上沿
-				// 2026-12-05：命中框高度用标签真实高度c.size.y()（layout_simple_choices:1274量出），
-				// 跨行标签(#L...\r\n...#l)下半截此前y2=y+ls写死一行→点不到。取max兼容单行。
+				// 兜底 box 同样用行框 [frame_top, frame_top+行高]，与 hit_lines/draw 同源。
+				const int16_t baseline = static_cast<int16_t>(text_draw_y + c.pos.y() - scroll);
+				const int16_t frame_top = static_cast<int16_t>(baseline - bt);
 				const int16_t hit_h = static_cast<int16_t>(std::max<int16_t>(ls, c.size.y()));
-				const int16_t y2 = static_cast<int16_t>(y + hit_h);
+				const int16_t y = frame_top;
+				const int16_t y2 = static_cast<int16_t>(frame_top + hit_h);
 
-				// 滚出可视带的选项不可点（绘制也被裁掉了）。用实际高度判。
-				if (show_slider && (vline < band_top || vline + hit_h > band_bottom))
+				if (!band_visible(frame_top))
 					continue;
 
 				// 2026-12-05：X右界+8padding对齐原生CUtilDlgEx::CheckMousePoint@0x9ABF46
@@ -1566,8 +1606,11 @@ namespace ms
 					rowmax = static_cast<int16_t>((over + scroll_step - 1) / scroll_step + 1);
 					unitrows = 1;
 
+					// 2026-12-09 下箭头对齐白底：旧 second=slider_y+height-20 使下箭头
+					// 左上角落在 top.height()+height-27，箭头纹理（origin 绘制）整体上移，
+					// 比白色内容区底边高出一截。把轨道下界下移，使下箭头底边贴近白底底边。
 					int16_t slider_y = top.height() - 7;
-					slider = Slider(Slider::Type::DEFAULT_SILVER, Range<int16_t>(slider_y, slider_y + height - 20), top.width() - 26, unitrows, rowmax, onmoved);
+					slider = Slider(Slider::Type::DEFAULT_SILVER, Range<int16_t>(slider_y, slider_y + height - 4), top.width() - 26, unitrows, rowmax, onmoved);
 				}
 			}
 			else

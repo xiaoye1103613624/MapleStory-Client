@@ -106,7 +106,7 @@ namespace ms
 		static constexpr int16_t CART_BOX = 34;
 		static constexpr int16_t CART_GAP = 2;
 		static constexpr int16_t CART_X0 = 569;   // 2026-11-30 参考包 kPrevX+7
-		static constexpr int16_t CART_Y0 = 322;
+		static constexpr int16_t CART_Y0 = 293;   // 2026-12-10 用户要购物车内容+图标再往下5px（286→291）
 		static constexpr int16_t PREVIEW_X = 562; // 2026-11-30 参考包 x=562
 		static constexpr int16_t PREVIEW_Y = 90;
 		static constexpr int16_t PREVIEW_W = 182;
@@ -204,7 +204,7 @@ namespace ms
 		uint8_t preview_bg_index = 0;
 		// 按钮直接用 UIElement 基类保护的 buttons map（勿在此重复声明遮蔽）。
 		Textfield search_field;
-		Slider grid_slider;
+		mutable Slider grid_slider; // 2026-12-10 const draw() 内需按商品数 setrows 更新滑块
 		Text cash_label;
 		Text status_label;
 		Text cart_label;
