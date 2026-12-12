@@ -1,5 +1,5 @@
 //////////////////////////////////////////////////////////////////////////////////
-// Login-chain skin facade (ui.login_skin = 083 | 192).
+// Login-chain skin facade (2026-12-10 起恒 083；use_192() 恒 false，192 分支为死代码)。
 //
 // nlnx exposes a SINGLE global root set (nl::nx::UI/Map/...), so we cannot have a
 // second `nl::nx192` namespace. We follow the project's proven HUD pattern
@@ -19,7 +19,7 @@ namespace ms
 {
 	namespace LoginSkinAssets
 	{
-		/// True when ui.login_skin == "192" (startup-fixed decision).
+		/// 2026-12-10 起恒 false（登录皮肤固化 083，192 分支为死代码）。
 		bool use_192();
 
 		/// Resolve a UI-root img name: "Login.img" -> "Login192.img" in 192 mode.

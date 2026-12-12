@@ -807,19 +807,21 @@ namespace ms
 
 	void UI::open_cashshop_entry()
 	{
-		if (Setting<WindowCashShopEnabled>::get().load())
+		// 2026-12-10：窗口内商城开关改由服务端 CLIENT_CONFIG(0x37A0) 下发；
+		// 本地 ui.cashshop.window_mode 配置已移除，未下发时恒 false（原生商城）。
+		if (Configuration::get().get_cashshop_window_mode())
 		{
 			// 方案 C：窗口内商城。清空上一个会话残留的收包事件，再打开窗口；
 			// 窗口构造完成后会自行发 REQUEST_CATALOG 拉取分类索引/余额。
 			CashShopWindowSync::clear();
 			emplace<UIWindowCashShop>();
-			LOG(LOG_INFO, "UI::open_cashshop_entry: window cash shop (ui.cashshop.window_mode=true)");
+			LOG(LOG_INFO, "UI::open_cashshop_entry: window cash shop (server CLIENT_CONFIG=true)");
 		}
 		else
 		{
 			// 默认路径：原生商城（0x28），行为与改动前完全一致。
 			EnterCashShopPacket().dispatch();
-			LOG(LOG_DEBUG, "UI::open_cashshop_entry: native cash shop (default)");
+			LOG(LOG_DEBUG, "UI::open_cashshop_entry: native cash shop (server CLIENT_CONFIG=false/unset)");
 		}
 	}
 }

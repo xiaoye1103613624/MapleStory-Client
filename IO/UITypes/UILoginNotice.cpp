@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "UILoginNotice.h"
+#include "../../Util/HudLayout.h"
 
 #include "UISoftKey.h"
 
@@ -273,7 +274,7 @@ namespace ms
 		// BtYes/BtNo 各 75x32——旧坐标 (68,106)/(129,106) 还互相重叠 14px。
 		constexpr int16_t btn_w = 75;
 		constexpr int16_t btn_gap = 13;
-		constexpr int16_t btn_y = 122;
+		constexpr int16_t btn_y = 150; // 2026-12-09按083原生(0x60FA46/0x60FAC3 Yes/No y=150)
 		const int16_t btn_pair_x = static_cast<int16_t>((bg_w - btn_w * 2 - btn_gap) / 2);
 
 		// 2026-12-01：恢复 WZ Notice/text/CONFIRM_EXIT(53) 位图（原生 Angel sub_5FC272 YesNo(53)）。
@@ -284,7 +285,7 @@ namespace ms
 			quit_text_tex.emplace(qtext);
 			Point<int16_t> qd = quit_text_tex->get_dimensions();
 			quit_text_pos = Point<int16_t>(
-				static_cast<int16_t>((bg_w - qd.x()) / 2), 13);
+				static_cast<int16_t>((bg_w - qd.x()) / 2), 21); // 2026-12-09原生y=21(0x610467 raw push21)
 		}
 
 		confirm_text = Text(
@@ -300,7 +301,7 @@ namespace ms
 		(void)bg_h;
 		// 2026-12-04 真机量位：板上文字中心仍偏左约9px（背板贴图origin非(0,0)导致基准差），补偿。
 		text_pos = Point<int16_t>(
-			static_cast<int16_t>((bg_w - confirm_text.width()) / 2 + 9), 13);
+			static_cast<int16_t>((bg_w - confirm_text.width()) / 2 + 9), 21); // 2026-12-09原生文字y=21，原13偏上8px
 
 		sprites.emplace_back(backgrnd);
 
@@ -321,9 +322,10 @@ namespace ms
 		confirm_text.draw(position + text_pos);
 	}
 
-	void UIQuitConfirm::update_screen(int16_t, int16_t)
+	void UIQuitConfirm::update_screen(int16_t new_width, int16_t new_height)
 	{
-		center_on_screen();
+		// 2026-12-09：用入参尺寸重锚（对齐UIElement::update_screen），避免视口切换瞬间读到旧Constants。
+		position = HudLayout::center_on_screen(new_width, new_height, dimension);
 	}
 
 	void UIQuitConfirm::send_key(int32_t keycode, bool pressed, bool escape)

@@ -130,12 +130,8 @@ namespace ms
 		// HUD ThemePack（ui.theme）：auto / classic / modern。
 		std::string get_hud_theme() const;
 		void set_hud_theme(const std::string& theme);
-		// 创角页模式（ui.create_char）：auto / classic / modern。
-		// auto=沿用资源探测（旧行为）；classic/modic 强制对应页面。
-		// 必须同时作用于页1(UIRaceSelect)与页2(UICommonCreation)，否则混合模式。
-		std::string get_create_char_mode() const;
-		// 登录链 UI 皮肤（ui.login_skin）：083 | 192（启动时一次性决定分辨率与资源）。
-		std::string get_login_skin() const;
+		// 2026-12-10 配置收敛：创角页恒 classic、登录皮肤恒 083，移除 ui.create_char /
+		// ui.login_skin 两个本地模式配置（原登录皮肤已恒 083、192 分支为死代码）。
 		bool get_fast_login() const;
 		// HTTP 补丁：是否启用（patch.enabled）。
 		bool get_patch_enabled() const;
@@ -147,14 +143,18 @@ namespace ms
 		std::string get_login_music_sea() const;
 		// Get private member LoginMusicNewtro
 		std::string get_login_music_newtro() const;
-		// Get private member JOINLINK
+		// 登录页 4 个外链：服务端 CLIENT_CONFIG(0x37A0) 下发值优先，未收到时回退内置常量。
+		// 2026-12-10：本地 xy-config.yaml 的 login.urls.* 覆盖已彻底移除。
 		std::string get_joinlink() const;
-		// Get private member WEBSITE
 		std::string get_website() const;
-		// Get private member FINDID
 		std::string get_findid() const;
-		// Get private member FINDPASS
 		std::string get_findpass() const;
+		// 窗口内商城开关：服务端下发，1=窗口内商城 / 0=原生商城（未下发恒 0）。
+		bool get_cashshop_window_mode() const;
+		// 应用服务端下发的登录配置（handler 调用；幂等，空串视为未配置）。
+		void apply_server_config(const std::string& joinlink, const std::string& website,
+		                         const std::string& findid, const std::string& findpass,
+		                         bool cashshop_window_mode);
 		// Get private member RESETPIC
 		std::string get_resetpic() const;
 		// Get private member CHARGENX
@@ -355,10 +355,17 @@ namespace ms
 		bool caps_lock_enabled;
 		TypeMap<Entry> settings;
 
-		// 部署配置（xy-config.yaml）的嵌套键值（如 "login.urls.joinlink"）。
-		// 运行时按文件修改时间自动重载，供登录面板跳转网址等热更新。
+		// 部署配置（xy-config.yaml）的嵌套键值（如 server.ip / data.format）。
+		// 运行时按文件修改时间自动重载；2026-12-10 起登录 URLs 不再读这里（改由服务端下发）。
 		std::unordered_map<std::string, std::string> xysettings;
 		std::time_t xy_last_write = 0;
+
+		// 服务端 CLIENT_CONFIG(0x37A0) 下发的登录配置，仅内存，不落盘。
+		std::string srv_joinlink;
+		std::string srv_website;
+		std::string srv_findid;
+		std::string srv_findpass;
+		bool srv_cashshop_window_mode = false;
 
 		// 读取 xy-config.yaml 的修改时间（mtime）；文件不存在返回 false。
 		bool get_xy_mtime(std::time_t& out) const;
@@ -376,14 +383,11 @@ namespace ms
 			const char* filename, const std::unordered_set<std::string>& leaf_keys) const;
 		// 重新解析 xy-config.yaml 并更新记录的文件修改时间。
 		void reload_xy_config();
-		// 按 ui.login_skin 应用登录态视口（083=配置宽高 / 192=1024x768）到 Constants。
-		// load() 与 reload_xy_config() 都调用：Windows 构造期 cwd 未就绪会读到默认 083，
-		// 之后 reload_if_changed() 才读到 192，必须重新应用视口。
+		// 应用登录态视口到 Constants（2026-12-10 起恒 1280×720，ui.login_skin 已移除）。
+		// load() 与 reload_xy_config() 都调用。
 		void apply_login_viewsize();
 		// 按层级键名取当前取值；不存在时返回 nullptr。
 		const std::string* find_value(const std::string& key) const;
-		// 读取嵌套/扁平 URL 配置，缺失时回退到硬编码默认值。
-		std::string get_url(const std::string& nested, const std::string& flat, const std::string& fallback) const;
 	};
 
 	// 客户端配置项总览
@@ -599,24 +603,8 @@ namespace ms
 		HudTheme() : StringEntry("ui.theme", "auto") {}
 	};
 
-	// 创角页模式（ui.create_char）：auto | classic | modern
-	// auto  = 沿用旧行为：探测 Login.img/RaceSelect 与 CustomizeChar（classic/modern）
-	// classic = 强制 classic 五卡页（含 step4 外观），即使 Login.img 同时有现代节点
-	// modern  = 强制 modern 书架页（RaceSelect_new/CustomizeChar）
-	// 两个页面共用同一开关，避免页1/页2 分裂成混合模式。
-	struct CreateCharMode : public Configuration::StringEntry
-	{
-		CreateCharMode() : StringEntry("ui.create_char", "auto") {}
-	};
-
-	// 登录链 UI 皮肤（ui.login_skin）：083 | 192
-	// 083 = 现链路（1280x720，Login.img/Login192 不用）；
-	// 192 = 整链 192 异名资源（1024x768，Login192.img/Gateway192.img/...），启动时一次性决定。
-	// nlnx 只有单组全局根，故以异名 img 共存实现（同 HUD 的 UIWindow2.img 范式）。
-	struct LoginSkin : public Configuration::StringEntry
-	{
-		LoginSkin() : StringEntry("ui.login_skin", "083") {}
-	};
+	// 2026-12-10 配置收敛：ui.create_char / ui.login_skin 已移除。
+	// 创角页恒 classic（见 LoginUiAssets），登录皮肤恒 083（192 分支为死代码）。
 
 	// Left-side icon dock (ui.side_icons): show UISideIconBar when true.
 	struct SideIconsEnabled : public Configuration::BoolEntry
@@ -624,14 +612,8 @@ namespace ms
 		SideIconsEnabled() : BoolEntry("ui.side_icons", "true") {}
 	};
 
-	// 窗口内商城（方案 C）总开关。
-	// true  → 主菜单"商城"入口打开 UIWindowCashShop（游戏态内嵌窗，服务端 DB 目录）；
-	// false → 走原生商城 EnterCashShopPacket（默认，缺配置时 Setting<T>::get().load()
-	//         返回本 defaultentry 的 "false"，因此老客户端/未配置用户行为完全不变）。
-	struct WindowCashShopEnabled : public Configuration::BoolEntry
-	{
-		WindowCashShopEnabled() : BoolEntry("ui.cashshop.window_mode", "false") {}
-	};
+	// 2026-12-10 起窗口内商城开关改由服务端 CLIENT_CONFIG(0x37A0) 下发，
+	// 本地 ui.cashshop.window_mode 配置已移除；未下发时恒 false（原生商城）。
 
 	// The normal font which will be used
 	// 常规字体文件路径（相对客户端工作目录，UTF-8 路径可直接填写）。

@@ -18,8 +18,8 @@ namespace ms
 		/// True when Login.img/CustomizeChar exists (modern creation board).
 		bool has_customize_char();
 
-		/// 配置开关 ui.create_char 的归一化值：auto | classic | modern。
-		/// auto 以外的值强制覆盖资源探测，且页1/页2 共用同一结果。
+		/// 创角页模式：2026-12-10 起恒 "classic"（ui.create_char 配置已移除）。
+		/// 保留本函数使页1/页2 共用同一结果，杜绝混合模式。
 		std::string configured_create_char_mode();
 
 		/// Classic path when modern race-select assets are missing (or forced classic).

@@ -415,6 +415,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClCompile Include="Net\Handlers\ScrollQualityHandlers.cpp" />
     <ClCompile Include="IO\UITypes\UIInheritance.cpp" />
     <ClCompile Include="Net\Handlers\InheritHandlers.cpp" />
+    <ClCompile Include="Net\Handlers\ClientConfigHandler.cpp" />
     <ClCompile Include="IO\UITypes\UIWindowCashShop.cpp" />
     <ClCompile Include="IO\UITypes\UIBagWindow.cpp" />
     <ClCompile Include="IO\UITypes\UIHexaMatrix.cpp" />
@@ -881,6 +882,7 @@ xcopy /y /d /i "$(ProjectDir)locale\*.ini" "$(OutDir)locale\"</Command>
     <ClInclude Include="IO\UITypes\InheritState.h" />
     <ClInclude Include="Net\Packets\InheritPackets.h" />
     <ClInclude Include="Net\Handlers\InheritHandlers.h" />
+    <ClInclude Include="Net\Handlers\ClientConfigHandler.h" />
     <ClInclude Include="Net\Handlers\DueyHandlers.h" />
     <ClInclude Include="IO\UITypes\UICharSelect.h" />
     <ClInclude Include="IO\UITypes\UIChat.h" />

@@ -61,10 +61,9 @@ namespace ms
 
 		std::string configured_create_char_mode()
 		{
-			std::string mode = Configuration::get().get_create_char_mode();
-			if (mode != "classic" && mode != "modern")
-				return "auto";
-			return mode;
+			// 2026-12-10：ui.create_char 配置已移除，创角页恒 classic。
+			// 保留本函数（供页1/页2 共用）以维持"两页同模式"契约，不再读本地配置。
+			return "classic";
 		}
 
 		bool use_classic_race_select()
@@ -75,8 +74,8 @@ namespace ms
 			if (LoginSkinAssets::use_192())
 				return false;
 
-			// 配置开关 ui.create_char 优先：classic/modern 强制，auto 沿用资源探测。
-			// 页1/页2 共用 configured_create_char_mode()，避免混合模式。
+			// 2026-12-10：创角页恒 classic（configured_create_char_mode 恒返回 "classic"）。
+			// 页1/页2 共用同一函数，避免混合模式。
 			const std::string mode = configured_create_char_mode();
 			if (mode == "classic")
 				return true;

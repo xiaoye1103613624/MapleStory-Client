@@ -51,6 +51,7 @@
 #include "Handlers/GuildSkillHandlers.h"
 #include "Handlers/ScrollQualityHandlers.h"
 #include "Handlers/InheritHandlers.h"
+#include "Handlers/ClientConfigHandler.h"
 #include "Handlers/MesoMarketHandlers.h"
 
 #include "../Configuration.h"
@@ -525,7 +526,10 @@ namespace ms
 		/// INHERIT_RESULT 0x3798：int mode + int code
 		///   mode0=开窗校验回应(code0 可开窗) / mode1=结果(0成功/1无卷轴/2无源/3无目标/4错误)
 		/// 依据 192 UI_004.wz / UIWindow3.img/Inheritance；与 C→S 0x3797 分属两张表。
-		INHERIT_RESULT = 0x3798
+		INHERIT_RESULT = 0x3798,
+		/// 2026-12-10 登录配置服务端下发：4 URL + 窗口商城开关。
+		/// byte version + byte count + 4×string + byte cashshop_window_mode。
+		CLIENT_CONFIG = 0x37A0
 	};
 
 	PacketSwitch::PacketSwitch()
@@ -972,6 +976,9 @@ namespace ms
 
 		// 2026-11-26 装备继承 S→C（0x3798）
 		emplace<INHERIT_RESULT, InheritResultHandler>();
+
+		// 2026-12-10 登录配置服务端下发（0x37A0）；高 opcode 自动进 extended_handlers。
+		emplace<CLIENT_CONFIG, ClientConfigHandler>();
 	}
 
 	void PacketSwitch::forward(const int8_t* bytes, size_t length) const
@@ -1386,6 +1393,7 @@ namespace ms
 			case 0x3795: opcode_msg = "SCROLL_QUALITY_LIST"; break;
 			case 0x3796: opcode_msg = "SCROLL_QUALITY_RESULT"; break;
 			case 0x3798: opcode_msg = "INHERIT_RESULT"; break;
+			case 0x37A0: opcode_msg = "CLIENT_CONFIG"; break;
 			default: break;
 		}
 

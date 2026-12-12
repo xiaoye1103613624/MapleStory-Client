@@ -16,6 +16,7 @@
 //	along with this program.  If not, see <https://www.gnu.org/licenses/>.		//
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIQuit.h"
+#include "../../Util/ResolutionTiers.h"
 
 #include "UISoftKey.h"
 
@@ -191,11 +192,9 @@ namespace ms
 		case Buttons::YES:
 		{
 			// 回登录界面时恢复登录链分辨率：083 用配置里的 1280x720，
-			// 192 模式用 1024x768（与 Configuration::load 的 skin 决策保持一致，
-			// 否则退出到登录时把 192 视口重置回 1280x720 导致书框拉伸/裁切）。
-			const bool skin192 = Configuration::get().get_login_skin() == "192";
-			Constants::Constants::get().set_viewwidth(skin192 ? 1024 : Setting<Width>::get().load());
-			Constants::Constants::get().set_viewheight(skin192 ? 768 : Setting<Height>::get().load());
+			// 2026-12-09统一：退出回登录视口恒1280x720(LOGIN_W/H)，与Configuration单一真源一致，
+			// 消除视口口径打架导致的退出确认弹窗偏位。
+			Constants::Constants::get().set_viewsize(ResolutionTiers::LOGIN_W, ResolutionTiers::LOGIN_H);
 
 			float fadestep = 0.025f;
 

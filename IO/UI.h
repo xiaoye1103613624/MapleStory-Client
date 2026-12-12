@@ -87,8 +87,8 @@ namespace ms
 		void add_keymapping(uint8_t no, uint8_t type, int32_t action);
 
 		/// 主菜单/底栏/指令共用的"商城"入口。
-		/// ui.cashshop.window_mode=true → 打开 UIWindowCashShop（窗口内商城）；
-		/// false（默认）或缺配置 → 走原生商城 EnterCashShopPacket。
+		/// 2026-12-10：服务端 CLIENT_CONFIG(0x37A0) 下发 true → 打开 UIWindowCashShop；
+		/// false（默认/未下发）→ 走原生商城 EnterCashShopPacket。
 		void open_cashshop_entry();
 
 		void clear_tooltip(Tooltip::Parent parent);

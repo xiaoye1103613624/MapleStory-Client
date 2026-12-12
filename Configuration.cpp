@@ -144,8 +144,6 @@ namespace ms
 		{ "config.section.14",	"ui.damage_skin",			"config.comment.ui.damage_skin" },
 		{ "config.section.14",	"ui.language",			"config.comment.ui.language" },
 		{ "config.section.14",	"ui.theme",			"config.comment.ui.theme" },
-		{ "config.section.14",	"ui.create_char",		"config.comment.ui.create_char" },
-		{ "config.section.14",	"ui.login_skin",		"config.comment.ui.login_skin" },
 		{ "config.section.14",	"ui.side_icons",			"config.comment.ui.side_icons" },
 		{ "config.section.14",	"ui.maplepoints.local",			"config.comment.ui.maplepoints.local" },
 
@@ -246,8 +244,6 @@ namespace ms
 		settings.emplace<EquipCompare>();
 		settings.emplace<UiLanguage>();
 		settings.emplace<HudTheme>();
-		settings.emplace<CreateCharMode>();
-		settings.emplace<LoginSkin>();
 		settings.emplace<SideIconsEnabled>();
 		settings.emplace<FontPathNormal>();
 		settings.emplace<FontPathBold>();
@@ -446,10 +442,9 @@ namespace ms
 		}
 
 		apply_login_viewsize();
-		// 局部登录尺寸（供下方 game 回落与日志用；与 apply_login_viewsize 同口径）。
-		const bool skin192_local = get_login_skin() == "192";
-		const int16_t login_width = skin192_local ? 1024 : static_cast<int16_t>(Setting<Width>::get().load());
-		const int16_t login_height = skin192_local ? 768 : static_cast<int16_t>(Setting<Height>::get().load());
+		// 2026-12-09统一：登录视口恒1280x720(LOGIN_W/H)，不随用户配置档位变化，消除视口口径打架。
+		const int16_t login_width = ResolutionTiers::LOGIN_W;
+		const int16_t login_height = ResolutionTiers::LOGIN_H;
 
 		// 旧配置没有 window.game_* 时，游戏档位回落到登录尺寸（零回归）。
 		// game_tier 合法时以档位表为准，避免配置里宽高与档位不一致；否则用显式宽高。
@@ -610,16 +605,9 @@ namespace ms
 
 	void Configuration::apply_login_viewsize()
 	{
-		// 登录态基准：随 ui.login_skin 决定——083 用 window.width/height（1280×720），
-		// 192 用 1024×768（192 Login.img/Common/frame origin(512,384) orange-wz 实测）。
-		// 不写回 Setting<Width/Height>，避免污染用户配置。
-		const bool skin192 = get_login_skin() == "192";
-		const int16_t login_width = skin192
-			? static_cast<int16_t>(1024)
-			: static_cast<int16_t>(Setting<Width>::get().load());
-		const int16_t login_height = skin192
-			? static_cast<int16_t>(768)
-			: static_cast<int16_t>(Setting<Height>::get().load());
+		// 2026-12-09统一：登录视口恒1280x720(LOGIN_W/H)，单一真源。
+		const int16_t login_width = ResolutionTiers::LOGIN_W;
+		const int16_t login_height = ResolutionTiers::LOGIN_H;
 		Constants::Constants::get().set_viewsize(login_width, login_height);
 	}
 
@@ -676,23 +664,9 @@ namespace ms
 			Locale::get().reload();
 	}
 
-	// 外链取值：三级回退。
-	//   1. nested：xy-config.yaml 中的层级键（推荐写法，如 "login.urls.joinlink"）
-	//   2. flat  ：同文件中的扁平别名（如 "joinlink"），仅为兼容早期部署文件保留
-	//   3. fallback：源码内置常量
-	// 命中空串视为未配置，继续向下一级回退，这样"置空"与"未配置"表现一致。
-	std::string Configuration::get_url(const std::string& nested, const std::string& flat, const std::string& fallback) const
-	{
-		auto it = xysettings.find(nested);
-		if (it != xysettings.end() && !it->second.empty())
-			return it->second;
-
-		it = xysettings.find(flat);
-		if (it != xysettings.end() && !it->second.empty())
-			return it->second;
-
-		return fallback;
-	}
+	// 2026-12-10 配置收敛：登录 URLs 改由服务端 CLIENT_CONFIG(0x37A0) 下发，
+	// 本地 xy-config.yaml 的 login.urls.* 覆盖已彻底移除（见需求/开发详细文档）。
+	// 取值只有两级：服务端下发值（非空才认）→ 源码内置常量兜底。
 
 	void Configuration::save() const
 	{
@@ -1012,18 +986,6 @@ namespace ms
 		Setting<HudTheme>::get().save(theme.empty() ? "auto" : theme);
 	}
 
-	std::string Configuration::get_create_char_mode() const
-	{
-		std::string mode = Setting<CreateCharMode>::get().load();
-		return mode.empty() ? std::string("auto") : mode;
-	}
-
-	std::string Configuration::get_login_skin() const
-	{
-		// 2026-12-08: 192登录全移除，恒083（封死yaml写192复活视口后门）。
-		return std::string("083");
-	}
-
 	bool Configuration::get_fast_login() const
 	{
 		return Setting<FastLogin>::get().load();
@@ -1054,24 +1016,46 @@ namespace ms
 		return LoginMusicNewtro;
 	}
 
+	// 服务端下发值优先（非空才认），否则回退源码内置常量。
 	std::string Configuration::get_joinlink() const
 	{
-		return get_url("login.urls.joinlink", "joinlink", JOINLINK);
+		return srv_joinlink.empty() ? std::string(JOINLINK) : srv_joinlink;
 	}
 
 	std::string Configuration::get_website() const
 	{
-		return get_url("login.urls.website", "website", WEBSITE);
+		return srv_website.empty() ? std::string(WEBSITE) : srv_website;
 	}
 
 	std::string Configuration::get_findid() const
 	{
-		return get_url("login.urls.findid", "findid", FINDID);
+		return srv_findid.empty() ? std::string(FINDID) : srv_findid;
 	}
 
 	std::string Configuration::get_findpass() const
 	{
-		return get_url("login.urls.findpass", "findpass", FINDPASS);
+		return srv_findpass.empty() ? std::string(FINDPASS) : srv_findpass;
+	}
+
+	bool Configuration::get_cashshop_window_mode() const
+	{
+		return srv_cashshop_window_mode;
+	}
+
+	void Configuration::apply_server_config(const std::string& joinlink, const std::string& website,
+	                                        const std::string& findid, const std::string& findpass,
+	                                        bool cashshop_window_mode)
+	{
+		// 空串视为"服务端未配置该项"，保留内置兜底（与旧 get_url 空串回退语义一致）。
+		if (!joinlink.empty())
+			srv_joinlink = joinlink;
+		if (!website.empty())
+			srv_website = website;
+		if (!findid.empty())
+			srv_findid = findid;
+		if (!findpass.empty())
+			srv_findpass = findpass;
+		srv_cashshop_window_mode = cashshop_window_mode;
 	}
 
 	std::string Configuration::get_resetpic() const
