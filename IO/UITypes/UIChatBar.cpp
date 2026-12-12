@@ -281,7 +281,7 @@ namespace ms
 				}
 			);
 
-			show_message("[Welcome] Welcome to MapleStory!!", MessageType::YELLOW);
+			show_message(Locale::text("chat.welcome"), MessageType::YELLOW);
 
 			// 目标对象行：base/chatTarget(81x20) 作底（draw() 里画在行内 (0,4)），
 			// BtWhisper(12x19) 的 ▶ 箭头压在框左沿 —— 参考端截帧里框左沿露出的那截
@@ -303,6 +303,16 @@ namespace ms
 
 			try_maple_btn(buttons, Buttons::BtMax, basic["BtMax"], log_btn_pos, "chatbar.classic.BtMax");
 			try_maple_btn(buttons, Buttons::BtMin, basic["BtMin"], log_btn_pos, "chatbar.classic.BtMin");
+
+			// 2026-12-10 表情入口补建（按移植文档 §5.2 + DLL chatemoticon.cpp:237-242）：
+			// 主题锁死 Classic083 → 恒走本 classic 分支并在 :325 return，modern 分支那套
+			// 输入行按钮（含 BtChatEmoticon，原 :431-435）从未创建 → 用户真机看不到表情按钮。
+			// 这里在本分支补建表情按钮，图标取 UI/UIWindow.img/ChatExpression/open 四态
+			// （已随聊天表情包导入 live，14x14），放在 BtMax(行内 x=536)左侧 x=506。
+			// 点击逻辑 button_pressed:988-991 已实现（emplace<UIChatEmoticon>），无需改。
+			nl::node emot_open = nl::nx::UI["UIWindow.img"]["ChatExpression"]["open"];
+			try_maple_btn(buttons, Buttons::BtChatEmoticon, emot_open,
+				Point<int16_t>(LOG_BT_X - 30, LOG_BT_Y), "chatbar.classic.BtChatEmoticon");
 
 			classic_target_text = Text(
 				Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
@@ -408,17 +418,19 @@ namespace ms
 		// 对应的 18x18 outside 变体。间距随真实宽度算（18+3=21px），5 颗不再叠一起。
 		// 节点名也在此纠正：itemLink→BtLink_outside（input 下无 button:itemLink）。
 		// 2026-12-01 表情入口归位：表情必须和输入区「+」等按钮同源同尺寸、排在一处。
-		// 优先取 chat/common/BtChatEmoticon_outside（18x18，与其余 4 颗 outside 图标一致），
-		// 失效才回退 chatCommandMenu/button:chatEmoticon。
-		// 旧实现优先级反了：chatCommandMenu 下那颗是 47x12 的指令菜单横条（id=1103，
-		// backgrnd 的 _inlink 指向 chat/linkMenu），usable(width=47>1) 恒成立 → 18x18
-		// 的 outside 变体永远走不到。结果表情按钮渲染成一条 47px 横幅，按 21px 间距
-		// 排进输入区必然压住相邻按钮，视觉上根本没跟「+」并排 —— 用户报的
-		// 「表情入口不在输入区、和+号不在一起」根因之一。
+		// 2026-12-10 修正（按移植文档 §5.2 + DLL chatemoticon.cpp:237-242）：表情按钮图标
+		// 权威来源是 UI/UIWindow.img/ChatExpression/open/{normal,mouseOver,pressed}/0
+		// （14x14 四态，MapleButton 契约），该子树已随聊天表情包导入 live UIWindow.img。
+		// 旧实现只读 StatusBar.img/chat/common/BtChatEmoticon_outside —— 但主题锁死
+		// Classic083(UiTheme.cpp:52-54) 走 StatusBar.img(UiThemeLayout.cpp:57)，该精简 img
+		// 连 chat 节点都没有(MCP 实证) → n_emot 恒空 → 按钮贴图消失，用户看不到入口。
+		// 故改为优先文档路径 UIWindow.img/ChatExpression/open，StatusBar 仅作回退。
 		nl::node n_chat = usable_button(input["button:chat"]) ? input["button:chat"] : common["BtChat_outside"];
 		nl::node n_link = usable_button(input["button:Link"]) ? input["button:Link"] : common["BtLink_outside"];
-		nl::node n_emot = usable_button(common["BtChatEmoticon_outside"])
-			? common["BtChatEmoticon_outside"] : chatroot["chatCommandMenu"]["button:chatEmoticon"];
+		nl::node emot_doc = UiAssetResolve::window("ChatExpression")["open"];
+		nl::node n_emot = usable_button(emot_doc)
+			? emot_doc : (usable_button(common["BtChatEmoticon_outside"])
+				? common["BtChatEmoticon_outside"] : chatroot["chatCommandMenu"]["button:chatEmoticon"]);
 		nl::node n_help = usable_button(input["button:help"]) ? input["button:help"] : common["BtHelp_outside"];
 		nl::node n_out = usable_button(input["button:outChat"]) ? input["button:outChat"] : common["BtInChat_outside"];
 
@@ -554,7 +566,7 @@ namespace ms
 		input_box = ColorBox(input_bg_x, input_bg_y, Color::Name::RED, 0.5f);
 #endif
 
-		show_message("[Welcome] Welcome to MapleStory!!", MessageType::YELLOW);
+		show_message(Locale::text("chat.welcome"), MessageType::YELLOW);
 	}
 
 	void UIChatBar::draw(float inter) const
@@ -1170,7 +1182,13 @@ namespace ms
 				// 恒 >486 被当成灰带左段，+ 号那一列被抢先吃掉/分界错位，正是
 				// 「+ 号点了没反应」。分界必须以本栏屏幕左沿 position.x() 为基准。
 				const int16_t log_bt_screen_x = static_cast<int16_t>(position.x() + LOG_BT_X);
-				if (cursor_position.x() < log_bt_screen_x)
+				// 2026-12-10 修复：表情按钮补建在 (LOG_BT_X-30, LOG_BT_Y)，其命中列约
+				// position.x()+506..+520 —— 落在下面灰带左段判定 x<position+536 内，
+				// 点击表情会被 toggle_input(true) 抢先吃掉，永远到不了 UIElement::send_cursor
+				// 派发给 BtChatEmoticon → 用户报「表情按钮可见但点击无交互」。把输入区右端
+				// 的按钮列（表情 + BtMax/BtMin）整段排除在灰带左段之外，交给下方按钮派发。
+				const int16_t btn_col_screen_x = static_cast<int16_t>(position.x() + BTN_COL_X);
+				if (cursor_position.x() < btn_col_screen_x)
 				{
 					if (clicked)
 					{
@@ -1179,7 +1197,7 @@ namespace ms
 					}
 					return Cursor::State::CANCLICK;
 				}
-				// 右段：落到下方 UIElement::send_cursor 命中 BtMax(+)。
+				// 右段（含表情/BtMax/BtMin 按钮列）：落到下方 UIElement::send_cursor 派发。
 			}
 
 			// B5-1：拖历史框顶边改高度（原生「按住上沿上下拖」），松手把高度写进
@@ -1307,8 +1325,11 @@ namespace ms
 				const Point<int16_t> input_lt(
 					static_cast<int16_t>(position.x() + CHAT_TARGET_W + 2),
 					static_cast<int16_t>(position.y() + 6));
+				// 右沿收缩到按钮列左沿 BTN_COL_X(=496) 而非 dimension.x()-34(=532)：
+				// 表情按钮(x=506)与 BtMax/Min(x=536)都在 496 之后，旧右沿 532 会把
+				// 表情按钮吞进输入区 → 点表情被 toggle_input 吃掉、无交互。
 				const Point<int16_t> input_rb(
-					static_cast<int16_t>(position.x() + dimension.x() - 34),
+					static_cast<int16_t>(position.x() + BTN_COL_X),
 					static_cast<int16_t>(position.y() + 6 + INPUT_TEXT_HEIGHT));
 
 				if (Rectangle<int16_t>(input_lt, input_rb).contains(cursor_position))

@@ -964,7 +964,12 @@ namespace ms
 			// 两个气球也就无法互相切换（用户实测「点目录没反应」的根因）。
 			UIElement* focusedelement = get(focused);
 
-			if (focusedelement && focusedelement->is_active()
+			// 2026-12-10: 只在「真正点击」范围外时收起轻量气球。旧实现不辨 clicked，
+			// 目录/界面气球首次 emplace 收尾的 send_cursor(false)(L1308) 以 IDLE 派发、
+			// 鼠标还停在底栏按钮上(气球在其正上方=范围外) → 刚开即关，表现成
+			// 「第一次点目录闪一下、要点第二次」。加 clicked 前提后鼠标移出不关，
+			// 符合注释「点击范围外收起」与原生行为，一处同时覆盖目录/界面两个气球。
+			if (clicked && focusedelement && focusedelement->is_active()
 				&& !focusedelement->is_in_range(cursor_position)
 				&& focusedelement->closes_on_outside_click())
 			{

@@ -320,6 +320,10 @@ namespace ms
 		// 817 的贴图，所以原生用的是固定左偏移，这里跟着用固定值而不是右锚。
 		static constexpr int16_t LOG_BT_X = 536;
 		static constexpr int16_t LOG_BT_Y = 8;
+		// 输入行右端「按钮列」左沿：表情按钮(x=LOG_BT_X-30=506)与 BtMax/Min(x=536)
+		// 都在此列。2006-12-11 统一：灰带左段判定、输入框右沿判定都必须停在这条线
+		// 之前，否则点表情/加号会被 toggle_input 抢先吃掉（用户三轮"点了没反应"根因）。
+		static constexpr int16_t BTN_COL_X = LOG_BT_X - 40;   // = 496
 		// base/chat 带下细条：底栏顶 +32 = 行内 28 = INPUT_ROW_H + 2
 		static constexpr int16_t UNDERLINE_Y = INPUT_ROW_H + 2;
 		// 参考端目标文字左对齐、紧跟箭头右侧（框内 x≈6，箭头占 0..12）

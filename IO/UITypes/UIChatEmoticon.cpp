@@ -12,6 +12,8 @@
 #include "../../Graphics/Animation.h"
 #include "../../MapleStory.h"
 
+#include <algorithm>   // B 方案 P1：翻页边界钳制 std::max/std::min
+
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
 #endif
@@ -67,12 +69,29 @@ namespace ms
 
 		buttons[BtClose] = std::make_unique<AreaButton>(
 			Point<int16_t>(WIN_W - 22, 4), Point<int16_t>(18, 18));
+		// B 方案 P2：tab 命中区对齐原生聊天表情窗（DLL 源码 kTabLeft=4/kTabTop=24/
+		// kTabWidth=34/kTabHeight=19，Tab canvas 实测 34x19）。
 		for (int16_t i = 0; i < TAB_COUNT; ++i)
 			buttons[static_cast<uint16_t>(BtTabBase + i)] = std::make_unique<AreaButton>(
-				Point<int16_t>(10 + i * 56, HEADER_H - 18), Point<int16_t>(52, 16));
+				Point<int16_t>(4 + i * 34, 24), Point<int16_t>(34, 19));
+
+		// B 方案 P1：翻页命中区，落在窗口底部页码两侧，与页码文本同排。
+		buttons[BtPagePrev] = std::make_unique<AreaButton>(
+			Point<int16_t>(WIN_W / 2 - 44, WIN_H - 22), Point<int16_t>(20, 18));
+		buttons[BtPageNext] = std::make_unique<AreaButton>(
+			Point<int16_t>(WIN_W / 2 + 24, WIN_H - 22), Point<int16_t>(20, 18));
 
 		// B3：页码文本常驻实例（原文件无此成员，见 .h），构造时给默认串。
 		page_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE, "");
+
+		// 原生滚动条四段贴图（Basic.img/VScr/enabled，实测 12x12 各段齐全）。
+#ifdef USE_NX
+		nl::node vscr = nl::nx::UI["Basic.img"]["VScr"]["enabled"];
+		scroll_base = Texture(vscr["base"]);
+		scroll_prev = Texture(vscr["prev0"]);
+		scroll_next = Texture(vscr["next0"]);
+		scroll_thumb = Texture(vscr["thumb0"]);
+#endif
 
 		build_ids();
 		load_page_icons();
@@ -140,13 +159,14 @@ namespace ms
 
 	int16_t UIChatEmoticon::cell_at(Point<int16_t> cursorpos) const
 	{
+		// 对齐原生网格：原点 (GRID_LEFT=9, GRID_TOP=51)，单元格 85x60，4列×4行。
 		const Point<int16_t> local = cursorpos - position;
-		const int16_t gx = local.x() - 10;
-		const int16_t gy = local.y() - HEADER_H;
+		const int16_t gx = local.x() - GRID_LEFT;
+		const int16_t gy = local.y() - GRID_TOP;
 		if (gx < 0 || gy < 0)
 			return -1;
-		const int16_t col = static_cast<int16_t>(gx / CELL);
-		const int16_t row = static_cast<int16_t>(gy / CELL);
+		const int16_t col = static_cast<int16_t>(gx / CELL_W);
+		const int16_t row = static_cast<int16_t>(gy / CELL_H);
 		if (col >= COLS || row >= ROWS)
 			return -1;
 		const int16_t idx = static_cast<int16_t>(row * COLS + col);
@@ -161,40 +181,114 @@ namespace ms
 		const float fade = fade_alpha();
 		const Point<int16_t> org = position;
 
-		// 底板：深色半透明面板（无原生背景资源，用 ColorBox 自绘保证可见）。
-		ColorBox(WIN_W, WIN_H, Color::Name::BLACK, 0.82f).draw(DrawArgument(org) + fade);
-		ColorBox(WIN_W, HEADER_H, Color::Name::DARKGREY, 0.95f).draw(DrawArgument(org) + fade);
+		// B 方案 P2：底板与 tab 改用原生 ChatExpression 资源（已入 live UIWindow.img）。
+		// 原生 backgrnd 实测 384x314，与 WIN_W/WIN_H 对齐；原生坐标见移植包 DLL
+		// chatemoticon.cpp:43-46（kTabLeft=4/kTabTop=24/kTabWidth=34/kTabHeight=19）。
+#ifdef USE_NX
+		nl::node uiroot = nl::nx::UI["UIWindow.img"]["ChatExpression"];
+#endif
+		// 底板：原生 backgrnd；节点缺失时回退深色半透明面板（空态可见，不崩）。
+		bool bg_drawn = false;
+#ifdef USE_NX
+		nl::node bgnode = uiroot["backgrnd"];
+		if (bgnode)
+		{
+			Texture(bgnode).draw(DrawArgument(org) + fade);
+			bg_drawn = true;
+		}
+#endif
+		if (!bg_drawn)
+			ColorBox(WIN_W, WIN_H, Color::Name::BLACK, 0.82f).draw(DrawArgument(org) + fade);
 
-		// Tab 标签：与按钮 hitbox（10 + i*56, HEADER_H-18, 52x16）对齐。
-		// 用局部 Text 绘制，避免为 4 个静态字增加成员（ UIChatBar.cpp:725 同款写法）。
-		static const char* const TAB_LABELS[TAB_COUNT] = { "Dynamic0", "Dynamic1", "Dynamic2", "Dynamic3" };
+		// Tab：原生 enabled/disabled 贴图，与按钮 hitbox（4+i*34, 24, 34x19）对齐；
+		// 节点缺失时回退 Text 标签（原 B3 行为）。
 		for (int16_t i = 0; i < TAB_COUNT; ++i)
 		{
-			Text label(Text::Font::A11M, Text::Alignment::CENTER,
-				i == tab ? Color::Name::YELLOW : Color::Name::WHITE, TAB_LABELS[i]);
-			label.draw(DrawArgument(org + Point<int16_t>(
-				10 + i * 56 + 26, HEADER_H - 18 + 8), fade));
+			bool tab_drawn = false;
+#ifdef USE_NX
+			nl::node tnode = uiroot["Tab"][i == tab ? "enabled" : "disabled"][std::to_string(i)];
+			if (tnode)
+			{
+				Texture(tnode).draw(DrawArgument(org + Point<int16_t>(4 + i * 34, 24)) + fade);
+				tab_drawn = true;
+			}
+#endif
+			if (!tab_drawn)
+			{
+				static const char* const TAB_LABELS[TAB_COUNT] = { "Dynamic0", "Dynamic1", "Dynamic2", "Dynamic3" };
+				Text label(Text::Font::A11M, Text::Alignment::CENTER,
+					i == tab ? Color::Name::YELLOW : Color::Name::WHITE, TAB_LABELS[i]);
+				label.draw(DrawArgument(org + Point<int16_t>(4 + i * 34 + 17, 24 + 10), fade));
+			}
 		}
 
-		// 图标网格：原点(10, HEADER_H)、CELL=40、7列×5行，与 cell_at 完全同口径。
+		// 图标网格：对齐原生 (GRID_LEFT=9, GRID_TOP=51)、85x60 格、4列×4行，与 cell_at 同口径。
+		// 表情帧实测 85x60(ARGB4444) 恰等于格子尺寸 —— 按原尺寸居中绘制，不做缩放，
+		// 与 DLL BlitCentered(chatemoticon.cpp:206-216) 一致。这样 4行×60=240 从 y=51
+		// 铺到 y=291，正好填满 backgrnd 灰色区（之前 40x40×5行挤在上半部、下方空白）。
 		for (size_t i = 0; i < page_entries.size(); ++i)
 		{
 			const EmoticonEntry& e = page_entries[i];
 			const Point<int16_t> cell = org + Point<int16_t>(
-				10 + static_cast<int16_t>(i % COLS) * CELL,
-				HEADER_H + static_cast<int16_t>(i / COLS) * CELL);
+				GRID_LEFT + static_cast<int16_t>(i % COLS) * CELL_W,
+				GRID_TOP + static_cast<int16_t>(i / COLS) * CELL_H);
 			if (e.icon.is_valid())
-				e.icon.draw(DrawArgument(cell) + fade);
+			{
+				// Texture 绘制左上角 = anchor - origin；要图左上角落在 cell，anchor=cell+origin。
+				// 帧 85x60 与格子同尺寸，天然居中；若个别帧尺寸不同也以左下原点对齐居中。
+				const Point<int16_t> texdim = e.icon.get_dimensions();
+				const Point<int16_t> inset(
+					static_cast<int16_t>((CELL_W - texdim.x()) / 2),
+					static_cast<int16_t>((CELL_H - texdim.y()) / 2));
+				const Point<int16_t> origin = e.icon.get_origin();
+				const Point<int16_t> anchor = cell + inset + origin;
+				e.icon.draw(DrawArgument(anchor) + fade);
+			}
 			else
-				// 资源缺失时画占位框，避免空态无法辨识（skill: 空态须可见）。
-				ColorBox(CELL - 4, CELL - 4, Color::Name::DARKGREY, 0.6f)
+				ColorBox(CELL_W - 4, CELL_H - 4, Color::Name::DARKGREY, 0.6f)
 					.draw(DrawArgument(cell + Point<int16_t>(2, 2)) + fade);
+		}
+
+		// 原生竖向滚动条：上箭头 prev0 / 轨道 base / 下箭头 next0 / 滑块 thumb。
+		// 仅当可翻页(page_count>1)时显示滑块，轨道/箭头常驻（与 DLL DrawScrollBar 一致）。
+		{
+			const Point<int16_t> sp = org + Point<int16_t>(SCROLL_X, SCROLL_TOP);
+			if (scroll_base.is_valid())
+			{
+				// 轨道用 base 纵向平铺（每段 12px），从 top+12 到 top+len-12。
+				for (int16_t ty = SCROLL_TOP + SCROLL_BTN;
+					ty < SCROLL_TOP + SCROLL_LEN - SCROLL_BTN; ty += SCROLL_BTN)
+					scroll_base.draw(DrawArgument(org + Point<int16_t>(SCROLL_X, ty)) + fade);
+			}
+			if (scroll_prev.is_valid())
+				scroll_prev.draw(DrawArgument(sp) + fade);
+			if (scroll_next.is_valid())
+				scroll_next.draw(DrawArgument(org + Point<int16_t>(SCROLL_X, SCROLL_TOP + SCROLL_LEN - SCROLL_BTN)) + fade);
+			if (scroll_thumb.is_valid() && page_count() > 1)
+			{
+				const int16_t track_top = SCROLL_TOP + SCROLL_BTN;
+				const int16_t track_h = SCROLL_LEN - SCROLL_BTN * 2 - SCROLL_BTN; // 拇指可移动范围
+				const int16_t ty = track_top + static_cast<int16_t>(
+					static_cast<float>(page) / (page_count() - 1) * track_h);
+				scroll_thumb.draw(DrawArgument(org + Point<int16_t>(SCROLL_X, ty)) + fade);
+			}
 		}
 
 		// 页码文本（page_count() 至少 1，显示 1-based 便于玩家对应翻页）。
 		page_label.change_text(std::to_string(page + 1) + " / " + std::to_string(page_count()));
 		page_label.draw(DrawArgument(
 			org + Point<int16_t>(WIN_W / 2, WIN_H - 14), fade));
+
+		// B 方案 P1：翻页箭头，与命中区（WIN_W/2-44 / +24, WIN_H-22, 20x18）对齐。
+		// 到边界用灰色不可翻页态，避免玩家对着死按钮狂点。
+		const bool can_prev = page > 0;
+		const bool can_next = page < page_count() - 1;
+		Text prev_arrow(Text::Font::A11M, Text::Alignment::CENTER,
+			can_prev ? Color::Name::WHITE : Color::Name::DARKGREY, "<");
+		Text next_arrow(Text::Font::A11M, Text::Alignment::CENTER,
+			can_next ? Color::Name::WHITE : Color::Name::DARKGREY, ">");
+		prev_arrow.draw(DrawArgument(org + Point<int16_t>(WIN_W / 2 - 34, WIN_H - 13), fade));
+		next_arrow.draw(DrawArgument(org + Point<int16_t>(WIN_W / 2 + 34, WIN_H - 13), fade));
 
 		UIElement::draw_buttons(inter);
 	}
@@ -218,11 +312,59 @@ namespace ms
 			load_page_icons();
 			return Button::State::PRESSED;
 		}
+		// B 方案 P1：翻页，边界钳制在 [0, page_count()-1]，到头不再翻且不重载。
+		if (buttonid == BtPagePrev || buttonid == BtPageNext)
+		{
+			const int32_t last = page_count() - 1;
+			const int16_t next = static_cast<int16_t>(
+				buttonid == BtPagePrev ? std::max(0, page - 1) : std::min<int32_t>(last, page + 1));
+			if (next != page)
+			{
+				page = next;
+				load_page_icons();
+			}
+			return Button::State::PRESSED;
+		}
 		return Button::State::NORMAL;
 	}
 
 	Cursor::State UIChatEmoticon::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
+		// 原生滚动条交互：上/下箭头翻页 + 按住轨道任意位置按比例跳转。
+		// 2026-12-13 修复：旧实现用 scroll_dragging 状态机，但 clicked 由上一帧
+		// cursor_state 决定（UIStateGame.cpp:959），拖动松开后状态不同步 → 拖不动。
+		// 改为无状态：clicked（按住）时直接按 local.y 比例跳页，按住移动持续翻，
+		// 松开自然停止；配合 send_scroll 滚轮翻页，交互可靠且直观。
+		const Point<int16_t> local = cursorpos - position;
+		const bool in_scroll_col = local.x() >= SCROLL_X - 2 && local.x() < SCROLL_X + SCROLL_BTN + 2;
+		const int32_t last_page = page_count() - 1;
+		if (in_scroll_col && last_page > 0)
+		{
+			const int16_t top_y = SCROLL_TOP + SCROLL_BTN;
+			const int16_t bot_y = SCROLL_TOP + SCROLL_LEN - SCROLL_BTN;
+			if (local.y() >= SCROLL_TOP && local.y() < top_y)
+			{
+				if (clicked && page > 0) { --page; load_page_icons(); }
+				return Cursor::State::CANCLICK;
+			}
+			if (local.y() >= bot_y && local.y() < SCROLL_TOP + SCROLL_LEN)
+			{
+				if (clicked && page < last_page) { ++page; load_page_icons(); }
+				return Cursor::State::CANCLICK;
+			}
+			if (local.y() >= top_y && local.y() < bot_y && clicked)
+			{
+				// 按住轨道/滑块：按 y 比例跳到对应页（点哪翻哪、拖动连续翻）。
+				const int16_t track_h = bot_y - top_y - SCROLL_BTN;
+				const int16_t np = static_cast<int16_t>(
+					(local.y() - top_y) * last_page / (track_h > 0 ? track_h : 1));
+				const int16_t clamped = static_cast<int16_t>(std::max(0, std::min<int32_t>(last_page, np)));
+				if (clamped != page) { page = clamped; load_page_icons(); }
+				return Cursor::State::CLICKING;
+			}
+			return Cursor::State::CANCLICK;
+		}
+
 		if (clicked)
 		{
 			const int16_t idx = cell_at(cursorpos);
@@ -233,6 +375,21 @@ namespace ms
 			}
 		}
 		return UIDragElement::send_cursor(clicked, cursorpos);
+	}
+
+	void UIChatEmoticon::send_scroll(double yoffset)
+	{
+		// 滚轮翻页：yoffset>0 向下、<0 向上，与滚动条方向一致。
+		const int32_t last_page = page_count() - 1;
+		if (last_page <= 0)
+			return;
+		const int16_t next = static_cast<int16_t>(std::max(0, std::min<int32_t>(
+			last_page, page + (yoffset > 0 ? 1 : -1))));
+		if (next != page)
+		{
+			page = next;
+			load_page_icons();
+		}
 	}
 
 	UIElement::Type UIChatEmoticon::get_type() const
@@ -263,7 +420,17 @@ namespace ms
 		entry.emoticon_id = emoticon_id;
 		entry.anim = Animation(eff);
 		entry.remaining = 3000;   // 参考包约 3 秒
-		entry.offset = Point<int16_t>(0, -80);
+		// 2026-12-12 位置修复：表情帧 85x60 无显式 origin（MCP 实证 detail 无 origin），
+		// Texture 默认左上角锚点，旧 offset=(0,-80) 让整图从角色锚点向右延伸 85px →
+		// 真机看着像出现在角色右侧。DLL ShowOverheadEffect(chatemoticon.cpp:710-712)
+		// 贴纸 x=5(≈居中)/y=-113 是角色正上方锚点。这里按动画宽高做水平居中补偿，
+		// 让表情图居中落在角色正上方（x=-w/2，y 上移到头顶）。
+		// 2026-12-13 位置再修：用户真机反馈 -100 仍偏低、底部贴着角色头顶，
+		// 期望像对话气泡那样浮在头顶上方且底部与角色留距离。上移到 -130
+		// （角色锚点在脚底，头顶约 -100，气泡底 = -130+60=-70 高于头顶 30px）。
+		entry.offset = Point<int16_t>(
+			static_cast<int16_t>(-entry.anim.get_dimensions().x() / 2),
+			-130);
 		overhead_entries.push_back(std::move(entry));
 #else
 		(void)char_id;
