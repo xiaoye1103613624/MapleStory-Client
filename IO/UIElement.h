@@ -375,6 +375,10 @@ namespace ms
 		// 左侧放不下翻到右侧，最后夹回视口；盒子尺寸传 base_dimension（不含宠物展开宽）。
 		void anchor_left_bottom_of_box(Point<int16_t> box_pos, Point<int16_t> box_size, int16_t gap = 0);
 
+		// 2026-12-13：贴到指定盒子右侧、**底边齐**（机器人栏改放主窗右侧）。
+		// 右侧放不下翻到左侧，最后夹回视口；盒子尺寸传 base_dimension（不含宠物展开宽）。
+		void anchor_right_bottom_of_box(Point<int16_t> box_pos, Point<int16_t> box_size, int16_t gap = 0);
+
 		// 把本窗体贴到宿主下方、左缘对齐（神秘徽章相对辅助装备）：
 		// 下方放不下翻到宿主上方，最后夹回视口。
 		void anchor_below_of(const UIElement& host, int16_t gap = 0);

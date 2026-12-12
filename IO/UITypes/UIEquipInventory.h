@@ -70,8 +70,6 @@ namespace ms
 		// 2026-11-26：机器人 / 神秘装备栏底部展开按钮（仿宠物面板开合）。
 		void set_android_panel(bool open);
 		void set_mystic_panel(bool open);
-		// 宠物装备面板当前绘制原点（迁移后挂在机器人 UI 上）。
-		Point<int16_t> pet_draw_origin() const;
 		// 本格对当前角色是否存在（不可用 = 原生对该格逐像素改色，见 evidence §6）。
 		bool slot_available(EquipSlot::Id slot) const;
 		// 从底图裁出可判定槽位的改色版本，与 TINTABLE_SLOTS 一一对应。

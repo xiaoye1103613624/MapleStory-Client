@@ -326,9 +326,11 @@ namespace ms
 		draw_sprites(alpha);
 
 		// 宠物装备面板底图（Equip/pet，槽名已烤进贴图，不再用 Text 重画）。
-		// 2026-11-26：机器人栏展开时宠物画在机器人 UI 上（底对齐面板原点），
-		// 机器人收起时回落主栏原点（pet_panel_pos 原口径）。
-		const Point<int16_t> pet_origin = android_panel_open ? pet_draw_origin() : (position + pet_panel_pos);
+		// 2026-12-13：回原生实现——宠物面板以主窗为锚，恒 draw 在 position+pet_panel_pos
+		// （窗口内 (172,123)，coords.md §3/§4），与机器人栏开合解耦。
+		// 旧逻辑 android_panel_open 时走 pet_draw_origin()=android_panel_pos+pet_panel_pos
+		// 丢了 position 基准，收起首帧 android_panel_pos=(0,0) → 灰格飞到草地。
+		const Point<int16_t> pet_origin = position + pet_panel_pos;
 		if (pet_panel_open)
 		{
 			pet_backgrnd.draw(pet_origin);
@@ -404,7 +406,8 @@ namespace ms
 				if (!c) continue;
 				Point<int16_t> cell = pet_panel_pos + Point<int16_t>(c->x, c->y);
 				it->second->set_cell(cell);
-				it->second->draw_at(android_panel_open ? android_panel_pos : position);
+				// 2026-12-13：宠装图标恒以主窗 position 为基准（原生），不随机器人开合串位。
+				it->second->draw_at(position);
 			}
 		}
 	}
@@ -777,8 +780,11 @@ namespace ms
 				if (!android->is_active())
 					android->makeactive();
 
-				// 底边与主栏 base_dimension 对齐（不再顶对齐），贴左侧。
-				android->anchor_left_bottom_of_box(position, base_dimension, 0);
+				// 2026-12-13：机器人栏改放主窗【右侧】、底边齐。
+				// 原 anchor_left_bottom_of_box 把它压在主窗左侧半透明人影板上，
+				// 且宠物面板随之串位。这里取到的 get_position() 即"机器人窗口打开时的
+				// 偏移量"，是后续槽位/宠物落位复用的唯一屏幕基准。
+				android->anchor_right_bottom_of_box(position, base_dimension, 0);
 				android_panel_pos = android->get_position();
 			}
 		}
@@ -985,7 +991,7 @@ namespace ms
 		uint8_t index = static_cast<uint8_t>(pet_tab - Buttons::BT_PET_TAB0);
 
 		return player.get_pet(index).get_itemid() > 0;
-	}
+	}
 
 	// 2026-12-06 按原生sub_801474两套判据拆格：
 	// i=0(HP)/1(MP)粉=第1只宠物未召唤(本端自动药配置未接入装备面板,保守用召唤判);
@@ -1085,9 +1091,8 @@ namespace ms
 		// 2026-11-28：单按钮 toggle 后，SHOW 按钮恒 active（不再按 open 禁用）。
 		// 原实现 set_active(!open) 会在展开后把唯一按钮 disable → 再也无法收起。
 
-		// 宠物面板挂在机器人 UI 上：机器人收起时宠物也一起收起。
-		if (!open && pet_panel_open)
-			set_pet_panel(false);
+		// 2026-12-13：宠物面板已回原生（以主窗为锚），与机器人开合解耦；
+		// 旧逻辑「机器人收起连带关宠物」删除，宠物开合由自身按钮独立控制。
 
 		sync_side_panels();
 	}
@@ -1100,12 +1105,6 @@ namespace ms
 		// 原 set_active(!open) 在展开后禁用唯一按钮 → 无法收起。
 
 		sync_side_panels();
-	}
-
-	Point<int16_t> UIEquipInventory::pet_draw_origin() const
-	{
-		// 宠物装备迁移后画在机器人 UI 上：原点 = 机器人面板左上角 + 主栏内相对偏移。
-		return android_panel_pos + pet_panel_pos;
 	}
 
 	void UIEquipInventory::change_pet_tab(uint16_t tabid)
@@ -1184,8 +1183,8 @@ namespace ms
 		if (!parts)
 			return 0;
 
-		// 2026-11-26：命中区与绘制同源 —— 机器人栏展开时宠物挂在机器人 UI 上。
-		const Point<int16_t> host = android_panel_open ? android_panel_pos : position;
+		// 2026-12-13：命中区与绘制同源 —— 宠物面板恒以主窗 position 为基准（原生）。
+		const Point<int16_t> host = position;
 		for (size_t i = 0; i < n; i++)
 		{
 			const int16_t bp = parts[i];

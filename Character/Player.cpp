@@ -331,11 +331,20 @@ namespace ms
 
 	void Player::change_equip(int16_t slot)
 	{
+		// 2026-12-13 卸下 cash 装外观不还原修复：现金装穿在镜像 key=100+BP（如帽子 cash=HAT+100=101），
+		// 但卸下包 wire 发的是负镜像 -101 → change_equip(101)。原代码 cash 分支只认 slot<100，
+		// 101 落到 remove_equip(by_id(101))；而 by_id(101)=static_cast<Id>(101)（枚举无 101），
+		// 清的是 clothes[101]（空），真正挂在 clothes[HAT=1] 的 cash 装没被清 → 外观残留。
+		// 修复：入口处把 cash 镜像槽 [100,200) 归一化为 [0,100)，穿戴/卸下走同一套基础槽逻辑。
+		// 注意：pet_bp 判断必须在归一化后做——133(=33+100 宠拾取袋) 归一化成 33，仍落在 21..48 被排除。
+		if (slot >= 100 && slot < 200)
+			slot -= 100;
+
 		// 2026-11-30 现金层（对齐 MinMS）：现金装穿在镜像 key=100+BP。
 		// 普通位变动时，若同 BP 有现金装，外观应保持/显示现金装（现金覆盖普通）。
 		// P0 修正：排除宠物 BP 范围 21..48（含 POCKET=33 slot 重叠）——
 		// 这些是宠物装备/拾取袋（cash 镜像 133 = 2号宠拾取袋），不得塞进角色外观。
-		const bool pet_bp = (slot >= 21 && slot <= 48) || slot == 133;
+		const bool pet_bp = (slot >= 21 && slot <= 48);
 		// 融合外观（契约 fusionanvil-contract.md:195-202）：渲染用视觉 id =
 		// anvil_item_id ? anvil_item_id : item_id。真实 item_id / 强化 / 属性全部不动，
 		// 只把「用哪个 itemId 建 Clothing/动作帧」调包。无 anvil 时行为与改前完全一致。
