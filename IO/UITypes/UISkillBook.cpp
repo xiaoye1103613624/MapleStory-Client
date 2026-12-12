@@ -1219,6 +1219,26 @@ namespace ms
 				skills.emplace_back(skill_id, level, classic);
 				skillcount++;
 			}
+
+			// 2026-12-12：轮回技能（尾号1021）只挂在 000.img（冒险家/新手页 tab=0），
+			// 而 tab=0 在技能窗 7 页签视窗里极易被滚出/不易点到，玩家在默认职业页
+			// （tab=1..4，如黑骑士 subid=132）永远看不到它 → 反馈"装备了没技能"。
+			// 修法：无论当前职业页，只要 skillbook 里轮回技能 level>0，就固定追加到
+			// 本页列表（用服务端实际授予的 id，从 4 条线里找 level>0 的那条），去重。
+			for (int rid : {1021, 10001021, 20001021, 20011021})
+			{
+				if (skillbook.get_level(rid) > 0)
+				{
+					bool dup = false;
+					for (auto& s : skills) if (s.get_id() == rid) { dup = true; break; }
+					if (!dup)
+					{
+						skills.emplace_back(rid, skillbook.get_level(rid), classic);
+						skillcount++;
+					}
+					break;
+				}
+			}
 		}
 
 		// 2026-11-30：V技能(4xxxxxxx)/6转HEXA技能(尾号1500)不在职业img里，
