@@ -65,12 +65,17 @@ namespace ms
 			std::string name;
 			bool intramap;
 			bool valid;
-			bool scripted;	// W4：脚本门走 CHANGE_MAP_SPECIAL
+			bool scripted;	// W4：类型属脚本门族（SCRIPTED/INVISIBLE/TOUCH/HIDDEN）→ CHANGE_MAP_SPECIAL
+			bool has_script;	// 2026-12-12：WZ portal 节点带非空 script 字段（真正的脚本传送门）
 
-			WarpInfo(int32_t m, bool i, std::string tn, std::string n, bool sc = false)
-				: mapid(m), intramap(i), toname(tn), name(n), scripted(sc)
+			// script：WZ portal/<id>/script 的值（如自由市场 out00 = "market00"）。
+			// 2026-12-12：脚本门靠 scriptName 走服务端脚本，tm 常填 999999999 占位，
+			// 不能再用 tm 判 valid（否则 CHANGE_MAP_SPECIAL 永不发出）。
+			WarpInfo(int32_t m, bool i, std::string tn, std::string n, bool sc = false, const std::string& script = "")
+				: mapid(m), intramap(i), toname(tn), name(n), scripted(sc), has_script(!script.empty())
 			{
-				valid = mapid < 999999999;
+				// 083 CheckPortal_Collision：脚本门发包不看 tm；普通门 tm>=999999999 才判无效。
+				valid = (mapid < 999999999) || has_script;
 			}
 
 			WarpInfo() : WarpInfo(999999999, false, {}, {}) {}
@@ -85,7 +90,7 @@ namespace ms
 			const Animation* exit = nullptr;
 		};
 
-		Portal(const Animation* regular_anim, HideAnims hide, Type type, std::string name, bool intramap, Point<int16_t> position, int32_t tomap, std::string toname);
+		Portal(const Animation* regular_anim, HideAnims hide, Type type, std::string name, bool intramap, Point<int16_t> position, int32_t tomap, std::string toname, const std::string& script = "");
 		Portal();
 
 		void update(Point<int16_t> playerpos);
@@ -97,6 +102,13 @@ namespace ms
 		Rectangle<int16_t> bounds() const;
 
 		WarpInfo getwarpinfo() const;
+
+		// 2026-12-12：是否为"带脚本名的脚本传送门"（WZ script 字段非空）。
+		// true → Stage 走 CHANGE_MAP_SPECIAL(门名)，由服务端脚本决定目标图。
+		bool is_script_portal() const
+		{
+			return warpinfo.has_script;
+		}
 
 		static bool is_hide_family(Type t)
 		{

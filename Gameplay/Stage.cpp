@@ -732,9 +732,15 @@ namespace ms
 			else
 				ChangeMapPacket(false, -1, warpinfo.name, false).dispatch();
 
-			CharStats& stats = Stage::get().get_player().get_stats();
+			// 2026-12-12：脚本门（WZ script 字段非空）由服务端脚本 warp 决定目标图，
+			// tm=999999999 是占位值，不能本地 set_mapid，否则把客户端图号污染成 999999999。
+			// 普通门仍按原逻辑本地预写 mapid。
+			if (!warpinfo.has_script)
+			{
+				CharStats& stats = Stage::get().get_player().get_stats();
 
-			stats.set_mapid(warpinfo.mapid);
+				stats.set_mapid(warpinfo.mapid);
+			}
 
 			Sound(Sound::Name::PORTAL).play();
 		}

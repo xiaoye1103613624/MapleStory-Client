@@ -29,10 +29,11 @@ namespace ms
 	// 门 bounds 下沿 +25（Portal.cpp:110-115），名牌再下移 1px 避免贴边。
 	static constexpr int16_t PORTAL_LABEL_DY = 26;
 
-	Portal::Portal(const Animation* a, HideAnims hide, Type t, std::string nm, bool intramap, Point<int16_t> p, int32_t tid, std::string tnm)
+	Portal::Portal(const Animation* a, HideAnims hide, Type t, std::string nm, bool intramap, Point<int16_t> p, int32_t tid, std::string tnm, const std::string& script)
 		: regular(a), hide_src(hide), type(t), name(nm), position(p),
 		  warpinfo(tid, intramap, tnm, nm,
-			t == SCRIPTED || t == SCRIPTED_INVISIBLE || t == SCRIPTED_TOUCH || t == SCRIPTED_HIDDEN)
+			t == SCRIPTED || t == SCRIPTED_INVISIBLE || t == SCRIPTED_TOUCH || t == SCRIPTED_HIDDEN,
+			script)
 	{
 		touched = false;
 		phase = HidePhase::NONE;

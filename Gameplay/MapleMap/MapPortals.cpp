@@ -44,6 +44,9 @@ namespace ms
 			std::string target_name = sub["tn"];
 			int32_t target_id = sub["tm"];
 			Point<int16_t> position = { sub["x"], sub["y"] };
+			// 2026-12-12：脚本传送门靠 WZ script 字段（如自由市场 out00="market00"）走服务端脚本。
+			// 本端此前未读该字段，导致脚本门 tm=999999999 被 valid 判死、CHANGE_MAP_SPECIAL 永不发出。
+			std::string script = sub["script"];
 
 			// 隐藏「无效装饰传送门」的空中光柱：无目标(tm>=999999999)的常驻可见门不画。
 			// 2026-12-11：is_explicit_visible 已收窄为只 REGULAR(pt=2)，与小地图同口径；
@@ -71,7 +74,7 @@ namespace ms
 			portals_by_id.emplace(
 				std::piecewise_construct,
 				std::forward_as_tuple(portal_id),
-				std::forward_as_tuple(shared, hide, type, name, intramap, position, target_id, target_name)
+				std::forward_as_tuple(shared, hide, type, name, intramap, position, target_id, target_name, script)
 			);
 
 			portal_ids_by_name.emplace(name, portal_id);
@@ -162,6 +165,8 @@ namespace ms
 			if (portal.bounds().contains(playerpos))
 			{
 				Portal::WarpInfo info = portal.getwarpinfo();
+				// 2026-12-12：脚本门 valid 已在 Portal.h:73 放宽（has_script），此处自动放行，
+				// 与 083 CheckPortal_Collision 脚本门不看 tm 的语义一致。
 				if (info.valid)
 				{
 					cooldown = WARPCD;
