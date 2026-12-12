@@ -17,6 +17,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "PetLook.h"
 #include "../../Constants.h"
+#include <cmath>   // 2026-12-09: std::hypot/std::lround（远端移动回放）
+#include <limits>  // 2026-12-09: std::numeric_limits（HANG foothold 重绑）
 
 #ifdef USE_NX
 #include <nlnx/nx.hpp>
@@ -25,7 +27,7 @@
 namespace ms
 {
 	PetLook::PetLook(int32_t iid, std::string nm, int32_t uqid, Point<int16_t> pos, uint8_t st,
-		int32_t, bool nametag, bool balloon, uint16_t attr)
+		int32_t fhid, bool nametag, bool balloon, uint16_t attr)
 	{
 		itemid = iid;
 		name = nm;
@@ -37,6 +39,14 @@ namespace ms
 		set_position(pos.x(), pos.y());
 		// 注意：用 uint8_t 重载（含 flip 奇偶）设置初始朝向，不能用 Stance 重载。
 		set_stance(st);
+		// 2026-12-09 对齐 MinMS PetLook.cpp:111-120：fhid 落地 + 远端回放初值。
+		if (fhid > 0)
+		{
+			phobj.fhid = static_cast<uint16_t>(fhid);
+			phobj.onground = true;
+		}
+		lastmove = Movement(pos.x(), pos.y(), phobj.get_last_x(), phobj.get_last_y(), st, 1);
+		last_good_pos = pos;
 
 		namelabel = Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name);
 
@@ -137,14 +147,16 @@ namespace ms
 					cap = owner * PET_CHASE_RATIO;
 				const double hold = cap * PET_DRAG;
 				const int16_t dx = static_cast<int16_t>(charpos.x() - curpos.x());
-				const int16_t dy = static_cast<int16_t>(charpos.y() - curpos.y());
-				const bool outside_leash = std::abs(dx) > PET_LEASH || std::abs(dy) > PET_LEASH;
+				// 2026-12-09 对齐 MinMS:407/416：原生缰绳只看 X 轴 dx，
+				// 垂直落差由上方 280 的 2D distance 瞬移兜底（不单独追 y）。
+				const bool outside_leash = dx > PET_LEASH || dx < -PET_LEASH;
 
-				if (follows_owner_speed() && char_hspeed != 0.0)
+				if (char_hspeed != 0.0)
 				{
-					// OWNER_SPEED 宠物：1:1 跟主人速度（petspeed 任务奖励）。
+					// 2026-12-09 恢复 12-04 真机修复（撤销本轮盲从 MinMS cap 造成的恒低速）：
+					// 本端宠物默认 1:1 跟主人速度（attribute 多数为 0，不走 OWNER_SPEED 门）。
 					phobj.hspeed = char_hspeed;
-					flip = char_hspeed > 0; // 原生口径(MinMS:404)：向右跑→flip=true→镜像成朝右
+					flip = char_hspeed > 0;
 					set_stance(Stance::MOVE);
 				}
 				else if (outside_leash)
@@ -168,6 +180,19 @@ namespace ms
 		case Stance::HANG:
 			set_position(charpos.x(), charpos.y());
 			phobj.set_flag(PhysicsObject::Flag::NOGRAVITY);
+			// 2026-12-09 爬绳掉落修复：HANG 每帧贴主人坐标但从不重绑 foothold，
+			// 主人爬完绳切 STAND 时宠物 fh 还停留在下层平台 → 按旧地面判定掉落。
+			// 按当前 xy 取脚下最近平台重绑 fh + onground，切回 STAND 时站对平台。
+			{
+				const uint16_t ground_fh = physics.get_fht().foothold_underneath(
+					static_cast<int16_t>(charpos.x()), static_cast<int16_t>(charpos.y()),
+					std::numeric_limits<int16_t>::max());
+				if (ground_fh != 0)
+				{
+					phobj.fhid = ground_fh;
+					phobj.onground = true;
+				}
+			}
 			break;
 		case Stance::FLY:
 			if ((charpos - curpos).length() > PET_WARP_DIST)
@@ -245,6 +270,100 @@ namespace ms
 		act_duration = act_anim.total_delay();
 		act_elapsed = 0;
 		act_active = act_duration > 0;
+	}
+
+	// 2026-12-09 对齐 MinMS PetLook.cpp:83-96：这些移动命令是瞬移（跳过超距回退）。
+	static bool is_pet_teleport_command(uint8_t command)
+	{
+		switch (command)
+		{
+		case 3: case 4: case 7: case 8: case 9:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	void PetLook::queue_movement(const Movement& move)
+	{
+		// 远端宠物收到完整 movements 队列后逐帧回放（MinMS update_remote 前置）。
+		remote_moves.push(move);
+		remote_path_active = true;
+		if (remote_timer == 0)
+			remote_timer = 1;
+	}
+
+	void PetLook::apply_movement_target(const Movement& move)
+	{
+		// MinMS PetLook.cpp:485-519：相对坐标转绝对 + 超距回退到 last_good_pos + fh 更新。
+		Movement m = move;
+		if (m.type == Movement::RELATIVE)
+		{
+			const double tx = phobj.crnt_x() + static_cast<double>(m.xpos);
+			const double ty = phobj.crnt_y() + static_cast<double>(m.ypos);
+			m.xpos = static_cast<int16_t>(std::lround(tx));
+			m.ypos = static_cast<int16_t>(std::lround(ty));
+			m.type = Movement::ABSOLUTE;
+		}
+		const double dx = static_cast<double>(m.xpos) - phobj.crnt_x();
+		const double dy = static_cast<double>(m.ypos) - phobj.crnt_y();
+		const double dist = std::hypot(dx, dy);
+		const bool teleport = is_pet_teleport_command(m.command) || m.type == Movement::JUMPDOWN;
+		if (!teleport && dist > MAX_NORMAL_STEP)
+		{
+			m.xpos = last_good_pos.x();
+			m.ypos = last_good_pos.y();
+			m.type = Movement::ABSOLUTE;
+		}
+		else
+		{
+			last_good_pos = Point<int16_t>(m.xpos, m.ypos);
+		}
+		if (m.fh != 0)
+			phobj.fhid = static_cast<uint16_t>(m.fh);
+		lastmove = m;
+	}
+
+	void PetLook::snap_to_lastmove()
+	{
+		// MinMS PetLook.cpp:521-528：逐帧吸附到 lastmove 并清速度。
+		phobj.set_x(static_cast<double>(lastmove.xpos));
+		phobj.set_y(static_cast<double>(lastmove.ypos));
+		phobj.hspeed = 0.0;
+		phobj.vspeed = 0.0;
+		phobj.normalize();
+	}
+
+	void PetLook::update_remote(const Physics& physics, Point<int16_t> charpos, double char_hspeed)
+	{
+		// MinMS PetLook.cpp:530-560：无远端队列时走本地跟随；有队列则逐帧回放。
+		if (!remote_path_active)
+		{
+			update(physics, charpos, char_hspeed);
+			return;
+		}
+		if (remote_timer > 1)
+		{
+			--remote_timer;
+		}
+		else if (remote_timer == 1)
+		{
+			if (!remote_moves.empty())
+			{
+				Movement next = remote_moves.front();
+				remote_moves.pop();
+				apply_movement_target(next);
+			}
+			else
+			{
+				remote_timer = 0;
+				remote_path_active = false;
+			}
+		}
+		set_stance(lastmove.newstate);
+		snap_to_lastmove();
+		physics.get_fht().update_fh(phobj);
+		update_animation(char_hspeed);
 	}
 
 	void PetLook::set_position(int16_t x, int16_t y)

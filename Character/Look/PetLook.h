@@ -23,6 +23,9 @@
 #include "../../Template/EnumMap.h"
 
 #include "../../Gameplay/Physics/Physics.h"
+#include "../../Gameplay/Movement.h"   // 2026-12-09: 远端宠物移动回放
+
+#include <queue>
 
 namespace ms
 {
@@ -83,6 +86,11 @@ namespace ms
 		void set_position(int16_t xpos, int16_t ypos);
 		void set_stance(Stance stance);
 		void set_stance(uint8_t stancebyte);
+		// 2026-12-09 对齐 MinMS PetLook.cpp:485-560：远端宠物移动平滑回放。
+		void queue_movement(const Movement& move);            // 收一个移动帧入队
+		void apply_movement_target(const Movement& move);     // 相对转绝对 + 超距回退 + fh 更新
+		void snap_to_lastmove();                              // 逐帧吸附到 lastmove
+		void update_remote(const Physics& physics, Point<int16_t> charpos, double char_hspeed);
 		void set_name(const std::string& nm);
 		// 宠物说话：s9 PetChatHandler 广播 (cid, index, 0, act, text, balloon)；
 		// 气泡画在宠物自身上方而非主人（原生行为）。
@@ -132,6 +140,14 @@ namespace ms
 		uint16_t act_duration = 0;
 		uint16_t act_elapsed = 0;
 		bool act_active = false;
+
+		// 2026-12-09: 远端宠物移动回放状态（MinMS PetLook.cpp:485-560）。
+		static constexpr double MAX_NORMAL_STEP = 600.0; // 单次移动合法步长上限
+		Movement lastmove;
+		Point<int16_t> last_good_pos{ 0, 0 };
+		std::queue<Movement> remote_moves;
+		uint16_t remote_timer = 0;
+		bool remote_path_active = false;
 
 		EnumMap<Stance, Animation> animations;
 		PhysicsObject phobj;

@@ -1839,9 +1839,9 @@ namespace ms
 			recv.skip_byte();
 		if (movements.empty())
 			return;
-		const Movement& last = movements.back();
 		if (auto character = Stage::get().get_character(cid))
-			character->move_pet(slot, Point<int16_t>(last.xpos, last.ypos), last.newstate);
+			// 2026-12-09 对齐 MinMS：传完整 movements 队列逐帧回放，不再只取 last 瞬移。
+			character->move_pet_path(slot, movements);
 	}
 
 	void PetExceptionListHandler::handle(InPacket& recv) const

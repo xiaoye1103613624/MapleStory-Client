@@ -204,7 +204,9 @@ namespace ms
 				}
 
 				// 传主人真实 hspeed（不是 stance 速率），供宠物 OWNER_SPEED 与追速 cap。
-				pet.update(physics, get_position(), phobj.hspeed);
+				// 2026-12-09 对齐 MinMS：统一走 update_remote——无远端队列时内部回落本地跟随
+				// （PetLook.cpp:532-535），有队列时逐帧回放其他玩家的宠物移动（不再瞬移）。
+				pet.update_remote(physics, get_position(), phobj.hspeed);
 			}
 		}
 
@@ -561,6 +563,17 @@ namespace ms
 		pets[index].set_stance(stance);
 	}
 
+	void Char::move_pet_path(uint8_t index, const std::vector<Movement>& movements)
+	{
+		// 2026-12-09 对齐 MinMS：远端宠物收到完整移动队列，逐帧回放而非只取 last 瞬移。
+		if (index > 2 || movements.empty())
+			return;
+		if (pets[index].get_itemid() == 0)
+			return;
+		for (const Movement& move : movements)
+			pets[index].queue_movement(move);
+	}
+
 	void Char::rename_pet(uint8_t index, const std::string& name, bool name_tag)
 	{
 		if (index > 2)
@@ -656,8 +669,8 @@ namespace ms
 		if (index >= 3)
 			return empty;
 		return pets[index];
-	}
-
+	}
+
 	// 2026-12-06 非const重载：宠物拾取目标点需要可写。
 	PetLook& Char::get_pet(uint8_t index)
 	{

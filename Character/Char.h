@@ -23,6 +23,7 @@
 #include "Look/Afterimage.h"
 #include "Look/CharLook.h"
 #include "Look/PetLook.h"
+#include "../Gameplay/Movement.h"  // 2026-12-09: 远端宠物移动队列
 
 #include "../Graphics/EffectLayer.h"
 
@@ -145,8 +146,10 @@ namespace ms
 		void add_pet(uint8_t index, int32_t iid, const std::string& name, int32_t uniqueid, Point<int16_t> pos, uint8_t stance, int32_t fhid, bool nametag = false, bool balloon = false, uint16_t attribute = 0, uint8_t fullness = 100);
 		// Remove a pet with the specified index and reason
 		void remove_pet(uint8_t index, bool hunger);
-		// Update pet position/stance from MOVE_PET
+		// Update pet position/stance from MOVE_PET (单帧，PetCommand 用)
 		void move_pet(uint8_t index, Point<int16_t> pos, uint8_t stance);
+		// 2026-12-09: 远端宠物完整移动队列回放（MinMS OtherChar 语义）
+		void move_pet_path(uint8_t index, const std::vector<Movement>& movements);
 		// Rename pet nametag from PET_NAME_CHANGE
 		void rename_pet(uint8_t index, const std::string& name, bool name_tag = false); // 2026-12-01：tag 名牌开关
 		void play_pet_act(uint8_t index, int8_t act); // 2026-12-01：act 表情/动作 // 2026-12-01：tag 名牌开关
