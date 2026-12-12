@@ -126,9 +126,12 @@ namespace ms
 		// 2026-12-01 原生回购 UI 素材：192 Shop2.img/Shop2/repurchaseInfo（245×77）。
 		// resolve() 读独立 img（[] 不拆斜杠）；节点缺失时纹理无效 → 回退文字「回购」，绝不崩。
 		Texture repurchase_info;
-		// 2026-12-09："全部"用 OVERALL 按钮(TabBuy/disabled|enabled/0)原生双态，
-		// "回购"无原生精灵（orange-wz 实测 TabBuy/1..3=推荐/出售/购入），
-		// 保留 Text + PINK/GRAY 切换对齐原生粉色激活风格。
+		// 2026-12-09 083权威：tab 底板用 Basic.img/Tab3 9-slice（参照图粉/灰圆角按钮），
+		// 不再用无底板的 TabBuy/enabled 白字贴图。left/mid/right/fill × 未选(0)/选中(1)。
+		Texture tab_left[2], tab_mid[2], tab_right[2], tab_fill[2];
+		// 9-slice 绘制：左帽6 + 中列1px重复 + 右帽6，贴合参照图圆角按钮。
+		void draw_tab3(Point<int16_t> pos, int16_t w, bool selected) const;
+		// "回购"无原生精灵，保留 Text（激活 PINK / 未激活 MINESHAFT）。
 		Text tab_repurchase_label;
 		// 当前左栏数据源：false=原 NPC 货品（全部），true=回购列表。
 		bool buy_tab_repurchase;

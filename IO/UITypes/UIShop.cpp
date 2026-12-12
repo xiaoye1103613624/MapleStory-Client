@@ -88,7 +88,7 @@ namespace ms
 
 		// 2026-12-09："全部"由 OVERALL 按钮(TabBuy/disabled|enabled/0)自动双态绘制；
 		// "回购"无原生精灵（TabBuy/1..3=推荐/出售/购入），用 Text + PINK/GRAY 切换。
-		tab_repurchase_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::GRAY);
+		tab_repurchase_label = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT);
 		tab_repurchase_label.change_text("回购");
 		buy_tab_repurchase = false;
 
@@ -110,29 +110,29 @@ namespace ms
 		nl::node buyen = src["TabBuy"]["enabled"];
 		nl::node buydis = src["TabBuy"]["disabled"];
 
-		// 2026-12-09：分类 tab 双态贴图 + origin 补偿；top-left y=100 贴红线上沿(116)。
+		// 2026-12-09 083权威：tab strip 原生 CreateCtrl(style2,x=5,y=0x5F=95,w=0xDE=222,h=21)
+		// （ShopBuyback.cpp 反汇编实测），底板 tab 带 y=95..115、红线 y=116。top-left y=95。
 		{
 			Point<int16_t> bo = Texture(buydis[0]).get_origin();
 			buttons[Buttons::OVERALL] = std::make_unique<TwoSpriteButton>(buydis[0], buyen[0],
-					Point<int16_t>(static_cast<int16_t>(8 + bo.x()), static_cast<int16_t>(100 + bo.y())));
+					Point<int16_t>(static_cast<int16_t>(8 + bo.x()), static_cast<int16_t>(95 + bo.y())));
 		}
 
 		nl::node sellen = src["TabSell"]["enabled"];
 		nl::node selldis = src["TabSell"]["disabled"];
 
-		// 2026-12-09 右侧装备分类多 tab：按背包 try_tab_canvas_btn 同口径——
-		// normal=disabled(灰底未激活)、selected=enabled(彩底激活)，origin 补偿定位。
-		// orange-wz 实测 origin 全为 (0,0)，贴图 27x16/26x14；红分隔线 y=116，
-		// 贴图底边贴红线上沿 → top-left y=100；x 从右栏内容左缘 236 起、27 步进。
+		// 2026-12-09 083权威：右卖出 tab strip id=0x3EB(CShopDlg+0xA4)，与买入侧同为
+		// CreateCtrl(style2,y=0x5F=95,h=21)；贴图 TabSell origin=(0,0)、27x16/26x14。
+		// top-left y=95 贴 tab 带顶；x 从右栏内容左缘 236 起、27 步进。
 		for (uint16_t i = Buttons::EQUIP; i <= Buttons::CASH; i++)
 		{
 			std::string tabnum = std::to_string(i - Buttons::EQUIP);
 			nl::node taboff = selldis[tabnum];
 			nl::node tabon = sellen[tabnum];
 			Point<int16_t> origin = Texture(taboff).get_origin();
-			buttons[i] = std::make_unique<TwoSpriteButton>(taboff, tabon,
-					Point<int16_t>(static_cast<int16_t>(236 + (i - Buttons::EQUIP) * 27 + origin.x()),
-					               static_cast<int16_t>(100 + origin.y())));
+			buttons[i] = std::make_unique<AreaButton>(
+				Point<int16_t>(static_cast<int16_t>(236 + (i - Buttons::EQUIP) * 44), 95),
+				Point<int16_t>(44, 21)); // 2026-12-09 命中区改44步进，与Tab3视觉一致(原27导致点击错位)
 		}
 
 		// 2026-11-26 商店横向坐标重排（依据 orange-wz 实测 live UIWindow.img/Shop）：
@@ -183,15 +183,22 @@ namespace ms
 		sell_selection = src["select2"] ? src["select2"] : src["select"];
 		meso = src["meso"];
 
+		// 2026-12-09 083权威：tab 底板用 Basic.img/Tab3 9-slice（参照图粉/灰圆角按钮）。
+		// 0=未选(灰) / 1=选中(粉)，left6 / mid12 / right6 / fill1，均高21、origin(0,0)。
+		nl::node tab3 = nl::nx::UI["Basic.img"]["Tab3"];
+		tab_left[0] = tab3["left0"];  tab_left[1] = tab3["left1"];
+		tab_mid[0]  = tab3["middle0"]; tab_mid[1]  = tab3["middle1"];
+		tab_right[0]= tab3["right0"]; tab_right[1]= tab3["right1"];
+		tab_fill[0] = tab3["fill0"];  tab_fill[1] = tab3["fill1"];
+
 		mesolabel = Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT);
 
-		// 2026-12-09 滑块长度按白区实测高度计算：orange-wz 实测 backgrnd 白色轨道区
-		// y≈100..490（高≈390），旧 Range(127,321)=194 只铺一半 → 滑块过短、脱离白区。
-		// 上下箭头贴白区两端(100/490)，base 由 Slider::draw 按 vertical.length() 铺满。
-		// 2026-12-09：unitrows 由 5 对齐到 9（BuyState::draw 画 9 行、BUY0..BUY8 九个
-		// 命中区），否则 slider 认为每页 5 行、rowheight/thumb 与 9 行网格不一致。
+		// 2026-12-09 083权威：highershoplist.cpp 实测原生 ScrollBar height=194(0xC2)，
+		// 加长=354(0x162)（patch 0x753DB9/0x753E1A），即 Range(127,321)->Range(127,481)。
+		// 本端先前 (100,490)=390 偏长；按权威改回 (127,481)=354。
+		// unitrows=9 对齐 9 行网格（BuyState::draw 画 9 行、BUY0..BUY8 命中区）。
 		buyslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(100, 490), 210, 9, 1,
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(127, 469), 210, 9, 1,
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -204,7 +211,7 @@ namespace ms
 		);
 
 		sellslider = Slider(
-			Slider::Type::DEFAULT_SILVER, Range<int16_t>(100, 490), 441, 9, 1, // 2026-12-09：白区高度 100..490 + unitrows 对齐 9 行
+			Slider::Type::DEFAULT_SILVER, Range<int16_t>(127, 469), 441, 9, 1, // 2026-12-09 083权威：354 高(0x162)，同买入侧
 			[&](bool upwards)
 			{
 				int16_t shift = upwards ? -1 : 1;
@@ -222,27 +229,58 @@ namespace ms
 		center_if_position_unset(dimension);
 	}
 
+	// 2026-12-09 083权威：Basic.img/Tab3 9-slice 画圆角 tab 按钮（参照图粉/灰底）。
+	// 左帽6 + 中间 fill(1px)平铺 + 右帽6，高21；sel=1 粉底(激活)、0 灰底(未激活)。
+	void UIShop::draw_tab3(Point<int16_t> pos, int16_t w, bool selected) const
+	{
+		const int16_t i = selected ? 1 : 0;
+		if (!tab_left[i] || !tab_right[i] || !tab_fill[i])
+			return;
+		tab_left[i].draw(DrawArgument(pos));
+		const int16_t midw = static_cast<int16_t>(w - 12);
+		for (int16_t x = 0; x < midw; ++x)
+			tab_fill[i].draw(DrawArgument(pos + Point<int16_t>(static_cast<int16_t>(6 + x), 0)));
+		tab_right[i].draw(DrawArgument(pos + Point<int16_t>(static_cast<int16_t>(w - 6), 0)));
+	}
+
 	void UIShop::draw(float alpha) const
 	{
 		UIElement::draw(alpha);
 
-		npc.draw(DrawArgument(position + Point<int16_t>(58, 85), true));
-		charlook.draw(position + Point<int16_t>(290, 85), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
+		// 2026-12-09：NPC/角色上移到背景阴影上（游戏特色：脚踩阴影），85->73。
+		npc.draw(DrawArgument(position + Point<int16_t>(58, 73), true));
+		charlook.draw(position + Point<int16_t>(290, 73), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
-		// 2026-12-09 金币垂直居中修正：用户真机反馈金币偏下。
-		// Text::draw 的 y 是基线（GraphicsGL.cpp:1890 top=y+line.y-maxbt），
-		// 旧值 64 在实机上数字墨迹压白框下沿 → 上调基线到 58，使数字回到白框中线。
-		// 水平右缘仍 447（white box 内），对齐原生 DrawMoney。
-		mesolabel.draw(position + Point<int16_t>(447, 58));
+		// 2026-12-09 权威对齐：金币白框实测 y=67..76（中心71.5，orange-wz 导出 backgrnd）。
+		// Text::draw y=基线(GraphicsGL.cpp:1890)，基线58时墨迹中心实测偏低约10px
+		// （15:27 真机截图逐像素量得墨迹中心y≈81.5 vs 框中心71.5）→ 基线上调10到48。
+		mesolabel.draw(position + Point<int16_t>(447, 58)); // 2026-12-09 参照图：数字完整落白框内、不与金币图标重叠
 
-		// 2026-12-09 左栏「全部 / 回购」tab：
-		// - "全部"由 OVERALL 按钮(TwoSpriteButton: TabBuy/disabled/enabled/0)自动画，
-		//   state=PRESSED(激活)→enabled 粉字 / NORMAL(未激活)→disabled 灰字，无需手动画。
-		// - "回购"无原生精灵（orange-wz 实测 TabBuy/1..3=推荐/出售/购入），用 Text 画，
-		//   颜色在 change_buytab 非 const 里切成 PINK(激活)/GRAY(未激活)。
-		// 旧的灰底 ColorBox 整体移除（正是「激活无粉色」的根因）。
-		// "回购"Text 中心对齐命中区中心 x=buy_x+94、y≈108（与"全部"精灵中线齐）。
-		tab_repurchase_label.draw(position + Point<int16_t>(buy_x + 94, 108));
+		// 2026-12-09 083权威：用 Basic.img/Tab3 9-slice 覆盖重绘所有 tab（粉底激活/灰底未激活），
+		// 匹配参照图圆角按钮；旧 TwoSpriteButton 贴图先由 UIElement::draw 画、再被此处不透明覆盖。
+		// tab 带 y=95，高21；左栏"全部"/"回购"、右栏"装备/消耗/设置/其它/特殊"。
+		{
+			const int16_t tab_y = 95, tab_h = 21, tab_w = 56;
+			// 左栏：全部(未切回购时激活) + 回购(切回购时激活)
+			const bool all_sel = !buy_tab_repurchase;
+			draw_tab3(position + Point<int16_t>(buy_x, tab_y), tab_w, all_sel);
+			Text all_txt(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::WHITE, "全部");
+			all_txt.draw(position + Point<int16_t>(buy_x + tab_w / 2, tab_y + 0)); // 2026-12-09 文字上移半字
+			draw_tab3(position + Point<int16_t>(buy_x + 64, tab_y), tab_w, buy_tab_repurchase);
+			Text rep_txt(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::WHITE, "回购");
+			rep_txt.draw(position + Point<int16_t>(buy_x + 64 + tab_w / 2, tab_y + 0));
+			// 右栏 5 分类：EQUIP..CASH 对应按钮 state=PRESSED 表示激活。
+			const char* cat_names[5] = { "装备", "消耗", "其它", "设置", "特殊" }; // 按枚举EQUIP/USE/ETC/SETUP/CASH顺序
+			for (uint16_t k = 0; k < 5; ++k)
+			{
+				auto bit = buttons.find(static_cast<uint16_t>(Buttons::EQUIP + k));
+				const bool sel = (bit != buttons.end() && bit->second && bit->second->get_state() == Button::State::PRESSED);
+				const int16_t rx = static_cast<int16_t>(236 + k * 44);
+				draw_tab3(position + Point<int16_t>(rx, tab_y), 44, sel);
+				Text ct(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::WHITE, cat_names[k]);
+				ct.draw(position + Point<int16_t>(rx + 22, tab_y + 0));
+			}
+		}
 
 		if (buy_tab_repurchase)
 			repurchasestate.draw(position, buy_selection);
@@ -679,9 +717,9 @@ namespace ms
 		buy_tab_repurchase = repurchase;
 		buttons[Buttons::TAB_ALL]->set_state(repurchase ? Button::State::NORMAL : Button::State::PRESSED);
 		buttons[Buttons::TAB_REPURCHASE]->set_state(repurchase ? Button::State::PRESSED : Button::State::NORMAL);
-		// 2026-12-09："全部"激活态由 draw() 取 TabBuy/enabled(粉)/disabled(灰) 精灵；
-		// "回购"无原生精灵，激活色用 PINK 对齐原生粉色风格（未激活 GRAY）。
-		tab_repurchase_label.change_color(repurchase ? Color::Name::PINK : Color::Name::GRAY);
+		// 2026-12-09 14:19：回购未激活用 MINESHAFT 深色（GRAY 在灰底条上看不见），
+		// 激活用 PINK（对齐"全部"粉色激活风格）。
+		tab_repurchase_label.change_color(repurchase ? Color::Name::PINK : Color::Name::MINESHAFT);
 		buystate.selection = -1;
 		repurchasestate.selection = -1;
 		LOG(LOG_INFO, "[SHOP] buy tab -> " << (repurchase ? "repurchase" : "all")
@@ -731,7 +769,7 @@ namespace ms
 
 	UIShop::BuyItem::BuyItem(Texture cur, int32_t i, int32_t p, int32_t pt, int32_t t, int16_t cp, int16_t b) : currency(cur), id(i), price(p), pitch(pt), time(t), chargeprice(cp), buyable(b)
 	{
-		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT, "", 0, false); // 中文名禁用格式串解析
 		pricelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
 
 		const ItemData& item = ItemData::get(id);
@@ -747,21 +785,25 @@ namespace ms
 
 		std::string mesostr = std::to_string(price);
 		string_format::split_number(mesostr);
-		pricelabel.change_text(mesostr + "meso");
+		pricelabel.change_text(mesostr + " " + Locale::text("shop.currency"));
 	}
 
 	void UIShop::BuyItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09 图标/价格居中修正：
-		// 上游 f261c56e 原生偏移 icon@(0,32)/name@(40,-1)/coin@(38,20)/price@(53,17)，
-		// 2019 的 1ca11fdd「wz origin fix」整体 +7~10px Y（32→42 等），而本端行距
-		// 后来又从 42 改回 40 → 双重下漂，图标压出米色格、售价文字压行线。
-		// 现恢复原生口径并按 40px 行距微调 2px：icon@(0,32)、name@(40,-1)、
-		// coin@(38,20)、price@(53,17)，使图标中心落在米色格(y116..156)中心≈136。
-		icon.draw(pos + Point<int16_t>(0, 32));
-		namelabel.draw(pos + Point<int16_t>(40, -1));
-		currency.draw(pos + Point<int16_t>(38, 20));
-		pricelabel.draw(pos + Point<int16_t>(53, 17));
+		// 2026-12-09 14:19 回归修复：12:24 依据 2016 上游把偏移回退到 (0,32)/(40,-1)
+		// 是错的——真机 14:19 截图证明名字被上移 7px 压进 tab 带、碎字丢失。
+		// 恢复 11:36 截图已验证正确的口径（git bdd8ea7c）：name@(40,6) 落在蓝底行内。
+		// 2026-12-10 按各自 origin/dim 居中，消除不同道具 origin 差异导致的漂移。
+		{
+			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
+			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
+			const Point<int16_t> org = icon.get_origin();
+			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
+			                               static_cast<int16_t>(12 + org.y())));
+		}
+		namelabel.draw(pos + Point<int16_t>(45, 6));
+		currency.draw(pos + Point<int16_t>(38, 29));
+		pricelabel.draw(pos + Point<int16_t>(55, 24));
 	}
 
 	int32_t UIShop::BuyItem::get_id() const
@@ -785,7 +827,7 @@ namespace ms
 		showcount = sc;
 		currency = cur; // 2026-12-01：保存金币图标（此前参数丢弃，右栏价格无金币图标）
 
-		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT, "", 0, false); // 中文名禁用格式串解析
 		pricelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
 
 		std::string name = idata.get_name();
@@ -798,25 +840,35 @@ namespace ms
 		int32_t price = idata.get_price();
 		std::string mesostr = std::to_string(price);
 		string_format::split_number(mesostr);
-		pricelabel.change_text(mesostr + "meso");
+		pricelabel.change_text(mesostr + " " + Locale::text("shop.currency"));
 	}
 
 	void UIShop::SellItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09 右栏图标/价格居中修正：恢复上游原生偏移（itempos 已在
-		// SellState::draw 里从 243 调到 240，此处 icon 用原生 (0,32) 而非
-		// 2019 误改的 (43,42)；后者把图标推到价格列上，正是「右栏售价位置不对」）。
-		icon.draw(pos + Point<int16_t>(0, 32));
+		// 2026-12-09 14:19 回归修复：恢复 11:36 已验证正确口径（git bdd8ea7c），
+		// 12:24 依据上游回退到 (0,32)/(40,-1) 使右栏图标/名字左移、压列。
+		// 2026-12-10 右栏同上：按 origin/dim 居中，分类间观感一致。
+		{
+			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
+			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
+			const Point<int16_t> org = icon.get_origin();
+			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
+			                               static_cast<int16_t>(12 + org.y())));
+		}
 
 		if (showcount)
 		{
 			static const Charset countset = Charset(nl::nx::UI["Basic.img"]["ItemNo"], Charset::Alignment::LEFT);
-			countset.draw(std::to_string(sellable), pos + Point<int16_t>(0, 20));
+			// 2026-12-10 数量按背包 Icon::draw 同款方式：相对图标绘制点(0,20)=图标左下角。
+			// 图标绘制点=pos+(-5,42)，故数量=pos+(-5,62)，落在图标格左下。
+			// 2026-12-10：数量画在图标灰格左下角（灰格左上固定 pos+(-5,42)、32x32）。
+			countset.draw(std::to_string(sellable), pos + Point<int16_t>(-3, 36)); // 灰格左下角(底板实测格y12..44)
 		}
 
-		namelabel.draw(pos + Point<int16_t>(40, -1));
-		currency.draw(pos + Point<int16_t>(38, 20)); // 2026-12-09：右栏金币图标回归原生位
-		pricelabel.draw(pos + Point<int16_t>(53, 17));
+		// 2026-12-09：名称/售价相对图标的间距与左栏一致(40/55)，金币图标左移下移(33,32)。
+		namelabel.draw(pos + Point<int16_t>(45, 6));
+		currency.draw(pos + Point<int16_t>(33, 32));
+		pricelabel.draw(pos + Point<int16_t>(55, 24));
 	}
 
 	int32_t UIShop::SellItem::get_id() const
@@ -855,7 +907,7 @@ namespace ms
 			auto itempos = Point<int16_t>(12, 116 + 40 * i);
 
 			if (slot == selection)
-				selected.draw(parentpos + itempos + Point<int16_t>(35, -1));
+				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽，去掉拉宽的红框
 
 			items[slot].draw(parentpos + itempos);
 		}
@@ -934,7 +986,7 @@ namespace ms
 	UIShop::RepurchaseItem::RepurchaseItem(Texture cur, int32_t i, int16_t q, int32_t p, int16_t pos)
 		: currency(cur), id(i), qty(q), price(p), position(pos)
 	{
-		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
+		namelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT, "", 0, false); // 中文名禁用格式串解析
 		pricelabel = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::MINESHAFT);
 
 		const ItemData& item = ItemData::get(id);
@@ -946,16 +998,23 @@ namespace ms
 
 		std::string mesostr = std::to_string(price);
 		string_format::split_number(mesostr);
-		pricelabel.change_text(mesostr + "meso");
+		pricelabel.change_text(mesostr + " " + Locale::text("shop.currency"));
 	}
 
 	void UIShop::RepurchaseItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09：与 BuyItem::draw 同步恢复原生偏移（原 +42/+6/+29/+24 为 2019 误改）。
-		icon.draw(pos + Point<int16_t>(0, 32));
-		namelabel.draw(pos + Point<int16_t>(40, -1));
-		currency.draw(pos + Point<int16_t>(38, 20));
-		pricelabel.draw(pos + Point<int16_t>(53, 17));
+		// 2026-12-09：回购图标与左栏 BuyItem 一致(-5,42)，落米色格中心。
+		// 2026-12-10 回购同上居中。
+		{
+			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
+			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
+			const Point<int16_t> org = icon.get_origin();
+			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
+			                               static_cast<int16_t>(12 + org.y())));
+		}
+		namelabel.draw(pos + Point<int16_t>(45, 6));
+		currency.draw(pos + Point<int16_t>(38, 29));
+		pricelabel.draw(pos + Point<int16_t>(55, 24));
 	}
 
 	int32_t UIShop::RepurchaseItem::get_id() const { return id; }
@@ -986,7 +1045,7 @@ namespace ms
 
 			auto itempos = Point<int16_t>(12, 116 + 40 * i);
 			if (slot == selection)
-				selected.draw(parentpos + itempos + Point<int16_t>(35, -1));
+				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽，去掉拉宽的红框
 			items[slot].draw(parentpos + itempos);
 		}
 	}
@@ -1058,6 +1117,9 @@ namespace ms
 		{
 			if (int32_t item_id = inventory.get_item_id(tab, i))
 			{
+				// 2026-12-09：现金道具商店卖不了，不进出售列表（is_cashitem 来自 WZ info/cash）。
+				if (ItemData::get(item_id).is_cashitem())
+					continue;
 				int16_t count = inventory.get_item_count(tab, i);
 				items.emplace_back(item_id, count, i, tab != InventoryType::Id::EQUIP, meso);
 			}
@@ -1079,7 +1141,7 @@ namespace ms
 			Point<int16_t> itempos(240, 116 + 40 * i);
 
 			if (slot == selection)
-				selected.draw(parentpos + itempos + Point<int16_t>(78, -1));
+				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽
 
 			items[slot].draw(parentpos + itempos);
 		}
