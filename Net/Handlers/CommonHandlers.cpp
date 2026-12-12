@@ -17,6 +17,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "CommonHandlers.h"
 
+#include <algorithm>
+
 #include "../Packets/CommonPackets.h"
 
 #include "../../IO/UI.h"
@@ -519,27 +521,57 @@ namespace ms
 			BeautyState::mark_opened();
 			return;
 		}
-		if (resp != 1 || recv.available() < 43) return;
+		if (resp != 1 || recv.available() < 2) return;
 		const int32_t unlocked = recv.read_byte();
-		std::array<int32_t, 6> hair{}, face{}, skin{};
-		std::array<bool, 6> hs{}, fs{}, ss{};
-		for (int i = 0; i < 6; ++i) hair[i] = recv.read_int();
-		for (int i = 0; i < 6; ++i) face[i] = recv.read_int();
-		for (int i = 0; i < 6; ++i) skin[i] = recv.read_int();
-		for (int i = 0; i < 6; ++i) hs[i] = recv.read_byte() != 0;
-		for (int i = 0; i < 6; ++i) fs[i] = recv.read_byte() != 0;
-		for (int i = 0; i < 6; ++i) ss[i] = recv.read_byte() != 0;
-		// 跳过 rows 明细（每 row: byte type,slot,gender + 10×int = 43 字节）
+		// 服务端动态容量（BeautyConfig，默认60/硬上限60）。客户端硬上限 MAX_SLOTS=60，
+		// 缩容兼容：只取 min(服务端count, MAX_SLOTS)，超出的元素跳过不读，避免字节错位/越界。
+		std::array<int32_t, BeautyState::MAX_SLOTS> hair{}, face{}, skin{};
+		std::array<bool, BeautyState::MAX_SLOTS> hs{}, fs{}, ss{};
+		auto read_int_array = [&recv](std::array<int32_t, BeautyState::MAX_SLOTS>& dst) -> int32_t {
+			if (recv.available() < 1) return 0;
+			const int32_t count = recv.read_byte();
+			const int32_t take = std::max(0, std::min<int32_t>(count, BeautyState::MAX_SLOTS));
+			for (int i = 0; i < take && recv.available() >= 4; ++i) dst[i] = recv.read_int();
+			for (int i = take; i < count && recv.available() >= 4; ++i) (void)recv.read_int(); // 跳过超出本地上限的
+			return count;
+		};
+		// hair / face / skin id 数组（各带 1 字节 count）；三数组 count 恒相同 = 服务端容量。
+		const int32_t capacity = read_int_array(hair);
+		(void)read_int_array(face);
+		(void)read_int_array(skin);
+		// saved 标志数组（各带 1 字节 count）
+		{
+			if (recv.available() < 1) return;
+			const int32_t count = recv.read_byte();
+			const int32_t take = std::max(0, std::min<int32_t>(count, BeautyState::MAX_SLOTS));
+			for (int i = 0; i < take && recv.available() >= 1; ++i) hs[i] = recv.read_byte() != 0;
+			for (int i = take; i < count && recv.available() >= 1; ++i) (void)recv.read_byte();
+		}
+		{
+			if (recv.available() < 1) return;
+			const int32_t count = recv.read_byte();
+			const int32_t take = std::max(0, std::min<int32_t>(count, BeautyState::MAX_SLOTS));
+			for (int i = 0; i < take && recv.available() >= 1; ++i) fs[i] = recv.read_byte() != 0;
+			for (int i = take; i < count && recv.available() >= 1; ++i) (void)recv.read_byte();
+		}
+		{
+			if (recv.available() < 1) return;
+			const int32_t count = recv.read_byte();
+			const int32_t take = std::max(0, std::min<int32_t>(count, BeautyState::MAX_SLOTS));
+			for (int i = 0; i < take && recv.available() >= 1; ++i) ss[i] = recv.read_byte() != 0;
+			for (int i = take; i < count && recv.available() >= 1; ++i) (void)recv.read_byte();
+		}
+		// rows 明细（每 row: byte type,slot,gender + 10×int = 43 字节）；当前 UI 用上面的数组即可，
+		// 这里跳过但保留解析以防后续扩展。
 		if (recv.available() >= 1)
 		{
 			const int rows = recv.read_byte();
 			for (int r = 0; r < rows && recv.available() >= 43; ++r)
 			{
-				recv.skip(3);          // type, slot, gender
-				for (int f = 0; f < 10; ++f) recv.read_int();
+				recv.skip(43);
 			}
 		}
-		BeautyState::apply(unlocked, hair, face, skin, hs, fs, ss);
-		LOG(LOG_INFO, "[Beauty] data unlocked=" << unlocked);
+		BeautyState::apply(unlocked, capacity, hair, face, skin, hs, fs, ss);
+		LOG(LOG_INFO, "[Beauty] data unlocked=" << unlocked << " capacity=" << capacity);
 	}
 }

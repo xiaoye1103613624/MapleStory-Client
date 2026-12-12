@@ -46,6 +46,7 @@
 #include "UIStorage.h"
 #include "UITrade.h"
 #include "../../Net/Packets/CashItemPackets.h"
+#include "../../Net/Packets/BeautyPackets.h" // 2026-12-11 item-hook: 5920000 -> BeautyUnlockPacket
 #include "../../Net/Packets/CashShopPackets.h"
 #include "../../Net/Packets/MakerPackets.h"
 #include "../../Net/Packets/SolomonPackets.h"
@@ -1098,6 +1099,15 @@ namespace ms
 							UIAnvilDialog::ensure_open(slot);
 							LOG(LOG_INFO, "UIItemInventory: fuse anvil dblclick id=" << item_id
 								<< " cashSlot=" << slot);
+							break;
+						}
+						// 2026-12-11 item-hook (plan A): 5920000 beauty unlock item.
+						// Doc: consume item -> SendUnlockSlot(pos) [0x174][4][pos]; swallow native USE_CASH_ITEM.
+						if (item_id == 5920000)
+						{
+							LOG(LOG_INFO, "UIItemInventory: beauty unlock dblclick id=" << item_id
+								<< " cashSlot=" << slot);
+							BeautyUnlockPacket(static_cast<int16_t>(slot)).dispatch();
 							break;
 						}
 						// UI_004 强化族：双击魔方/印章/石净化等道具 → 通用强化壳 UIEnhance。

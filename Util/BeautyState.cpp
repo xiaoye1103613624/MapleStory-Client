@@ -3,6 +3,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "BeautyState.h"
 
+#include <algorithm>
+
 namespace ms
 {
 	namespace BeautyState
@@ -10,18 +12,21 @@ namespace ms
 		namespace
 		{
 			int32_t g_unlocked = 0;
-			std::array<Slot, 6> g_hair, g_face, g_skin;
+			int32_t g_capacity = 0;
+			std::array<Slot, MAX_SLOTS> g_hair, g_face, g_skin;
 			bool g_data = false;
 		}
 
-		void apply(int32_t unlocked,
-			const std::array<int32_t, 6>& hair, const std::array<int32_t, 6>& face,
-			const std::array<int32_t, 6>& skin,
-			const std::array<bool, 6>& hairSaved, const std::array<bool, 6>& faceSaved,
-			const std::array<bool, 6>& skinSaved)
+		void apply(int32_t unlocked, int32_t capacity,
+			const std::array<int32_t, MAX_SLOTS>& hair, const std::array<int32_t, MAX_SLOTS>& face,
+			const std::array<int32_t, MAX_SLOTS>& skin,
+			const std::array<bool, MAX_SLOTS>& hairSaved, const std::array<bool, MAX_SLOTS>& faceSaved,
+			const std::array<bool, MAX_SLOTS>& skinSaved)
 		{
 			g_unlocked = unlocked;
-			for (int i = 0; i < 6; ++i)
+			// 容量夹到 [0,MAX_SLOTS]：服务端缩容时只取到新上限，超出槽不落地，不越界。
+			g_capacity = std::max(0, std::min<int32_t>(capacity, MAX_SLOTS));
+			for (int i = 0; i < MAX_SLOTS; ++i)
 			{
 				g_hair[i] = { hair[i], hairSaved[i] };
 				g_face[i] = { face[i], faceSaved[i] };
@@ -31,6 +36,7 @@ namespace ms
 		}
 
 		int32_t unlocked() { return g_unlocked; }
+		int32_t capacity() { return g_capacity; }
 		const Slot& slot(int32_t tab, int32_t index)
 		{
 			if (tab == 0) return g_hair[index];
