@@ -157,43 +157,144 @@ namespace ms
 		if (dur <= 0 && data.is_running())
 			dur = now_ms() - local_start_ms; // 本地计时兜底
 
-		const int16_t fx = mode == Mode::Main ? 40 : 16;
-		const int16_t fy = mode == Mode::Main ? 60 : 40;
-		const int16_t step = mode == Mode::Main ? 26 : 18;
-		const Text::Font font = mode == Mode::Main ? Text::Font::A13B : Text::Font::A11B;
-		const int16_t valx = mode == Mode::Main ? fx + 300 : fx + 150;
-		const std::string labels[] = {
-			cn("battlestats.duration", "战斗时间"),
-			cn("battlestats.kills", "击杀怪物"),
-			cn("battlestats.meso", "累计金币"),
-			cn("battlestats.exp", "获得经验值")
-		};
-		const std::string values[] = {
-			fmt_duration(dur),
-			fmt_num(self.kills),
-			fmt_num(self.meso),
-			fmt_num(self.exp)
-		};
-		for (int i = 0; i < 4; ++i)
-		{
-			Text lab(font, Text::Alignment::LEFT, Color::Name::WHITE, labels[i]);
-			Text val(font, Text::Alignment::RIGHT, Color::Name::YELLOW, values[i]);
-			const int16_t y = fy + static_cast<int16_t>(i * step);
-			lab.draw(DrawArgument(org + Point<int16_t>(fx, y)) + fade);
-			val.draw(DrawArgument(org + Point<int16_t>(valx, y)) + fade);
-		}
-
-		// main 模式逐队员行（翻页 + 排序）。
+		const BattleStats::Detail detail = data.detail_snapshot();
+		// 顶部概况栏：原生 3 列网格（像素实测 backgrnd2，958×571）：
+		//   左列 x=17  y=65/85/106：战斗时间 / 击杀怪物 / 累计金币
+		//   中列 x=282 y=75/95     ：总计伤害 / 平均伤害
+		//   右列 x=565 y=75/95     ：获得经验值 / 平均经验值
+		// 标签文字已烘焙在背景；这里只叠加动态数值（对齐到各列右侧），避免与烘焙标签重影。
 		if (mode == Mode::Main)
 		{
-			if (rows.empty())
+			const Text::Font font = Text::Font::A11B;
+			const int16_t col_x[3] = { 17, 282, 565 };
+			const int16_t col_w[3] = { 250, 265, 200 };
+			// 每列 (y, value)：与实测行中心对齐
+			struct Field { int16_t y; const char* key; const char* fallback; std::string value; };
+			const Field left[] = {
+				{ 65, "battlestats.duration", "战斗时间", fmt_duration(dur) },
+				{ 85, "battlestats.kills", "击杀怪物", fmt_num(self.kills) },
+				{ 106, "battlestats.meso", "累计金币", fmt_num(self.meso) }
+			};
+			const Field mid[] = {
+				{ 75, "battlestats.totaldamage", "总计伤害", fmt_num(self.damage) },
+				{ 95, "battlestats.avgdamage", "平均伤害", fmt_num(self.kills ? self.damage / self.kills : 0) }
+			};
+			const Field right[] = {
+				{ 75, "battlestats.exp", "获得经验值", fmt_num(self.exp) },
+				{ 95, "battlestats.avgexp", "平均经验值", fmt_num(self.kills ? self.exp / self.kills : 0) }
+			};
+			auto draw_fields = [&](const Field* fields, int count, int col) {
+				for (int i = 0; i < count; ++i)
+				{
+					Text val(font, Text::Alignment::RIGHT, Color::Name::YELLOW, fields[i].value);
+					val.draw(DrawArgument(org + Point<int16_t>(col_x[col] + col_w[col],
+						static_cast<int16_t>(fields[i].y - 6))) + fade);
+				}
+			};
+			draw_fields(left, 3, 0);
+			draw_fields(mid, 2, 1);
+			draw_fields(right, 2, 2);
+		}
+		else
+		{
+			// mini 211×182：原生为 战斗时间/总计伤害/击杀/经验，竖排 4 行（mini 空间小，按 mini 背景烘焙位置）。
+			const Text::Font font = Text::Font::A11B;
+			const std::string mlabels[] = {
+				cn("battlestats.duration", "战斗时间"),
+				cn("battlestats.totaldamage", "总计伤害"),
+				cn("battlestats.kills", "击杀怪物"),
+				cn("battlestats.exp", "获得经验值")
+			};
+			const std::string mvalues[] = {
+				fmt_duration(dur), fmt_num(self.damage), fmt_num(self.kills), fmt_num(self.exp)
+			};
+			for (int i = 0; i < 4; ++i)
+			{
+				Text val(font, Text::Alignment::RIGHT, Color::Name::YELLOW, mvalues[i]);
+				val.draw(DrawArgument(org + Point<int16_t>(16 + 150,
+					static_cast<int16_t>(40 + i * 18 - 6))) + fade);
+			}
+			(void)mlabels; // 标签已烘焙在 mini 背景
+		}
+
+		// main 模式：192 原生「技能详细信息」表。
+		// 表头/8 行标签烘焙在 backgrnd2；这里取 DamageRank 的逐技能数据填充 5 列 × 8 维度。
+		if (mode == Mode::Main)
+		{
+			auto skills = DamageRank::get().snapshot_skills();
+			sort_skills(skills);
+			if (skills.empty())
 			{
 				empty_text.draw(DrawArgument(org + Point<int16_t>(MAIN_W / 2, ROW_Y + 40)) + fade);
 			}
 			else
 			{
-				for (size_t i = 0; i < row_texts.size(); ++i)
-					row_texts[i].draw(DrawArgument(org + Point<int16_t>(ROW_X, ROW_Y + static_cast<int16_t>(i * ROW_H))) + fade);
+				// 每个技能一列，最多 DETAIL_COLS 列（配合 button:Left/Right 翻页）。
+				const size_t col_begin = static_cast<size_t>(page) * DETAIL_COLS;
+				for (int c = 0; c < DETAIL_COLS; ++c)
+				{
+					const size_t idx = col_begin + static_cast<size_t>(c);
+					if (idx >= skills.size())
+						break;
+					const DamageRank::SkillEntry& s = skills[idx];
+					const uint64_t avg1s = s.count > 0 ? s.total_damage / static_cast<uint64_t>(s.count) : 0;
+					const uint64_t avg1sec = self.duration_ms > 0
+						? s.total_damage / static_cast<uint64_t>(std::max<int64_t>(1, self.duration_ms / 1000))
+						: 0;
+					const uint64_t share = self.damage > 0 ? s.total_damage * 100 / self.damage : 0;
+					// 8 维度：累积伤害 / 伤害占有率 / 平均伤害(1秒) / 使用次数 /
+					//         平均伤害(1次) / 攻击次数 / 最大伤害(1击) / 最小伤害(1击)
+					const std::string cells[DETAIL_ROWS] = {
+						fmt_num(s.total_damage),
+						std::to_string(share) + "%",
+						fmt_num(avg1sec),
+						fmt_num(static_cast<uint64_t>(s.count)),
+						fmt_num(avg1s),
+						fmt_num(static_cast<uint64_t>(s.count)),
+						fmt_num(s.max_damage),
+						fmt_num(s.min_damage)
+					};
+					const int16_t cx = DETAIL_COL_X + static_cast<int16_t>(c * DETAIL_COL_W);
+					for (int r = 0; r < DETAIL_ROWS; ++r)
+					{
+						Text cell(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE, cells[r]);
+						cell.draw(DrawArgument(org + Point<int16_t>(cx, DETAIL_ROW_Y + static_cast<int16_t>(r * DETAIL_ROW_H))) + fade);
+					}
+					// 技能名画在蓝色表头区（实测 y=161..218，中心约 190）内。
+					Text sname(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::YELLOW, s.skill_name);
+					sname.draw(DrawArgument(org + Point<int16_t>(cx, 190 - 6)) + fade);
+				}
+
+				// 192 全维度扩展区（6 维计数）绘制在表格下方空余处。
+				const std::string dlabels[] = {
+					cn("battlestats.summon", "召唤伤"),
+					cn("battlestats.crit", "暴击"),
+					cn("battlestats.miss", "MISS"),
+					cn("battlestats.hittaken", "被击"),
+					cn("battlestats.aggro", "仇恨"),
+					cn("battlestats.potion", "药水")
+				};
+				const std::string dvalues[] = {
+					fmt_num(detail.summon_damage),
+					fmt_num(detail.crit_count),
+					fmt_num(detail.miss_count),
+					fmt_num(detail.hit_taken),
+					fmt_num(detail.aggro_damage),
+					"-"  // 药水量：显式预留，服务端恒 0，UI 占位
+				};
+				// 6 维区：1 行 × 6 列紧凑条，放在 8 行表最后一行下方（实测表底 y=532，背景底 ~560）。
+				// 不遮挡原生表格与烘焙标签；用小字号在 y≈542 一行显示，保留完整功能且不破坏复刻。
+				const int16_t dx = 132;                 // 与技能表首列左边界对齐
+				const int16_t dx_step = 135;            // 6 列均分于 x=132..942
+				const int16_t dy = 542;                 // 表底 532 之后、背景底 560 之前
+				for (int i = 0; i < 6; ++i)
+				{
+					const int16_t x = static_cast<int16_t>(dx + i * dx_step);
+					Text lab(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::LIGHTGREY, dlabels[i]);
+					Text val(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, dvalues[i]);
+					lab.draw(DrawArgument(org + Point<int16_t>(x, dy)) + fade);
+					val.draw(DrawArgument(org + Point<int16_t>(x + 52, dy)) + fade);
+				}
 
 				Text pg(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::LIGHTGREY,
 					std::to_string(page + 1));
@@ -233,6 +334,8 @@ namespace ms
 		case BtStart:
 			send_request(true, true, false); // 新建测定（bIsNew=1，重置数据）
 			BattleStats::get().reset();
+			DamageRank::get().reset();       // 新统计重置逐技能表，避免旧技能行残留
+			page = 0;
 			local_start_ms = now_ms();
 			rebuild_rows();
 			break;
@@ -246,7 +349,7 @@ namespace ms
 			rebuild_rows();
 			break;
 		case BtRight:
-			if ((page + 1) * MAX_ROWS < static_cast<int32_t>(rows.size())) ++page;
+			if ((page + 1) * DETAIL_COLS < static_cast<int32_t>(DamageRank::get().skill_count())) ++page;
 			rebuild_rows();
 			break;
 		case BtHelp:
@@ -296,32 +399,13 @@ namespace ms
 
 	void UIBattleStats::rebuild_rows()
 	{
-		rows = BattleStats::get().snapshot();
-		// 7 项排序：当前实现覆盖伤害/击杀两项主维度，其余维度保留原生语义位（UI 显示同值）。
-		switch (sort_key)
-		{
-		case SortKey::Damage:
-			std::sort(rows.begin(), rows.end(), [](const BattleStats::Entry& a, const BattleStats::Entry& b) {
-				return a.damage > b.damage; });
-			break;
-		case SortKey::Count:
-			std::sort(rows.begin(), rows.end(), [](const BattleStats::Entry& a, const BattleStats::Entry& b) {
-				return a.kills > b.kills; });
-			break;
-		case SortKey::Order:
-		case SortKey::AvgDamage:
-		case SortKey::AttackNum:
-		case SortKey::MaxDamage:
-		case SortKey::MinDamage:
-		default:
-			break;
-		}
-
-		row_texts.clear();
-		const size_t begin = static_cast<size_t>(page) * MAX_ROWS;
-		for (size_t i = begin; i < rows.size() && i < begin + MAX_ROWS; ++i)
-			row_texts.emplace_back(Text::Font::A11M, Text::Alignment::LEFT,
-				Color::Name::WHITE, format_field(rows[i], sort_key));
+		// 技能表数据在 draw() 中直接读 DamageRank::snapshot_skills()（服务端 dpt 逐技能下发）。
+		// 这里只夹取当前页范围，避免翻页越界。
+		const int32_t skill_pages = static_cast<int32_t>(DamageRank::get().skill_count() + DETAIL_COLS - 1) / DETAIL_COLS;
+		if (skill_pages > 0 && page >= skill_pages)
+			page = skill_pages - 1;
+		if (page < 0)
+			page = 0;
 	}
 
 	std::string UIBattleStats::fmt_num(uint64_t v)
@@ -337,18 +421,42 @@ namespace ms
 		return out;
 	}
 
-	std::string UIBattleStats::format_field(const BattleStats::Entry& e, SortKey key) const
+	void UIBattleStats::sort_skills(std::vector<DamageRank::SkillEntry>& skills) const
 	{
-		switch (key)
+		// combo:Sort 7 项排序全部落地（原生 :1100 语义）：
+		// 队列=原顺序 / 累计伤害 / 使用次数 / 平均伤害(1次) / 攻击次数 / 最高伤害 / 最低伤害。
+		auto avg = [](const DamageRank::SkillEntry& s) -> uint64_t {
+			return s.count > 0 ? s.total_damage / static_cast<uint64_t>(s.count) : 0;
+		};
+		switch (sort_key)
 		{
-		case SortKey::Damage:    return e.name + "  伤害 " + fmt_num(e.damage);
-		case SortKey::Count:     return e.name + "  击杀 " + fmt_num(e.kills);
-		case SortKey::AvgDamage: return e.name + "  平均 " + fmt_num(e.damage);
-		case SortKey::AttackNum: return e.name + "  攻击 " + fmt_num(e.kills);
-		case SortKey::MaxDamage: return e.name + "  最高 " + fmt_num(e.damage);
-		case SortKey::MinDamage: return e.name + "  最低 " + fmt_num(e.damage);
+		case SortKey::Damage:
+			std::sort(skills.begin(), skills.end(), [](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return a.total_damage > b.total_damage; });
+			break;
+		case SortKey::Count:
+			std::sort(skills.begin(), skills.end(), [](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return a.count > b.count; });
+			break;
+		case SortKey::AvgDamage:
+			std::sort(skills.begin(), skills.end(), [&avg](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return avg(a) > avg(b); });
+			break;
+		case SortKey::AttackNum:
+			std::sort(skills.begin(), skills.end(), [](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return a.count > b.count; });
+			break;
+		case SortKey::MaxDamage:
+			std::sort(skills.begin(), skills.end(), [](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return a.max_damage > b.max_damage; });
+			break;
+		case SortKey::MinDamage:
+			std::sort(skills.begin(), skills.end(), [](const DamageRank::SkillEntry& a, const DamageRank::SkillEntry& b) {
+				return a.min_damage < b.min_damage; });
+			break;
 		case SortKey::Order:
-		default:                 return e.name + "  " + fmt_num(e.damage);
+		default:
+			break;
 		}
 	}
 

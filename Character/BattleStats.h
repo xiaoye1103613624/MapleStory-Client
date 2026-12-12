@@ -41,6 +41,18 @@ namespace ms
 			int64_t duration_ms = 0;   // 战斗时长（由服务端 uint16 秒 ×1000 换算）
 		};
 
+		// 192 原生全维度统计（0x3BD subtype=2）：召唤伤/暴击/MISS/被击/仇恨/药水。
+		// 字段顺序与 s9 PacketCreator.battleStatsDetailUpdate 逐字节对齐。
+		struct Detail
+		{
+			uint64_t summon_damage = 0;
+			uint64_t crit_count = 0;
+			uint64_t miss_count = 0;
+			uint64_t hit_taken = 0;
+			uint64_t aggro_damage = 0;
+			uint64_t potion_count = 0;  // 显式预留：服务端恒发 0，UI 占位显示 "-"
+		};
+
 		static BattleStats& get()
 		{
 			static BattleStats inst;
@@ -132,6 +144,19 @@ namespace ms
 			return !entries.empty();
 		}
 
+		// ── 192 全维度 detail（subtype=2）────────────────────────────────────
+		void set_detail(const Detail& d)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			detail = d;
+		}
+
+		Detail detail_snapshot() const
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			return detail;
+		}
+
 	private:
 		BattleStats() = default;
 
@@ -139,5 +164,6 @@ namespace ms
 		bool server_enabled = false;
 		bool local_running = false;
 		std::vector<Entry> entries;
+		Detail detail;
 	};
 }

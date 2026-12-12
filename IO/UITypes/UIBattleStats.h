@@ -18,6 +18,7 @@
 
 #include "../UIDragElement.h"
 #include "../../Character/BattleStats.h"
+#include "../../Character/DamageRank.h"
 #include "../../Graphics/Text.h"
 #include "../../Graphics/Texture.h"
 
@@ -75,6 +76,17 @@ namespace ms
 		static constexpr int16_t ROW_Y = 100;
 		static constexpr int16_t MAX_ROWS = 16;
 
+		// 192 原生「技能详细信息」表几何——orange-wz 导出 backgrnd2(958×571) 逐像素实测：
+		//   5 列边界 x=132-290/295-453/458-616/621-779/784-942（列中心 211/374/537/700/863，间距 163）
+		//   8 行边界 y=221/260/299/338/377/416/455/494/532（行中心 240/279/318/357/396/436/475/513，行高 39）
+		// 表头与 8 个行标签烘焙在背景；这里只叠加 5 个技能列的数值。
+		static constexpr int16_t DETAIL_COLS = 5;
+		static constexpr int16_t DETAIL_ROWS = 8;
+		static constexpr int16_t DETAIL_COL_X = 211;   // 第一技能列中心 x（实测）
+		static constexpr int16_t DETAIL_COL_W = 163;   // 列间距（实测）
+		static constexpr int16_t DETAIL_ROW_Y = 240;   // 第一行（累积伤害）中心 y（实测）
+		static constexpr int16_t DETAIL_ROW_H = 39;    // 行高（实测）
+
 		void load_assets();
 		bool load_tex(Texture& out, nl::node n) const;
 		void rebuild_rows();
@@ -83,8 +95,8 @@ namespace ms
 		int16_t current_w() const { return mode == Mode::Main ? MAIN_W : MINI_W; }
 		int16_t current_h() const { return mode == Mode::Main ? MAIN_H : MINI_H; }
 
-		// 把一行数据格式化成 7 个排序维度里的显示值。
-		std::string format_field(const BattleStats::Entry& e, SortKey key) const;
+		// 按 combo:Sort 7 项排序技能表数据。
+		void sort_skills(std::vector<DamageRank::SkillEntry>& skills) const;
 		static std::string fmt_num(uint64_t v);
 
 		Mode mode = Mode::Main;
@@ -97,8 +109,6 @@ namespace ms
 		std::vector<Texture> btns;   // 索引 = 按钮 id，四态用 Texture 组管理（简化：normal 态）
 		Text title_text;
 		Text empty_text;
-		std::vector<Text> row_texts;
-		std::vector<BattleStats::Entry> rows;
 		int16_t page = 0;
 		int64_t local_start_ms = 0;   // 本地计时兜底起点
 	};

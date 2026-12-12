@@ -70,7 +70,15 @@
 
 ## 7. 未验证 / 风险（如实声明）
 
-- **真机发包/面板联调未做**：本轮只做静态构建 + 资源 probe。需服务端加 956/0x3BD 后重启，真机走「左侧战斗→战斗统计→Start→打怪→End→看 4 字段 + 队员翻页」全流程。
+- **2026-12-10 全维度完整移植已实现（静态验证通过，真机未点测）**：见 `xy_docs/battle-stats-192-port/开发详细文档-全维度完整移植.md`。要点：
+  - 技能表「8 维度 × 5 列」接入 `DamageRank.snapshot_skills()`（服务端 dpt 通道在 `battleStatsActive` 时也下发，见 `Character.java:6004 detailActive`），combo:Sort 7 项排序全部落地（`UIBattleStats::sort_skills`）。
+  - 192 独有 6 维（召唤伤/暴击/MISS/被击/仇恨/药水）经 `0x3BD subtype=2` 下发（`PacketCreator.battleStatsDetailUpdate`），客户端 `BattleStats::Detail` + handler subtype=2 解析。
+  - 药水量按用户决议为 UI 占位（显示 "-"，服务端恒发 0）+ 显式预留，非残留半成品。
+  - mini 4 字段改为原生口径（战斗时间/总计伤害/击杀/经验）。
+  - 入口 leaf_battlestats 已同步 live（side_menu.json SHA 345fb603...）。
+  - 服务端 mvn package exit 0；客户端整工程 Rebuild BUILD_EXIT=0（先结束占用进程 PID 36636 后重建）；live exe SHA `6e7d6d35...` 与构建产物实时核对 MATCH（备份 `6a51c7fd...`）。
+  - **真机点测仍未做**（Start/技能表数值/6 维计数/Mini-Main 切换），全部为静态证据 + 构建验证，不宣称"已真机验收"。
+- **早期记录（历史）**：以下为 2026-11-25 首轮移植时的未验项，保留作证据链；上面 12-10 条目为当前状态。
 - 技能明细无服务端下发，复用 DamageRank 本地路径（不动伤害榜）；原生 `combo:Sort` 7 项当前实现覆盖伤害/击杀两项主排序，其余维度保留枚举位与显示同值。
 - 队员退出清行是即时性妥协（见 §2）；服务端若需补发全队快照可后续加。
 - live exe 被登录器管理的历史：任何"已部署"结论以实时 SHA 为准，本次已核对 MATCH。

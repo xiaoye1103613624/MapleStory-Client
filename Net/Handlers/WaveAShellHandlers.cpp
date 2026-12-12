@@ -3428,6 +3428,21 @@ namespace ms
 				<< " party=" << e.partyid << " exp=" << e.exp << " meso=" << e.meso
 				<< " kills=" << e.kills << " dmg=" << e.damage << " sec=" << sec);
 		}
+		else if (subtype == 2)
+		{
+			// 192 全维度 detail：long summon/crit/miss/hitTaken/aggro/potion(=0预留)。
+			BattleStats::Detail d;
+			d.summon_damage = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			d.crit_count   = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			d.miss_count   = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			d.hit_taken    = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			d.aggro_damage = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			d.potion_count = recv.available() >= 8 ? static_cast<uint64_t>(recv.read_long()) : 0;
+			BattleStats::get().set_detail(d);
+			changed = true;
+			LOG(LOG_DEBUG, "BattleStats detail summon=" << d.summon_damage << " crit=" << d.crit_count
+				<< " miss=" << d.miss_count << " hit=" << d.hit_taken << " aggro=" << d.aggro_damage);
+		}
 		else
 		{
 			LOG(LOG_DEBUG, "BattleStats party subtype=" << (int)subtype);
