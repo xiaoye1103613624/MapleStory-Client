@@ -391,6 +391,7 @@ namespace ms
 
 		show_growth = false;
 		show_growth_preview = false;
+		equipped_label = Text(); // 2026-12-12: 清残留，避免非穿戴装备沿用上次绿字
 		req_shift = REQ_SHIFT_BASE;
 		req_shift_preview = REQ_SHIFT_BASE;
 
@@ -686,6 +687,9 @@ namespace ms
 
 	void EquipTooltip::set_equip(Tooltip::Parent parent, int16_t ivp)
 	{
+		// 2026-12-12: 记录来源parent(早退之前)，仅EQUIPINVENTORY显示"已穿戴"。
+		const auto old_parent = equip_parent;
+		equip_parent = parent;
 		// 早退只跳过「同一槽位重复悬停」的重建，但 ⑤ 套装件数依赖**已穿戴集合**，
 		// 换装备后同一槽位的 itemid 会变而 invp 不变。因此把「已穿戴快照哈希」
 		// 纳入判定：集合变了就必须重算，否则套装面板会停在旧件数上。
@@ -699,7 +703,7 @@ namespace ms
 			snapshot_hash *= 1099511628211ull;
 		}
 
-		if (invpos == ivp && snapshot_hash == equip_snapshot_hash)
+		if (invpos == ivp && snapshot_hash == equip_snapshot_hash && old_parent == parent)
 			return;
 
 		equip_snapshot_hash = snapshot_hash;
@@ -717,6 +721,7 @@ namespace ms
 		// 每次重新悬停都重置成长行状态，避免沿用上一件装备的数据。
 		show_growth = false;
 		show_growth_preview = false;
+		equipped_label = Text(); // 2026-12-12: set_equip重悬停清残留绿字
 		has_trade = false;
 		has_trade_preview = false;
 		has_owner = false;
@@ -1602,8 +1607,9 @@ namespace ms
 				Locale::text_or("equip.label_combatpower_gain", "战力")
 					+ " +" + std::to_string(cp_gain));
 			// 2026-12-10: 已穿戴判定(equipped_snapshot含此itemid，与套装计数同源)，绿色字样。
-			const bool is_worn = std::find(equipped_snapshot.begin(), equipped_snapshot.end(), item_id)
-				!= equipped_snapshot.end();
+			// 2026-12-12: 仅装备栏来源且itemid在已穿戴集合才显示"已穿戴"。
+			const bool is_worn = equip_parent == Tooltip::Parent::EQUIPINVENTORY
+				&& std::find(equipped_snapshot.begin(), equipped_snapshot.end(), item_id) != equipped_snapshot.end();
 			if (is_worn)
 				equipped_label = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::GREEN,
 					Locale::text_or("equip.label_equipped", "已穿戴"));
@@ -2012,12 +2018,13 @@ namespace ms
 		if (adj_x > 0)
 			pos.shift_x(adj_x * -1);
 
-		if (adj_y > 0)
+		if (adj_y > 0 && !suppress_clamp) // 2026-12-12: 下件免夹取，避免两件夹到同一底重合
 			pos.shift_y(adj_y * -1);
 
 		// 夹取会平移整组窗口；锚点必须取夹取后的 pos，否则 companion 面板
 		// 会在靠右/靠下时与主窗脱节（旧 pos.y()-height 同样没跟夹取同步）。
 		const Point<int16_t> base_pos = pos;
+		drawn_top = base_pos.y(); // 2026-12-12: 供下件定位
 
 		// 右对比窗已取消：不再绘制。差值仍在主窗属性行右侧叠加（draw :2014）。
 		// draw_preview 保留供未来恢复，BUILD_COMPARE_WINDOW=false 时 invpos_preview 恒 0，

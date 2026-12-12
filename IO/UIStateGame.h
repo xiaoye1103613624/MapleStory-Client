@@ -103,6 +103,8 @@ namespace ms
 		TextTooltip tetooltip;
 		MapTooltip matooltip;
 		Optional<Tooltip> tooltip;
+		// 2026-12-09: 装备tooltip需画原件(Optional<Tooltip>切片会丢drawn_height)。
+		bool equip_tooltip_active = false;
 		Tooltip::Parent tooltipparent;
 
 		Optional<Icon> draggedicon;

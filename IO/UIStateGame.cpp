@@ -178,7 +178,8 @@ namespace ms
 			tooltip->draw(cursor + Point<int16_t>(0, 22));
 			// 2026-12-02：同槽双件——下件(普通)垂直堆叠在主件(时装)下方，gap=4px（对齐 MinMS）。
 			if (dual_equip_tooltip)
-				eqtooltip_under.draw(cursor + Point<int16_t>(0, 22 + eqtooltip.get_height() + 10)); // 2026-12-06 gap 4->10统一口径后可视间距
+				// 2026-12-12: 用主件真实绘制底定位，免夹取避免两件重合。
+				eqtooltip_under.draw(Point<int16_t>(cursor.x(), eqtooltip.get_drawn_bottom() + 10)); // 2026-12-06 gap 4->10统一口径后可视间距
 
 		if (draggedicon)
 			draggedicon->dragdraw(cursor);
@@ -1152,6 +1153,7 @@ namespace ms
 		// 2026-12-02：单件入口复位精确模式（恢复 set_equip 内部 cash 兜底，避免历史回归）。
 		eqtooltip.set_exact_slot_mode(false);
 		dual_equip_tooltip = false;
+		eqtooltip_under.suppress_clamp = false; // 2026-12-12
 		eqtooltip.set_equip(parent, slot);
 
 		if (slot)
@@ -1181,6 +1183,7 @@ namespace ms
 		if (has_cash && has_normal)
 		{
 			eqtooltip.set_equip(parent, cash_pos);       // 上：时装
+			eqtooltip_under.suppress_clamp = true; // 2026-12-12: 下件免夹取
 			eqtooltip_under.set_equip(parent, normal_pos); // 下：普通
 			dual_equip_tooltip = true;
 			equip_tooltip_active = true;

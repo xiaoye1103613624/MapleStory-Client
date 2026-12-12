@@ -49,6 +49,11 @@ namespace ms
 		// 2026-12-02：双件 tooltip 堆叠用——返回本件高度供下件 Y 偏移。
 		// 2026-12-06 双件堆叠:返回draw期真实背板高度(旧height是set_equi启发式,差~300px)。
 		int16_t get_height() const { return drawn_height > 0 ? drawn_height : height; }
+		// 2026-12-12: 双件tooltip——返回主件真实绘制底(夹取后)，供下件定位避免重合。
+		int16_t get_drawn_bottom() const { return drawn_top + get_height(); }
+		mutable int16_t drawn_top = 0;
+		// 2026-12-12: 下件免夹取标志(避免两件各自夹到同一屏幕底而精确重合)。
+		bool suppress_clamp = false;
 		// 2026-12-02：精确槽位模式（跳过 set_equip 内部 cash +100 兜底）。
 		// 双件 tooltip 的下件传普通槽时必须开，否则会被内部兜底覆盖成 cash。
 		void set_exact_slot_mode(bool on) { exact_slot_mode = on; }
@@ -283,6 +288,8 @@ namespace ms
 		Text combatpower;
 		// 2026-12-10: 已穿戴绿色字样（战力下方）。
 		Text equipped_label;
+		// 2026-12-12: 记录tooltip来源，仅EQUIPINVENTORY才显示"已穿戴"。
+		Tooltip::Parent equip_parent = Tooltip::Parent::NONE;
 		// 悬停 tip：相对已装备的差值（正绿/负红），画在属性行右侧。
 		EnumMap<EquipStat::Id, Text> statdeltas;
 		// 对比 tip：同口径差值，避免只看右侧时丢颜色。
