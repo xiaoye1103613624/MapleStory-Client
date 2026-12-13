@@ -393,7 +393,7 @@ namespace ms
 
 		for (uint8_t c = 32; c < 128; c++)
 		{
-			if (FT_Load_Char(face, c, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
+			if (FT_Load_Char(face, c, FT_LOAD_RENDER))
 				continue;
 
 			GLshort w = static_cast<GLshort>(g->bitmap.width);
@@ -427,7 +427,7 @@ namespace ms
 
 		for (uint8_t c = 32; c < 128; c++)
 		{
-			if (FT_Load_Char(face, c, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
+			if (FT_Load_Char(face, c, FT_LOAD_RENDER))
 				continue;
 
 			GLshort ax = static_cast<GLshort>(g->advance.x >> 6);
@@ -545,7 +545,7 @@ namespace ms
 
 		FT_GlyphSlot g = font.face->glyph;
 
-		if (FT_Load_Char(font.face, codepoint, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
+		if (FT_Load_Char(font.face, codepoint, FT_LOAD_RENDER))
 			return nullptr;
 
 		GLshort ax = static_cast<GLshort>(g->advance.x >> 6);
