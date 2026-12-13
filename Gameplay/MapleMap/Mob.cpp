@@ -204,7 +204,8 @@ namespace ms
 
 		if (newspawn)
 		{
-			fadein = true;
+			// 有出生特效时先延迟显形（特效播完本体才淡入），避免天上特效碑+地上本体碑并存。
+			fadein = (effect <= 0);
 			opacity.set(0.0f);
 		}
 		else
@@ -230,7 +231,13 @@ namespace ms
 		{
 			nl::node effnode = entity::node("Mob", "SpecialEff.img")[std::to_string(effect)];
 			if (effnode)
-				show_effect(Animation(effnode), 0, 0, flip);
+			{
+				Animation eff(effnode);
+				show_effect(eff, 0, 0, flip);
+				// 本体延迟到特效播完再淡入：约 60fps，帧数≈特效总时长(ms)/16。
+				uint16_t total_ms = eff.getdelayuntil(static_cast<int16_t>(eff.get_frame_count()));
+				spawn_delay_frames = static_cast<uint16_t>(total_ms / 16);
+			}
 		}
 	}
 
@@ -292,12 +299,20 @@ namespace ms
 		}
 		else if (fadein)
 		{
-			opacity += 0.025f;
-
-			if (opacity.last() > 0.975f)
+			// 出生特效延迟：特效播放期间本体保持透明，倒计时结束才开始淡入。
+			if (spawn_delay_frames > 0)
 			{
-				opacity.set(1.0f);
-				fadein = false;
+				--spawn_delay_frames;
+			}
+			else
+			{
+				opacity += 0.025f;
+
+				if (opacity.last() > 0.975f)
+				{
+					opacity.set(1.0f);
+					fadein = false;
+				}
 			}
 		}
 

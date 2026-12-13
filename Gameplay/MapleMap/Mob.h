@@ -247,6 +247,9 @@ namespace ms
 		// effect：>0 出生特效 id（Mob/SpecialEff），-2 淡入 marker，-3 等父怪死，-1 无；
 		// has_parent/parentoid：父怪关系（扎昆之手、分裂怪）。
 		int8_t effect = 0;
+		// 出生特效播放期间本体延迟显形的剩余帧数（effect>0 时按特效总时长设置）。
+		// 避免召唤特效石碑（天上砸地）与本体石碑（地上）同时出现两个碑。
+		uint16_t spawn_delay_frames = 0;
 		bool has_parent = false;
 		int32_t parentoid = 0;
 		Sound hitsound;
