@@ -148,7 +148,10 @@ namespace ms
 	public:
 		static constexpr bool is_skill_book(int32_t itemid)
 		{
-			return itemid / 10000 == 243;
+			// 243xxxx 原生是技能书号段，但 2430023 是本端轮回石碑消耗品（非技能书）。
+			// 不排除会被路由到 USE_SKILL_BOOK(0x52) → 服务端 SkillBookHandler 不认 →
+			// 双击无效果且道具不扣。排除它使其走 USE_ITEM(0x48) 的 2430023 分支。
+			return itemid / 10000 == 243 && itemid != 2430023;
 		}
 
 		static constexpr bool is_pet_food(int32_t itemid)
