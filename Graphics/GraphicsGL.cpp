@@ -38,6 +38,48 @@
 
 namespace ms
 {
+	namespace
+	{
+		// 2026-12-13 方案B：把FreeType位图转成tight 0/255字节数组供GL_RED上传。
+		// MONO(pixel_mode=FT_PIXEL_MODE_MONO)：每行按bit打包(1字节=8像素)，逐bit解包；
+		// 其它(8bit灰阶)：pitch去padding后按阈值二值化。产出统一为1bit硬边字模，
+		// 观感≈079预烘焙位图字模（无抗锯齿灰边）。
+		std::vector<unsigned char> glyph_to_tight(FT_Bitmap& bitmap, GLshort w, GLshort h)
+		{
+			std::vector<unsigned char> tight;
+			if (!bitmap.buffer || w <= 0 || h <= 0)
+				return tight;
+			tight.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
+			const int pitch = bitmap.pitch;
+			if (bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
+			{
+				for (GLshort row = 0; row < h; ++row)
+				{
+					const unsigned char* src = (pitch > 0)
+						? (bitmap.buffer + row * pitch)
+						: (bitmap.buffer + (h - 1 - row) * (-pitch));
+					for (GLshort col = 0; col < w; ++col)
+					{
+						const unsigned char bit = (src[col >> 3] >> (7 - (col & 7))) & 1;
+						tight[static_cast<size_t>(row) * w + col] = bit ? 255 : 0;
+					}
+				}
+			}
+			else
+			{
+				for (GLshort row = 0; row < h; ++row)
+				{
+					const unsigned char* src = (pitch > 0)
+						? (bitmap.buffer + row * pitch)
+						: (bitmap.buffer + (h - 1 - row) * (-pitch));
+					for (GLshort col = 0; col < w; ++col)
+						tight[static_cast<size_t>(row) * w + col] = src[col] >= 128 ? 255 : 0;
+				}
+			}
+			return tight;
+		}
+	}
+
 	GraphicsGL::GraphicsGL()
 	{
 		locked = false;
@@ -351,7 +393,7 @@ namespace ms
 
 		for (uint8_t c = 32; c < 128; c++)
 		{
-			if (FT_Load_Char(face, c, FT_LOAD_RENDER))
+			if (FT_Load_Char(face, c, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
 				continue;
 
 			GLshort w = static_cast<GLshort>(g->bitmap.width);
@@ -385,7 +427,7 @@ namespace ms
 
 		for (uint8_t c = 32; c < 128; c++)
 		{
-			if (FT_Load_Char(face, c, FT_LOAD_RENDER))
+			if (FT_Load_Char(face, c, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
 				continue;
 
 			GLshort ax = static_cast<GLshort>(g->advance.x >> 6);
@@ -397,24 +439,9 @@ namespace ms
 
 			// FreeType pitch 常大于 width（行对齐）；窄字形（*、i、l）不按 pitch
 			// 上传会串行成白勾/短横。pitch 以字节计，GL_RED 下 1px=1B。
-			const int pitch = g->bitmap.pitch;
-			const unsigned char* pixels = g->bitmap.buffer;
-			std::vector<unsigned char> tight;
-
-			if (pixels && w > 0 && h > 0 && pitch != 0 && std::abs(pitch) != w)
-			{
-				tight.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
-
-				for (GLshort row = 0; row < h; ++row)
-				{
-					const unsigned char* src = (pitch > 0)
-						? (pixels + row * pitch)
-						: (pixels + (h - 1 - row) * (-pitch));
-					std::memcpy(tight.data() + static_cast<size_t>(row) * static_cast<size_t>(w), src, static_cast<size_t>(w));
-				}
-
-				pixels = tight.data();
-			}
+			// 2026-12-13 方案B：1bit单色字模(079位图字观感)，mono逐bit解包后上传。
+			const std::vector<unsigned char> tight = glyph_to_tight(g->bitmap, w, h);
+			const unsigned char* pixels = tight.empty() ? nullptr : tight.data();
 
 			if (pixels && w > 0 && h > 0)
 				glTexSubImage2D(GL_TEXTURE_2D, 0, ox, oy, w, h, GL_RED, GL_UNSIGNED_BYTE, pixels);
@@ -518,7 +545,7 @@ namespace ms
 
 		FT_GlyphSlot g = font.face->glyph;
 
-		if (FT_Load_Char(font.face, codepoint, FT_LOAD_RENDER))
+		if (FT_Load_Char(font.face, codepoint, FT_LOAD_RENDER | FT_LOAD_TARGET_MONO))
 			return nullptr;
 
 		GLshort ax = static_cast<GLshort>(g->advance.x >> 6);
@@ -547,24 +574,9 @@ namespace ms
 		GLshort gy = static_cast<GLshort>(font.wide_y + (slot / WIDE_COLS) * WIDE_CELL);
 
 		// pitch 处理与 addfont 相同：FreeType 行对齐字节，窄字形须去 padding。
-		const int pitch = g->bitmap.pitch;
-		const unsigned char* pixels = g->bitmap.buffer;
-		std::vector<unsigned char> tight;
-
-		if (pixels && w > 0 && h > 0 && pitch != 0 && std::abs(pitch) != w)
-		{
-			tight.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
-
-			for (GLshort row = 0; row < h; ++row)
-			{
-				const unsigned char* src = (pitch > 0)
-					? (pixels + row * pitch)
-					: (pixels + (h - 1 - row) * (-pitch));
-				std::memcpy(tight.data() + static_cast<size_t>(row) * static_cast<size_t>(w), src, static_cast<size_t>(w));
-			}
-
-			pixels = tight.data();
-		}
+		// 2026-12-13 方案B：CJK字模同样1bit单色化。
+		const std::vector<unsigned char> tight = glyph_to_tight(g->bitmap, w, h);
+		const unsigned char* pixels = tight.empty() ? nullptr : tight.data();
 
 		if (pixels && w > 0 && h > 0)
 			glTexSubImage2D(GL_TEXTURE_2D, 0, gx, gy, w, h, GL_RED, GL_UNSIGNED_BYTE, pixels);
