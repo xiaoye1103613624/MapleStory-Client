@@ -73,9 +73,9 @@ namespace ms
 			const Range<int16_t>& horizontal, const Color& color, float angle);
 
 		// Create a layout for the text with the parameters specified
-		Text::Layout createlayout(const std::string& text, Text::Font font, Text::Alignment alignment, Color::Name color, int16_t maxwidth, bool formatted, int16_t line_adj, int face = 0);
+		Text::Layout createlayout(const std::string& text, Text::Font font, Text::Alignment alignment, Color::Name color, int16_t maxwidth, bool formatted, int16_t line_adj);
 		// Draw a text with the given parameters
-		void drawtext(const DrawArgument& args, const Range<int16_t>& vertical, const std::string& text, const Text::Layout& layout, Text::Font font, Color::Name color, Text::Background back, int face = 0);
+		void drawtext(const DrawArgument& args, const Range<int16_t>& vertical, const std::string& text, const Text::Layout& layout, Text::Font font, Color::Name color, Text::Background back);
 
 		// 文本垂直度量（R27-B1b 唯一真源，Text 的实例方法转发到这里）：
 		// 基线到基线的行距，以及「绘制点 y → 该行墨迹顶」的偏移
@@ -146,7 +146,7 @@ namespace ms
 		// scene_only=true 时只绘制并清空乘色/加色/光晕与主 quad，不施加 fade 黑幕。
 		void draw_batches();
 		void clearinternal();
-		bool addfont(const char* name, Text::Font id, FT_UInt width, FT_UInt height, bool alt = false);
+		bool addfont(const char* name, Text::Font id, FT_UInt width, FT_UInt height);
 
 		struct Offset
 		{
@@ -427,9 +427,6 @@ namespace ms
 
 		FT_Library ftlibrary;
 		Font fonts[Text::Font::NUM_FONTS];
-		// 2026-12-13 双face: 按Text实例绑定的备用字体面(装备tooltip用点阵), 默认face=0走fonts[]
-		Font fonts_alt[Text::Font::NUM_FONTS];
-		bool has_alt_font = false;
 		Point<GLshort> fontborder;
 		GLshort fontymax;
 

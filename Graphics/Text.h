@@ -135,7 +135,6 @@ namespace ms
 		void change_text(const std::string& text);
 		void change_color(Color::Name color);
 		void set_background(Background background);
-		void set_face(int f); // 2026-12-13: 双face, 1=备用点阵face
 
 		bool empty() const;
 		size_t length() const;
@@ -176,7 +175,6 @@ namespace ms
 		Font font;
 		Alignment alignment;
 		Color::Name color;
-		int face = 0; // 2026-12-13 双face实例绑定
 		Background background;
 		Layout layout;
 		uint16_t maxwidth;

@@ -634,12 +634,6 @@ namespace ms
 		FontPathBold() : StringEntry("font.path.bold", "fonts/SourceHanSerifSC/SourceHanSerifSC-Bold.otf") {}
 	};
 
-	// 2026-12-13 双face: 备用字体路径(装备tooltip点阵face), 空=不启用。
-	struct FontPathAlt : public Configuration::StringEntry
-	{
-		FontPathAlt() : StringEntry("font.path.alt", "") {}
-	};
-
 	// Music Volume
 	// Number from 0 to 100
 	// 背景音乐音量 0-100。
