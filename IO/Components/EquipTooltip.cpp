@@ -185,7 +185,6 @@ namespace ms
 				value = Text(bodyfont, Text::Alignment::CENTER, valuecolor, full);
 			else
 				value = Text(bodyfont, Text::Alignment::LEFT, valuecolor, full);
-			value.set_face(1); // 2026-12-13: 装备正文用备用点阵face
 			return;
 		}
 
@@ -194,9 +193,6 @@ namespace ms
 		label = Text(bodyfont, Text::Alignment::LEFT, namecolor, full.substr(0, pos));
 		colon = Text(bodyfont, Text::Alignment::LEFT, namecolor, full.substr(pos, cw));
 		value = Text(bodyfont, Text::Alignment::LEFT, valuecolor, full.substr(pos + cw));
-		label.set_face(1); // 2026-12-13: 装备正文用备用点阵face
-		colon.set_face(1);
-		value.set_face(1);
 	}
 
 	// 2026-11-21 用户实拍「装备只有 ID 没有名称」根因：String/Eqp.img 无该 id 的
