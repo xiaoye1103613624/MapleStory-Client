@@ -233,7 +233,9 @@ namespace ms
 			if (effnode)
 			{
 				Animation eff(effnode);
-				show_effect(eff, 0, 0, flip);
+				// pos=1 → shift=Point(0,0)，特效按帧 origin（落点，如帧5 origin=(120,504)）
+				// 对齐到本体脚底位置；pos=0 会用 get_head_position()（头顶）导致特效悬在天上。
+				show_effect(eff, 1, 0, flip);
 				// 本体延迟到特效播完再淡入：约 60fps，帧数≈特效总时长(ms)/16。
 				uint16_t total_ms = eff.getdelayuntil(static_cast<int16_t>(eff.get_frame_count()));
 				spawn_delay_frames = static_cast<uint16_t>(total_ms / 16);
@@ -286,6 +288,19 @@ namespace ms
 		if (aniend && is_death_stance(stance))
 			dead = true;
 
+		// 出生特效延迟：特效播放期间本体保持透明，倒计时结束才启动淡入。
+		// 必须在 fadein 判断之外递减——effect>0 时构造里 fadein=false，
+		// 若把递减塞进 fadein 分支会永不执行，导致本体 opacity 永远 0（动画后无石碑）。
+		if (spawn_delay_frames > 0)
+		{
+			--spawn_delay_frames;
+
+			if (spawn_delay_frames == 0)
+			{
+				fadein = true;  // 特效播完，启动本体淡入
+			}
+		}
+
 		if (fading)
 		{
 			opacity -= 0.025f;
@@ -299,20 +314,12 @@ namespace ms
 		}
 		else if (fadein)
 		{
-			// 出生特效延迟：特效播放期间本体保持透明，倒计时结束才开始淡入。
-			if (spawn_delay_frames > 0)
-			{
-				--spawn_delay_frames;
-			}
-			else
-			{
-				opacity += 0.025f;
+			opacity += 0.025f;
 
-				if (opacity.last() > 0.975f)
-				{
-					opacity.set(1.0f);
-					fadein = false;
-				}
+			if (opacity.last() > 0.975f)
+			{
+				opacity.set(1.0f);
+				fadein = false;
 			}
 		}
 
