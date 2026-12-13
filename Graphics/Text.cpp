@@ -34,7 +34,7 @@ namespace ms
 		if (text.empty())
 			return;
 
-		layout = GraphicsGL::get().createlayout(text, font, alignment, color, maxwidth, formatted, line_adj);
+		layout = GraphicsGL::get().createlayout(text, font, alignment, color, maxwidth, formatted, line_adj, face);
 	}
 
 	void Text::change_text(const std::string& t)
@@ -62,6 +62,15 @@ namespace ms
 		background = b;
 	}
 
+	void Text::set_face(int f)
+	{
+		if (face != f)
+		{
+			face = f;
+			reset_layout();
+		}
+	}
+
 	void Text::draw(const DrawArgument& args) const
 	{
 		draw(args, Range<int16_t>(0, 0));
@@ -69,7 +78,7 @@ namespace ms
 
 	void Text::draw(const DrawArgument& args, const Range<int16_t>& vertical) const
 	{
-		GraphicsGL::get().drawtext(args, vertical, text, layout, font, color, background);
+		GraphicsGL::get().drawtext(args, vertical, text, layout, font, color, background, face);
 
 		// #i/#v/#s/#f 行内图标：布局期已占位；按 IDA 底对齐基线画 canvas
 		// （UtilDlgEx 元素 y = line_pos - height，blit 左上角；type1/2 同路径）。

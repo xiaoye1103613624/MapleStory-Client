@@ -94,6 +94,7 @@ namespace ms
 		// 字体
 		{ "config.section.6",	"font.path.normal",			"config.comment.font.path.normal" },
 		{ "config.section.6",	"font.path.bold",			"config.comment.font.path.bold" },
+		{ "config.section.6",	"font.path.alt",			"config.comment.font.path.alt" },
 
 		// 音频
 		{ "config.section.7",	"audio.bgm.volume",			"config.comment.audio.bgm.volume" },
@@ -247,6 +248,7 @@ namespace ms
 		settings.emplace<SideIconsEnabled>();
 		settings.emplace<FontPathNormal>();
 		settings.emplace<FontPathBold>();
+		settings.emplace<FontPathAlt>();
 		settings.emplace<BGMVolume>();
 		settings.emplace<SFXVolume>();
 		settings.emplace<SaveLogin>();
@@ -349,7 +351,7 @@ namespace ms
 		////////////////////////////////////////////////////////////////////////////////
 		bool is_font_path_key(const std::string& name)
 		{
-			return name == "font.path.normal" || name == "font.path.bold";
+			return name == "font.path.normal" || name == "font.path.bold" || name == "font.path.alt";
 		}
 
 		bool file_present(const std::string& path)

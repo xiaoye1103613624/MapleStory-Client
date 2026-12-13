@@ -332,6 +332,28 @@ namespace ms
 		// A44M 保留加载（NUM_FONTS 循环按满槽遍历，留空 face 有崩溃风险）。
 		addfont(FONT_NORMAL_STR, Text::Font::A44M, 0, 44);
 
+		// 2026-12-13 双face: 备用字体(装备tooltip点阵face), 空则禁用。
+		const std::string FONT_ALT = Setting<FontPathAlt>().get().load();
+		if (!FONT_ALT.empty())
+		{
+			const char* ALT = FONT_ALT.c_str();
+			addfont(ALT, Text::Font::A11M, 0, 11, true);
+			addfont(ALT, Text::Font::A11B, 0, 11, true);
+			addfont(ALT, Text::Font::A12M, 0, 12, true);
+			addfont(ALT, Text::Font::A12B, 0, 12, true);
+			addfont(ALT, Text::Font::A13M, 0, 13, true);
+			addfont(ALT, Text::Font::A13B, 0, 13, true);
+			addfont(ALT, Text::Font::A14M, 0, 14, true);
+			addfont(ALT, Text::Font::A14B, 0, 14, true);
+			addfont(ALT, Text::Font::A15M, 0, 15, true);
+			addfont(ALT, Text::Font::A15B, 0, 15, true);
+			addfont(ALT, Text::Font::A18M, 0, 18, true);
+			addfont(ALT, Text::Font::A18B, 0, 18, true);
+			addfont(ALT, Text::Font::A22M, 0, 22, true);
+			addfont(ALT, Text::Font::A44M, 0, 44, true);
+			has_alt_font = true;
+		}
+
 		// 预留 CJK 字形区（每字体一块 WIDE_BLOCK²，紧跟 ASCII 条带之下），
 		// 并把总字体条带高度计入 fontymax——位图打包从 border=(0,fontymax)
 		// 起，逐出机制不会回收该保留区。
@@ -371,8 +393,9 @@ namespace ms
 		return Error::Code::NONE;
 	}
 
-	bool GraphicsGL::addfont(const char* name, Text::Font id, FT_UInt pixelw, FT_UInt pixelh)
+	bool GraphicsGL::addfont(const char* name, Text::Font id, FT_UInt pixelw, FT_UInt pixelh, bool alt)
 	{
+		Font& target_font = alt ? fonts_alt[id] : fonts[id];
 		FT_Face face;
 
 		if (FT_New_Face(ftlibrary, name, 0, &face))
@@ -420,7 +443,7 @@ namespace ms
 		if (height > fontymax)
 			fontymax = height;
 
-		fonts[id] = Font(width, height);
+		target_font = Font(width, height);
 
 		GLshort ox = x;
 		GLshort oy = y;
@@ -447,17 +470,17 @@ namespace ms
 				glTexSubImage2D(GL_TEXTURE_2D, 0, ox, oy, w, h, GL_RED, GL_UNSIGNED_BYTE, pixels);
 
 			Offset offset = Offset(ox, oy, w, h);
-			fonts[id].chars[c] = { ax, ay, w, h, l, t, offset };
+			target_font.chars[c] = { ax, ay, w, h, l, t, offset };
 
 			ox += w;
 		}
 
 		// face 不释放（与旧行为一致——原实现也未 Done），供 CJK 字形按需生成。
-		fonts[id].face = face;
+		target_font.face = face;
 
 		// R27-B1b：空文字的墨迹兜底用数字 '0' 的 bitmap_top（现场探测，非手抄表）。
 		// 真实一行的墨迹顶由本行最高字形决定，见 glyph_bt / get_ink_offset。
-		fonts[id].bt_short = fonts[id].chars['0'].bt;
+		target_font.bt_short = fonts[id].chars['0'].bt;
 
 		return true;
 	}
@@ -950,14 +973,15 @@ namespace ms
 		);
 	}
 
-	Text::Layout GraphicsGL::createlayout(const std::string& text, Text::Font id, Text::Alignment alignment, Color::Name color, int16_t maxwidth, bool formatted, int16_t line_adj)
+	Text::Layout GraphicsGL::createlayout(const std::string& text, Text::Font id, Text::Alignment alignment, Color::Name color, int16_t maxwidth, bool formatted, int16_t line_adj, int face)
 	{
 		size_t length = text.length();
 
 		if (length == 0)
 			return Text::Layout();
 
-		LayoutBuilder builder(id, fonts[id], alignment, color, maxwidth, formatted, line_adj);
+		Font& used_font = (face == 1 && has_alt_font) ? fonts_alt[id] : fonts[id];
+		LayoutBuilder builder(id, used_font, alignment, color, maxwidth, formatted, line_adj);
 
 		const char* p_text = text.c_str();
 
@@ -1840,8 +1864,10 @@ namespace ms
 #endif
 	}
 
-	void GraphicsGL::drawtext(const DrawArgument& args, const Range<int16_t>& vertical, const std::string& text, const Text::Layout& layout, Text::Font id, Color::Name colorid, Text::Background background)
+	void GraphicsGL::drawtext(const DrawArgument& args, const Range<int16_t>& vertical, const std::string& text, const Text::Layout& layout, Text::Font id, Color::Name colorid, Text::Background background, int face)
 	{
+		// 2026-12-13 双face: 按实例选字体数组(布局期createlayout已用同一face)。
+		Font* font_array = (face == 1 && has_alt_font) ? fonts_alt : fonts;
 		if (locked)
 			return;
 
@@ -1870,11 +1896,11 @@ namespace ms
 					// 即墨迹顶。原来写死的 +6 等于假定 bt = linespace-6 = 11（PIL 口径），
 					// SimHei 实测 CJK bt 只有 9/10 ⇒ 盒比字高出 2~5px。逐行取本行最大 bt，
 					// 中文名（如「新」= 10）不会被裁，纯英文名也不会白留一截。
-					GLshort maxbt = fonts[id].bt_short;
+					GLshort maxbt = font_array[id].bt_short;
 
 					for (const Text::Layout::Word& word : line.words)
 					{
-						Font& word_font = fonts[word.font];
+						Font& word_font = font_array[word.font];
 
 						for (size_t pos = word.first; pos < word.last; )
 						{
@@ -1909,7 +1935,7 @@ namespace ms
 						GLshort maxdescent = 0;
 						for (const Text::Layout::Word& word : line.words)
 						{
-							Font& word_font = fonts[word.font];
+							Font& word_font = font_array[word.font];
 							for (size_t pos = word.first; pos < word.last; )
 							{
 								size_t consumed = 1;
@@ -1927,7 +1953,7 @@ namespace ms
 						}
 						GLshort ink_h = maxbt + maxdescent;
 						// 上下各留 1px；缺字形兜底时 ink_h 退化为 bt_short+2，仍比 linespace 小。
-						if (ink_h <= 0) ink_h = fonts[id].bt_short + 2;
+						if (ink_h <= 0) ink_h = font_array[id].bt_short + 2;
 						bottom = top + ink_h + 2;
 					}
 					Color ntcolor = Color(0.0f, 0.0f, 0.0f, 0.6f);
@@ -1971,7 +1997,7 @@ namespace ms
 					if (cp == 0)
 						continue;
 
-					Font& word_font = fonts[word.font];
+					Font& word_font = font_array[word.font];
 					const Font::Char* chp;
 
 					if (cp < 128)
