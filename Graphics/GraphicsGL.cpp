@@ -408,22 +408,6 @@ namespace ms
 
 		if (FT_Set_Pixel_Sizes(face, pixelw, pixelh))
 			return false;
-		// 2026-12-13: 优先选字体内置点阵strike(simsun ppem 10/11/12/14)。
-		// FT_Set_Pixel_Sizes只设可缩放尺寸不会自动用strike→矢量灰边糊。
-		// 遍历available_sizes选最接近pixelh的strike;无strike字体(思源/Arial)保持矢量。
-		if (face->num_fixed_sizes > 0)
-		{
-			int best = -1, best_diff = 1000;
-			for (int si = 0; si < face->num_fixed_sizes; ++si)
-			{
-				int sppem = static_cast<int>(face->available_sizes[si].y_ppem >> 6);
-				if (sppem <= 0) continue;
-				int diff = sppem > static_cast<int>(pixelh) ? sppem - static_cast<int>(pixelh)
-					: static_cast<int>(pixelh) - sppem;
-				if (diff < best_diff) { best_diff = diff; best = si; }
-			}
-			if (best >= 0) FT_Select_Size(face, best);
-		}
 
 		FT_GlyphSlot g = face->glyph;
 
@@ -492,6 +476,22 @@ namespace ms
 		}
 
 		// face 不释放（与旧行为一致——原实现也未 Done），供 CJK 字形按需生成。
+		// 2026-12-13: ASCII已矢量烘焙完(平滑完整); 现选点阵strike供CJK用(清晰硬边)。
+		// 复刻原生"中文点阵/拉丁矢量"分工,避免simsun点阵ASCII残缺。
+		if (face->num_fixed_sizes > 0)
+		{
+			int best = -1, best_diff = 1000;
+			for (int si = 0; si < face->num_fixed_sizes; ++si)
+			{
+				int sppem = static_cast<int>(face->available_sizes[si].y_ppem >> 6);
+				if (sppem <= 0) continue;
+				int diff = sppem > static_cast<int>(pixelh) ? sppem - static_cast<int>(pixelh)
+					: static_cast<int>(pixelh) - sppem;
+				if (diff < best_diff) { best_diff = diff; best = si; }
+			}
+			if (best >= 0) FT_Select_Size(face, best);
+		}
+
 		target_font.face = face;
 
 		// R27-B1b：空文字的墨迹兜底用数字 '0' 的 bitmap_top（现场探测，非手抄表）。
