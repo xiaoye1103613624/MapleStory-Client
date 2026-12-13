@@ -408,6 +408,22 @@ namespace ms
 
 		if (FT_Set_Pixel_Sizes(face, pixelw, pixelh))
 			return false;
+		// 2026-12-13: 优先选字体内置点阵strike(simsun ppem 10/11/12/14)。
+		// FT_Set_Pixel_Sizes只设可缩放尺寸不会自动用strike→矢量灰边糊。
+		// 遍历available_sizes选最接近pixelh的strike;无strike字体(思源/Arial)保持矢量。
+		if (face->num_fixed_sizes > 0)
+		{
+			int best = -1, best_diff = 1000;
+			for (int si = 0; si < face->num_fixed_sizes; ++si)
+			{
+				int sppem = static_cast<int>(face->available_sizes[si].y_ppem >> 6);
+				if (sppem <= 0) continue;
+				int diff = sppem > static_cast<int>(pixelh) ? sppem - static_cast<int>(pixelh)
+					: static_cast<int>(pixelh) - sppem;
+				if (diff < best_diff) { best_diff = diff; best = si; }
+			}
+			if (best >= 0) FT_Select_Size(face, best);
+		}
 
 		FT_GlyphSlot g = face->glyph;
 
