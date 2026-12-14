@@ -1194,7 +1194,7 @@ namespace ms
 							statstr.append(std::to_string(scroll) + ")");
 						}
 
-						statlabels_preview[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true);
+						statlabels_preview[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true, false);
 
 						int32_t diff = static_cast<int32_t>(hovered_value) - static_cast<int32_t>(equipped_value);
 
@@ -1633,7 +1633,7 @@ namespace ms
 					statstr.append(std::to_string(scroll) + ")");
 				}
 
-				statlabels[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true);
+				statlabels[es].build(Locale::format(Locale::enum_key("equip.stat.", EquipStat::names[es]), statstr), Color::Name::WHITE, true, false);
 
 				if (compare_equipped && compare_data)
 				{
