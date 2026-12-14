@@ -120,6 +120,12 @@ namespace ms
 		return oid;
 	}
 
+	// 2026-12-14 诊断：供同 oid refresh 路径判定怪种模板是否变化
+	int32_t MobSpawn::get_id() const
+	{
+		return id;
+	}
+
 	void MobSpawn::set_fh(uint16_t nfhid)
 	{
 		// 切图重锚：把 spawn 声明的 fh 改成当前图 foothold 解析后的真实值。

@@ -453,18 +453,17 @@ namespace ms
 
 		// 2026-12-08: 攀爬抓取门放宽——原生上升/跳跃/下落中按上均可抓攀爬物，
 		// 去掉 is_attacking 限制；保留 !is_sitting（坐着不抓）。
+		// 2026-12-14: 传送门 check_portals 移出本门禁块——083 按键通道
+		// CUserLocal::HandleUpKeyDown→sub_94DF9B（@0x94E036 调 FindPortal）对攀爬态
+		// 无 LADDER/ROPE 屏蔽（门禁只有 keymap/immovable/movePath），且明确对
+		// pt=7/8/11 + tm=999999999 的门发 opcode100（xy_docs/portal-climb-trigger-2026-12-14/ida-evidence.md）。
+		// 旧代码把 check_portals 圈在 !is_climbing() 内 → 攀绳中途整块跳过 → 只有跳落
+		// 离开 ROPE 态才恢复检测（用户真机："上下爬不传送、跳落才触发"），属本端回归。
+		// check_ladders 内部 Stage.cpp:772 已有 is_climbing() 守卫，无需外层再挡。
 		if (!player.is_climbing() && !player.is_sitting())
 		{
 			if (player.is_key_down(KeyAction::Id::UP) && !player.is_key_down(KeyAction::Id::DOWN))
 				check_ladders(true);
-
-			// 碰触门（TOUCH / SCRIPTED_TOUCH）：走进即传送，无需按键。
-			// 普通门（REGULAR/SCRIPTED/HIDDEN…）原生要求按上键，见下一个分支。
-			check_portals(MapPortals::PortalScope::TOUCH_ONLY);
-
-			// 其余传送门：按上键主动交互（083 依据：`CPortalList::FindPortal @0x712ab1` 按键通道命中框 = 水平 ±range / 垂直固定 ±50 band；旧注释「v95 CPortal::CheckKey」在 083 全库无此符号，属依据链污染，见 `tools/_ida_r93/portal_family.json`）
-			if (player.is_key_down(KeyAction::Id::UP))
-				check_portals(MapPortals::PortalScope::ALL);
 
 			// W4：触碰式反应器 enter/leave
 			check_touch_reactors();
@@ -484,6 +483,20 @@ namespace ms
 
 			if (player.is_key_down(KeyAction::Id::PICKUP))
 				check_drops();
+		}
+
+		// 2026-12-14: 传送门触发独立于攀爬态（见上方 464-470 依据）。
+		// 只保留 !is_sitting（坐着不触发门，与 083 一致）；攀绳/跳跃/下落中均可触发。
+		if (!player.is_sitting())
+		{
+			// 碰触门（TOUCH / SCRIPTED_TOUCH）：走进即传送，无需按键。
+			// 普通门 / 脚本门（REGULAR/SCRIPTED/HIDDEN…）：按上键主动交互。
+			check_portals(MapPortals::PortalScope::TOUCH_ONLY);
+
+			// 083 依据：`CPortalList::FindPortal @0x712ab1` 按键通道命中框 =
+			// 水平 ±range / 垂直固定 ±50 band；全键位通道见 tools/_ida_r93/portal_family.json。
+			if (player.is_key_down(KeyAction::Id::UP))
+				check_portals(MapPortals::PortalScope::ALL);
 		}
 
 		// HEAL_OVER_TIME：每 10s 上报一次自然回复（对账 s9 HealOvertimeHandler）。

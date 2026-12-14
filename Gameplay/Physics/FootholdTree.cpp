@@ -567,10 +567,20 @@ namespace ms
 		}
 
 		// 回退路径：fh 指向旧图 / 竖墙 / x 落在平台外（切图残留包或 fh 失效）。
-		// 不再用 get_y_below（cy 偏差会选到下一层），改按 x 就近取最上层平台，
-		// 并回写实际 fhid。x 外无平台（ret==0）时给 borders.second()，但 fhid 保持 0，
-		// 让上层据此丢弃该包，而不是让 NPC 掉进地图边界。
-		uint16_t resolved = get_fhid_at_x(position.x());
+		// 2026-12-14 根治"切图怪物逐次上移"：
+		//   旧实现这里无条件 get_fhid_at_x(x) 取【最上层平台】，导致 fh 失配但服务端 y 是
+		//   地面值的包（诊断日志 242/354 条 orig_y 在 0..300）被错误吸附到地图顶层
+		//   (resolved_y<-500 占 344/354)，受控怪再把顶层 y 上报服务端 → 视野重发
+		//   fh/y 错配 → 下次更靠上，反复切图逐次累积。
+		//   修正：先信任服务端声明的 y，用 get_fhid_below(x, y+ε) 找该 y 正下方的平台
+		//   （地面 y=213 → 地面平台，不再跳顶层）。仅当服务端 y 本身异常（越界/找不到
+		//   下方平台）时才退回 get_fhid_at_x 取最上层兜底，保持旧图残留包的既有行为。
+		//   NPC 的 cy 比平台低 5~17px，故 y 加一个小正偏移避免选到下一层。
+		uint16_t resolved = 0;
+		if (position.y() < borders.second() - 1)
+			resolved = get_fhid_below(position.x(), position.y() + 1);
+		if (resolved == 0)
+			resolved = get_fhid_at_x(position.x());
 		if (resolved != 0)
 		{
 			const Foothold& fh = get_fh(resolved);

@@ -117,6 +117,9 @@ namespace ms
 			return flip ? stance : stance + 1;
 		}
 
+		// 2026-12-14 诊断：同 oid refresh 是否换怪种模板（对比 MobSpawn::get_id）
+		int32_t get_id() const { return id; }
+
 		// Construct a mob by combining data from game files with data sent by the server
 		// spawn_effect/parent 来自 SPAWN_MOB 尾段（s9 PacketCreator:1449-1564）：
 		// >0 是出生特效（Mob/SpecialEff.img），parent_oid 用于扎昆之手一类

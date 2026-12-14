@@ -67,6 +67,8 @@ namespace ms
 
 		int8_t get_mode() const;
 		int32_t get_oid() const;
+		// 2026-12-14 诊断：同 oid refresh 是否换怪种模板——历史 ROUND3 漏打此字段至今未闭环
+		int32_t get_id() const;
 		// 同 oid 重新下发时这些字段要覆盖到已有对象上（服务端换控制器发的是整包 spawn）
 		int8_t get_stance() const;
 		uint16_t get_fh() const;

@@ -18,6 +18,8 @@
 #include "MapMobs.h"
 #include "Mob.h"
 
+#include "../../Util/DiagTrace.h"
+#include "../Stage.h"
 #include "../Physics/Physics.h"
 
 #include <algorithm>
@@ -57,8 +59,35 @@ namespace ms
 			MobSpawn spawn = std::move(spawns.front());
 
 			const uint16_t orig_fh = spawn.get_fh();
+			const Point<int16_t> orig_pos = spawn.get_position();
 			const SpawnPoint resolved = physics.get_fht().resolve_spawn_point(
-				spawn.get_position(), orig_fh);
+				orig_pos, orig_fh);
+			// 路径类型：DROP(fhid=0) / FALLBACK(fh 失配就近重锚) / NORMAL(fh 有效保留真 y)
+			const char* path = resolved.fhid == 0 ? "DROP"
+				: (resolved.fhid != orig_fh ? "FALLBACK" : "NORMAL");
+			const bool y_changed = (resolved.fhid != orig_fh && resolved.position.y() != orig_pos.y());
+
+			// 2026-12-14 诊断：区分「同 oid 模板复用 / fh 回退改 y / mobs_allowed 误清」三假设。
+			// 历史 ROUND3 漏打 template id 导致"最可能"假设悬空至今，这次补齐。
+			// 字段：map/oid/新模板id/旧模板id/x/y/orig_fh/resolved_fh/path/y_changed/mobs_allowed/action
+			{
+				Optional<Mob> existing = mobs.get(spawn.get_oid());
+				const int32_t old_id = existing ? existing->get_id() : 0;
+				const char* action = (resolved.fhid == 0) ? "DROP"
+					: (existing ? (old_id == spawn.get_id() ? "REFRESH_SAME" : "REFRESH_TEMPLATE_CHANGED") : "ADD");
+				diag::trace("[MOBSPAWN-DIAG] map=" + std::to_string(Stage::get().get_mapid())
+					+ " oid=" + std::to_string(spawn.get_oid())
+					+ " id=" + std::to_string(spawn.get_id())
+					+ " old_id=" + std::to_string(old_id)
+					+ " x=" + std::to_string(orig_pos.x()) + " y=" + std::to_string(orig_pos.y())
+					+ " resolved_y=" + std::to_string(resolved.position.y())
+					+ " fh=" + std::to_string(orig_fh) + " rfh=" + std::to_string(resolved.fhid)
+					+ " path=" + path
+					+ " y_changed=" + (y_changed ? "1" : "0")
+					+ " allowed=" + (mobs_allowed ? "1" : "0")
+					+ " action=" + action);
+			}
+
 			if (resolved.fhid == 0)
 				continue; // 旧图残留包：x 不在当前图任何平台，绝不实体化
 
@@ -181,8 +210,19 @@ namespace ms
 			// 混过判定的原因。所以必须像 NPC 那样【回写 resolved.fhid 与 position】：
 			// 合法包按当前图平台重新落地，旧图残留包（x 不在任何平台）fhid==0 丢弃。
 			const uint16_t orig_fh = spawn.get_fh();
+			const Point<int16_t> orig_pos = spawn.get_position();
 			const SpawnPoint resolved = physics.get_fht().resolve_spawn_point(
-				spawn.get_position(), orig_fh);
+				orig_pos, orig_fh);
+			const char* path = resolved.fhid == 0 ? "DROP"
+				: (resolved.fhid != orig_fh ? "FALLBACK" : "NORMAL");
+			// 2026-12-14 诊断：fadeout 阶段的重锚路径（区分于 update 阶段）
+			diag::trace("[MOBREANCHOR-DIAG] map=" + std::to_string(Stage::get().get_mapid())
+				+ " oid=" + std::to_string(spawn.get_oid())
+				+ " id=" + std::to_string(spawn.get_id())
+				+ " x=" + std::to_string(orig_pos.x()) + " y=" + std::to_string(orig_pos.y())
+				+ " resolved_y=" + std::to_string(resolved.position.y())
+				+ " fh=" + std::to_string(orig_fh) + " rfh=" + std::to_string(resolved.fhid)
+				+ " path=" + path);
 			if (resolved.fhid == 0)
 				continue; // 旧图残留包：x 不在当前图任何平台
 
