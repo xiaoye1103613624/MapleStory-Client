@@ -1522,9 +1522,9 @@ namespace ms
 			const int64_t dmg_cap = synced_cap > 0
 				? synced_cap
 				: damage::effective_cap(Configuration::get().get_damage_cap());
-			breakthrough_label = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::LIGHTGREEN,
+			breakthrough_label = Text(Text::Font::A11B, Text::Alignment::CENTER, Color::Name::GAUGEGREEN,
 				Locale::text("equip.breakthrough.label"));
-			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE,
+			breakthrough_line = Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::GAUGEGREEN,
 				Locale::format_all("equip.breakthrough.cap", { format_cn_big_number(dmg_cap) }),
 				FRAME_WIDTH - 20);
 			// 2026-12-10: 突破移到需求区右侧战力上方，与战力同理不占正文行。
@@ -2052,7 +2052,10 @@ namespace ms
 			for (EquipStat::Id es = EquipStat::Id::STR; es <= EquipStat::Id::JUMP;
 				es = static_cast<EquipStat::Id>(es + 1))
 				if (!statlabels[es].empty()) measure.shift_y(LINE_STEP);
-			if (hasslots) { measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP); }
+			if (hasslots) {
+				if (has_breakthrough_line) { measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP); }
+				measure.shift_y(LINE_STEP); measure.shift_y(LINE_STEP);
+			}
 			// 2026-12-01：战力挪到需求属性区右侧，不再占正文行，无需 shift_y 占位。
 			bool anypot = false;
 			for (bool h : haspotlines) anypot = anypot || h;
@@ -2172,13 +2175,7 @@ namespace ms
 		// 与需求属性行距保持同源口径(REQ_ROW*2=28)。
 		constexpr int16_t COMBAT_POWER_RIGHT_DY = 14 * 2;
 		// 2026-12-10: 突破两行移到战力正上方同一列(x=232)，单点常量便于真机微调。
-		constexpr int16_t BREAKTHROUGH_CP_DY = COMBAT_POWER_RIGHT_DY - 2 * LINE_STEP;
-		if (has_breakthrough_line)
-		{
-			breakthrough_label.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, BREAKTHROUGH_CP_DY));
-			breakthrough_line.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX,
-				static_cast<int16_t>(BREAKTHROUGH_CP_DY + LINE_STEP)));
-		}
+
 		if (!combatpower.empty())
 			combatpower.draw(pos + Point<int16_t>(COMBAT_POWER_RIGHT_DX, COMBAT_POWER_RIGHT_DY));
 		// 2026-12-10: 已穿戴字样画在战力正下方一行。
@@ -2267,6 +2264,14 @@ namespace ms
 		{
 			slots.draw(pos);
 			pos.shift_y(stat_y);
+			// 2026-12-14 突破上限两行: 挨着金锤子行上方, 同套装标题色(GAUGEGREEN)。
+			if (has_breakthrough_line)
+			{
+				breakthrough_label.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+				pos.shift_y(stat_y);
+				breakthrough_line.draw(pos + Point<int16_t>(BODY_LEFT_X, 0));
+				pos.shift_y(stat_y);
+			}
 			hammers.draw(pos);
 			pos.shift_y(stat_y);
 		}

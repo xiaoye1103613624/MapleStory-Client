@@ -193,8 +193,9 @@ namespace ms
 		Color::Name tier_header_color(int16_t count, bool reached)
 		{
 			(void)count;
-			// 2026-12-10 按用户图3：阶段标题达成=亮彩(黄绿)、未达成=灰。
-			return reached ? Color::Name::GAUGEGREEN : Color::Name::SILVER;
+			(void)reached;
+			// 2026-12-14: 所有阶段标题统一与套装标题同色(GAUGEGREEN)，不再达成/未达成分色。
+			return Color::Name::GAUGEGREEN;
 		}
 
 		// 服务端文案标题若大量 '?' / 替换符，视为编码损坏，保留本地 WZ 名。
