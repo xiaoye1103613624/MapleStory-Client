@@ -96,19 +96,6 @@ namespace ms
 		return {};
 	}
 
-	std::string UIMonsterBook::truncate_utf8(const std::string& s, size_t max_chars)
-	{
-		if (s.size() <= max_chars)
-			return s;
-
-		// 按字节截断后避开半截 UTF-8 续字节（简化，不拆完整 codepoint 表）。
-		size_t cut = max_chars;
-		while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80)
-			--cut;
-
-		return s.substr(0, cut) + "...";
-	}
-
 	// 布局基点：backgrnd(475x349) 在窗内的落点。原生帧里 LeftTab 探出底图
 	// 左沿 7px、RightTab 探出右沿 ~27px（怪物手册.png 模板匹配 rel=(-7,131+) /
 	// (450,30+)），故窗原点给底图留 (10,0) 左边距、窗宽 516。
@@ -121,10 +108,17 @@ namespace ms
 		search_field(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
 			Rectangle<int16_t>(49 + 10, 30, 49 + 10 + 120, 30 + 16), 24),
 		page_label(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK, ""),
-		status_line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR, "")
+		status_line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR, ""),
+		// 2026-12-13：右页 tab 内容，maxwidth=196 自动换行（对齐原生 220px 故事板）
+		tab_content(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "", 196)
 	{
 		dimension = Point<int16_t>(516, 349);
 		dragarea = Point<int16_t>(dimension.x(), 20);
+
+		// 2026-12-14：搜索输入文字垂直居中到 16px 槽（Textfield.h:65 center_text_vertically）。
+		// FreeType 基线在 y，默认 text_shift=(0,0) 会把墨迹画在白槽上方，与右侧 BtSearch
+		// 放大镜钮（中心 y≈槽中央）不在一条水平线——真机反馈"搜索框与右边组件不齐"。
+		search_field.center_text_vertically(16);
 
 		for (uint8_t i = 0; i < 6; ++i)
 			info_line[i] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "");
@@ -133,8 +127,6 @@ namespace ms
 		for (uint8_t i = 0; i < 5; ++i)
 			stats_value[i] = Text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK, "");
 
-		for (uint8_t i = 0; i < NOTE_COUNT; ++i)
-			note_checked.push_back(false);
 
 #ifdef USE_NX
 		nl::node root = UiAssetResolve::window("MonsterBook");
@@ -183,6 +175,8 @@ namespace ms
 		try_maple_btn(buttons, Buttons::BtNextPage, root["arrowRight"], arrow_next_page, "mb arrowR page");
 
 		// 9 张便签（LeftTab 0..8，原生 UpdateCheckList @0x867be6 勾选态）
+		// 2026-12-14：selected 激活帧独立加载，由 draw 按 active_note 覆盖绘制
+		// （对齐 RightTab 范式；MapleButton 状态机无 selected 态）。
 		for (int16_t i = 0; i < NOTE_COUNT; ++i)
 		{
 			const Point<int16_t> p(-7, 131 + 20 * i);	// d2_tab_anchor SAD=0.0
@@ -191,7 +185,38 @@ namespace ms
 			{
 				note_icon.push_back(Texture(root["LeftTab"][i]["normal"]["0"]));
 			}
+			if (UiAssetResolve::usable(root["LeftTab"][i]["selected"]["0"]))
+				note_selected.push_back(Texture(root["LeftTab"][i]["selected"]["0"]));
+			else
+				note_selected.emplace_back(); // 占位保索引对齐
 		}
+
+		// 2026-12-14：补原生素材 —— LeftTabInfo/0 信息牌（normal/selected 两帧）
+		if (UiAssetResolve::usable(root["LeftTabInfo"]["0"]["normal"]["0"]))
+			left_tab_info_normal = Texture(root["LeftTabInfo"]["0"]["normal"]["0"]);
+		if (UiAssetResolve::usable(root["LeftTabInfo"]["0"]["selected"]["0"]))
+			left_tab_info_selected = Texture(root["LeftTabInfo"]["0"]["selected"]["0"]);
+
+		// 2026-12-14：补原生素材 —— 右键封面菜单 ContextMenu 三切片 + 两按钮。
+		// 菜单按钮平时隐藏（rightclick 打开时才 set_active(true)）。
+		if (UiAssetResolve::usable(root["ContextMenu"]["t"]))
+			cover_menu_top = Texture(root["ContextMenu"]["t"]);
+		if (UiAssetResolve::usable(root["ContextMenu"]["c"]))
+			cover_menu_center = Texture(root["ContextMenu"]["c"]);
+		if (UiAssetResolve::usable(root["ContextMenu"]["s"]))
+			cover_menu_bottom = Texture(root["ContextMenu"]["s"]);
+		// 按钮位置相对菜单左上（原生 CUIContextMenu 9,5 / 9,20）；用 try_maple_btn
+		// 建在 (0,0) 基准，draw 时以 cover_menu_origin 为父位偏移绘制（见 draw）。
+		if (UiAssetResolve::usable(root["ContextMenu"]["BtRegister"]))
+			try_maple_btn(buttons, Buttons::BtCoverRegister, root["ContextMenu"]["BtRegister"],
+				Point<int16_t>(COVER_BT_REGISTER_X, COVER_BT_REGISTER_Y), "mb ContextMenu/BtRegister");
+		if (UiAssetResolve::usable(root["ContextMenu"]["BtRelease"]))
+			try_maple_btn(buttons, Buttons::BtCoverRelease, root["ContextMenu"]["BtRelease"],
+				Point<int16_t>(COVER_BT_RELEASE_X, COVER_BT_RELEASE_Y), "mb ContextMenu/BtRelease");
+		if (auto it = buttons.find(Buttons::BtCoverRegister); it != buttons.end() && it->second)
+			it->second->set_active(false);
+		if (auto it = buttons.find(Buttons::BtCoverRelease); it != buttons.end() && it->second)
+			it->second->set_active(false);
 
 		// 右列 4 页签（RightTab 0..3，怪物手册.png 行带 y=30+39i）
 		for (int16_t i = 0; i < INFOTAB_COUNT; ++i)
@@ -277,18 +302,10 @@ namespace ms
 
 	void UIMonsterBook::sync_note_indicators()
 	{
-		// Angel UpdateCheckList @0x867be6：便签 i 亮 = 分类 i 计数>0。
-		note_checked.assign(NOTE_COUNT, false);
-		// 2026-12-01：全量目录后，每个分类都有卡（含未收集灰卡），便签全部可点。
-		for (const auto& c : all_cards)
-		{
-			const int16_t cat = note_category_of(c.id);
-			if (cat >= 0 && cat < NOTE_COUNT)
-				note_checked[static_cast<size_t>(cat)] = true;
-		}
-
-		// 2026-12-01：状态与可点性解耦——所有签恒 NORMAL（永远可点），
-		// 选中态由 draw 的高亮框表达，不用 PRESSED/MOUSEOVER/DISABLED 门控。
+		// 2026-12-14：删除 note_checked 死代码——原逻辑把每个有卡分类置 true 后
+		// 从不读取（全量目录后 9 签恒有卡、恒 true），且本端协议无"新卡未读表"通道，
+		// 无法还原 Angel UpdateCheckList@0x867BE6 的二元态。显式预留，不再维护假状态。
+		// LeftTab 便签恒 NORMAL（永远可点），当前筛选签的激活态由 draw 覆盖 selected 帧表达。
 		for (int16_t i = 0; i < NOTE_COUNT; ++i)
 		{
 			const uint16_t bid = static_cast<uint16_t>(Buttons::BtNote0 + i);
@@ -417,14 +434,18 @@ namespace ms
 			stats_value[1].change_text(std::to_string(total));
 			stats_value[2].change_text(std::to_string(special));
 			stats_value[3].change_text(std::to_string(total - special));
+			// 2026-12-14：书签位统一 suffix 口径（与 rightclick/cover 框比较一致），
+			// 正确端统计页截图该位显示卡片 suffix（如 0），不是完整 238xxxx。
 			stats_value[4].change_text(mb.get_cover() > 0
-				? std::to_string(mb.get_cover()) : std::string("-"));
+				? std::to_string(mb.get_cover() % 10000) : std::string("-"));
 			page_label.change_text(std::to_string(card_page + 1) + "/" + std::to_string(page_count()));
 			return;
 		}
 
 		const CardEntry& c = cards[static_cast<size_t>(selected_index)];
-		const int32_t mobid = mob_id_for_card(c.id);
+		// 2026-12-13：优先用 load_cards 从 Item/0238.img/<id>/info/mob 读到的权威 mobid；
+		// mob_id_for_card() 反向 map（reward 中 238xxxx）可能漏卡（如蜗牛 suffix=0）导致 mobid=0。
+		const int32_t mobid = c.mob_id > 0 ? c.mob_id : mob_id_for_card(c.id);
 		const std::string mname = mob_name_of(mobid);
 
 		// 右页：怪名 + HP/MP。原生卡片页（怪物手册2.png）无论是否收集都固定显示
@@ -447,18 +468,13 @@ namespace ms
 		// tab2=掉落道具(GetItemSlot，容器 this+910)、tab3=出没地图(GetMapString，容器 this+909)。
 		// 旧映射把地图放 tab1、编号放 tab3 是错的；卡片编号在原生无独立 tab。
 		// 四签标签（截图确认）：基本情报(0)/怪物情报(1)/战利品(2)/出没地区(3)。
+		// 2026-12-13：右侧 tab1/2/3 内容写 tab_content（画在右页内容区），
+		// 不再写 status_line（那会被画在左页底部 → 内容跑到书底下的根因）。
 		if (active_infotab == 1 && mbnode)
 		{
-			// tab1「怪物情报」= MOBINFO 描述/故事文本（原生按 220px 宽多行排版，本端单行截断）。
+			// tab1「怪物情报」= MOBINFO 故事文本（原生 220px 宽多行，本端 tab_content maxwidth=196 自动换行）。
 			nl::node ep = mbnode["episode"];
-			if (ep)
-			{
-				std::string story = ep.get_string();
-				if (story.size() > 60) story = story.substr(0, 60) + "...";
-				status_line.change_text(story);
-			}
-			else
-				status_line.change_text(Locale::text("monsterbook.tab_empty"));
+			tab_content.change_text(ep ? ep.get_string() : Locale::text("monsterbook.tab_empty"));
 		}
 		else if (active_infotab == 2 && mbnode)
 		{
@@ -467,44 +483,38 @@ namespace ms
 			for (const nl::node& r : mbnode["reward"])
 			{
 				if (shown >= 4) break;
-				if (!drops.empty()) drops += ",";
+				if (!drops.empty()) drops += "\n";   // 换行分条，对齐原生逐行列表
 				const int32_t itemid = static_cast<int32_t>(r.get_integer());
-				// 2026-12-01：IDA 实证 GetItemSlot 显示道具（名字优先，兜底 id）。
 				std::string in = ItemData::get(itemid).get_name();
 				drops += in.empty() ? std::to_string(itemid) : in;
 				++shown;
 			}
-			status_line.change_text(drops.empty()
+			tab_content.change_text(drops.empty()
 				? Locale::text("monsterbook.tab_empty")
 				: Locale::format("monsterbook.rewards", drops));
 		}
 		else if (active_infotab == 3 && mbnode)
 		{
-			// tab3「出没地区」= 地图名列表（原生 GetMapString，非裸 id）。
+			// tab3「出没地区」= 地图名列表（原生 GetMapString）。
 			std::string maps;
 			int shown = 0;
 			for (const nl::node& m : mbnode["map"])
 			{
 				if (shown >= 3) break;
-				if (!maps.empty()) maps += ",";
+				if (!maps.empty()) maps += "\n";
 				const int32_t mapid = static_cast<int32_t>(m.get_integer());
 				std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
 				maps += mn.empty() ? std::to_string(mapid) : mn;
 				++shown;
 			}
-			status_line.change_text(maps.empty()
+			tab_content.change_text(maps.empty()
 				? Locale::text("monsterbook.tab_empty")
 				: Locale::format("monsterbook.maps", maps));
 		}
-		else if (active_infotab == 0)
-		{
-			// tab0「基本情报」= 立绘 + HP/MP 概要，右页概要已在上方 info_line[0..2] 画出；
-			// 故事文本已移到 tab1，此处 status_line 留空（原生 tab0 无描述列表分支）。
-			status_line.change_text("");
-		}
 		else
 		{
-			status_line.change_text("");
+			// tab0「基本情报」= 立绘 + HP/MP 概要，故事文本在 tab1，此处内容区留空。
+			tab_content.change_text("");
 		}
 #endif
 
@@ -529,9 +539,37 @@ namespace ms
 		const std::string q = search_field.get_text();
 		if (q.empty())
 			return;
+
+		// 2026-12-14 复查修正①：locale 提示为「输入卡片编号或怪物名」，但旧实现只匹配
+		// 怪名，输入卡片编号（238xxxx 或 suffix）永远"未找到"。补数字编号匹配。
+		bool all_digits = !q.empty();
+		for (char ch : q)
+			if (ch < '0' || ch > '9') { all_digits = false; break; }
+		if (all_digits)
+		{
+			const int32_t num = std::atoi(q.c_str());
+			// 完整卡片道具 id(238xxxx) → suffix；否则按 suffix 直接匹配。
+			const int32_t suffix = (num / 10000 == 238) ? num % 10000 : num;
+			for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
+			{
+				if (cards[static_cast<size_t>(i)].id == suffix)
+				{
+					select_card_by_index(i);
+					status_line.change_text(Locale::format("monsterbook.found",
+						mob_name_of(cards[static_cast<size_t>(i)].mob_id)));
+					return;
+				}
+			}
+		}
+
+		// 2026-12-14 复查修正②：旧实现用 mob_id_for_card()（String/MonsterBook.img reward
+		// 反向 map，可能漏卡，如蜗牛 suffix=0）取怪名 → 这些卡按名字永远搜不到。
+		// 改用 load_cards 从 Item/0238.img/<id>/info/mob 读到的权威 c.mob_id（与 refresh_info 一致）。
 		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
 		{
-			const std::string nm = mob_name_of(mob_id_for_card(cards[static_cast<size_t>(i)].id));
+			const CardEntry& entry = cards[static_cast<size_t>(i)];
+			const int32_t mid = entry.mob_id > 0 ? entry.mob_id : mob_id_for_card(entry.id);
+			const std::string nm = mob_name_of(mid);
 			if (nm == q)
 			{
 				select_card_by_index(i); // 精确匹配（原生 0x686368 ZXString::operator==）
@@ -542,7 +580,9 @@ namespace ms
 		// 精确未中：兜底子串匹配（highver/MinMS 体验，原生精确优先不丢）。
 		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
 		{
-			const std::string nm = mob_name_of(mob_id_for_card(cards[static_cast<size_t>(i)].id));
+			const CardEntry& entry = cards[static_cast<size_t>(i)];
+			const int32_t mid = entry.mob_id > 0 ? entry.mob_id : mob_id_for_card(entry.id);
+			const std::string nm = mob_name_of(mid);
 			if (!nm.empty() && nm.find(q) != std::string::npos)
 			{
 				select_card_by_index(i);
@@ -558,16 +598,12 @@ namespace ms
 		int32_t np = static_cast<int32_t>(page_count()) - 1;
 		card_page = std::max<int32_t>(0, std::min<int32_t>(np, card_page + delta));
 
-		// 选中项跟随翻页落在新页首格（原生无此细节记录，取最直观行为并留日志）
-		if (!cards.empty())
-		{
-			int32_t first = card_page * CARDS_PER_PAGE;
-			if (selected_index < first || selected_index >= first + CARDS_PER_PAGE)
-			{
-				selected_index = first;
-				selected_card_id = cards[static_cast<size_t>(first)].id;
-			}
-		}
+		// 2026-12-14：对齐原生 sub_866AC3@0x866AC3（翻页时 +366=0/+365=0/+364=page
+		// ——清页内卡位与卡序号，只设页码）。旧实现强制 selected_index=新页首格，
+		// 若首格未收集会把未收集卡当选中、错误弹出右页详情；现翻页一律退回无选中态，
+		// 由用户在新页主动点选，行为与原生"清卡位"一致。
+		selected_index = -1;
+		selected_card_id = 0;
 		refresh_info();
 	}
 
@@ -595,6 +631,23 @@ namespace ms
 		if (idx >= static_cast<int32_t>(cards.size()))
 			return -1;
 		return idx;
+	}
+
+	void UIMonsterBook::close_cover_menu()
+	{
+		// 2026-12-14：关闭右键封面菜单——隐藏两按钮，复位菜单态。
+		cover_menu_open = false;
+		cover_menu_card = 0;
+		for (uint16_t bid : { static_cast<uint16_t>(Buttons::BtCoverRegister),
+		                      static_cast<uint16_t>(Buttons::BtCoverRelease) })
+		{
+			auto it = buttons.find(bid);
+			if (it != buttons.end() && it->second)
+			{
+				it->second->set_active(false);
+				it->second->set_state(Button::State::NORMAL);
+			}
+		}
 	}
 
 	void UIMonsterBook::set_note(int16_t index, bool on)
@@ -627,13 +680,25 @@ namespace ms
 
 		backgrnd.draw(DrawArgument(org) + fade);
 		// 2026-12-03：参考端默认统计页无搜索框，仅卡片/标签页显示。
-		if (!is_stats_mode())
+		// 2026-12-14：同步切换 BtSearch 按钮 active 态，避免统计页残留一个
+		// 不可见却可点的搜索钮（此前只有 search_field 不画、按钮仍在）。
+		const bool book_stats_mode = is_stats_mode();
+		if (!book_stats_mode)
 			search_field.draw(Point<int16_t>(0, 0));
+		if (auto it = buttons.find(Buttons::BtSearch); it != buttons.end() && it->second)
+			it->second->set_active(!book_stats_mode);
+
+		// 2026-12-14：左页分类信息牌（LeftTabInfo）——无筛选 normal、筛选中 selected。
+		{
+			const Texture& inf = (active_note >= 0 && left_tab_info_selected.is_valid())
+				? left_tab_info_selected : left_tab_info_normal;
+			if (inf.is_valid())
+				inf.draw(DrawArgument(org + Point<int16_t>(LEFT_TAB_INFO_X, LEFT_TAB_INFO_Y)) + fade);
+		}
 
 		// 便签筛选态（active_note>=0）即便筛出 0 张也留在卡片页（空 5×5 格），
 		// 不跳基本情报页——否则切到没有卡的分类就以为卡片丢了。只有"未筛选且无选中卡"
 		// 才显示书级统计页。
-		const bool book_stats_mode = is_stats_mode();
 
 		if (book_stats_mode)
 		{
@@ -642,7 +707,7 @@ namespace ms
 			// 同一行（标签 canvas x≈8..115，数值右缘 canvas x≈158 → 窗内 x=org+198）。
 			// y 沿用对齐背景标签的窗内行位，避免重复 label 造成叠字。
 			infoPage.draw(DrawArgument(org + Point<int16_t>(40, 35)) + fade);
-			header.draw(DrawArgument(org + Point<int16_t>(49, 30)) + fade);
+			// 2026-12-14：统计页不画 header（此前为 "卡片：N"，与搜索框同行，正确端此页无此文字）。
 			stats_value[0].draw(DrawArgument(org + Point<int16_t>(198, 113)) + fade);
 			stats_value[1].draw(DrawArgument(org + Point<int16_t>(198, 166)) + fade);
 			stats_value[2].draw(DrawArgument(org + Point<int16_t>(198, 197)) + fade);
@@ -716,7 +781,9 @@ namespace ms
 					// 选中/封面框 31×42 origin(2,40)：pos=cell+origin ⇒ 框覆盖 cell 内容区
 					if (i == selected_index && selectOv)
 						selectOv.draw(DrawArgument(cell + selectOv.get_origin()) + fade);
-					if (entry.id == Stage::get().get_player().get_monsterbook().get_cover()
+					// 2026-12-13 修正：封面 cover 是完整 cardid(238xxxx)，entry.id 是 suffix，
+					// 旧比较 entry.id==cover 永远 false → 封面框从不显示。补 2380000 前缀再比较。
+					if (2380000 + entry.id == Stage::get().get_player().get_monsterbook().get_cover()
 						&& coverOv)
 						coverOv.draw(DrawArgument(cell + coverOv.get_origin()) + fade);
 					// 满5：奖牌画在格子左下（参考端），非旧版右上。
@@ -725,16 +792,100 @@ namespace ms
 				}
 			}
 
-			// 右页详情：怪名居中，HP/MP 底栏（未收集显示 ???）
+			// 右页详情：怪名（顶部）+ 立绘（中央）+ HP/MP 底栏。
+			// 2026-12-13：原生选中卡在右页画 Mob/<id7>.img/stand/0 立绘（IDA LoadMobAction
+			// @0x8677cc），本端此前完全没画 → 右页中央大块空白。复用 MapTooltip.cpp:47 范式。
+			// 2026-12-14 P0：必须有选中卡才走右页详情。原生 LoadMobInfo@0x866c69
+			// 在 a3==0 || 当前页==9 时 Clear+return（不加载立绘）；本端点击右签或点未收集卡
+			// 会把 selected_index 置于 -1，若不加守护下一帧 cards[size_t(-1)] 越界 UB。
+			const bool has_selection = selected_index >= 0
+				&& selected_index < static_cast<int32_t>(cards.size());
+			if (has_selection)
+			{
+			const CardEntry& sel = cards[static_cast<size_t>(selected_index)];
+			const int32_t sel_mob = sel.mob_id > 0 ? sel.mob_id : mob_id_for_card(sel.id);
+			if (sel_mob != portrait_mob_id)
+			{
+				portrait_mob_id = sel_mob;
+				mob_portrait = Texture();
+#ifdef USE_NX
+				if (sel_mob > 0)
+				{
+					const std::string strid = ms::string_format::extend_id(sel_mob, 7);
+					nl::node psrc = ms::entity::node("Mob", strid + ".img")["stand"];
+					if (psrc)
+					{
+						if (nl::node z = psrc["0"]) mob_portrait = Texture(z);
+						else if (psrc.begin() != psrc.end()) mob_portrait = Texture(*psrc.begin());
+					}
+				}
+#endif
+			}
+			// 2026-12-14 右页内容归属：原生 sub_8603DF/sub_866B2D 把右内容区分成互斥
+			// 子页——tab0=立绘、tab1=故事、tab2=掉落、tab3=地图，同帧只显示一个。
+			// 旧实现立绘与 tab_content 无条件同时画，二者在右页重叠。现按 active_infotab
+			// 互斥：仅 tab0 画立绘，tab1/2/3 画 tab_content（怪名/HP/MP 仍常驻顶部/底栏，
+			// 对齐正确端截图：卡片页右页只有怪名+HP/MP+立绘，故事页只有文本）。
+			if (active_infotab == 0 && mob_portrait.is_valid())
+			{
+				// 2026-12-14 修正：DrawArgument.h:134 左上 = pos - origin。mob stand 的 origin
+				// 通常在脚底（非 0），旧实现直接 draw(pos) 会把立绘按 -origin 平移、明显偏位。
+				// 对齐 MapTooltip.cpp:88-106 范式：pos = 目标左上 + origin ⇒ 左上落在目标点。
+				const Point<int16_t> portrait_tl = org + Point<int16_t>(280, 60);
+				mob_portrait.draw(DrawArgument(portrait_tl + mob_portrait.get_origin()) + fade);
+			}
+
 			info_line[0].draw(DrawArgument(org + Point<int16_t>(DETAIL_X + 40, DETAIL_NAME_Y)) + fade);
-			info_line[1].draw(DrawArgument(org + Point<int16_t>(DETAIL_X + 40, DETAIL_HP_Y)) + fade);
-			info_line[2].draw(DrawArgument(org + Point<int16_t>(DETAIL_X + 40, DETAIL_MP_Y)) + fade);
+			// 2026-12-14 修正：正确端截图量出 HP(玫红)与 MP(蓝)在**同一行**
+			// （相对底图 y≈292~310，HP 在左 x≈276、MP 在右 x≈342），不是旧代码的两行
+			// （HP y=280 / MP y=300）。改按原生 HP/MP 同行排布。
+			info_line[1].draw(DrawArgument(org + Point<int16_t>(276, 292)) + fade);
+			info_line[2].draw(DrawArgument(org + Point<int16_t>(342, 292)) + fade);
+			if (active_infotab != 0)
+			{
+				// 2026-12-13：tab1/2/3 内容画在右页内容区（不再跑到书底下）。
+				tab_content.draw(DrawArgument(org + Point<int16_t>(280, 110)) + fade);
+			}
+			} // if (has_selection)
 			page_label.draw(DrawArgument(org + Point<int16_t>(GRID_X + 70, 288)) + fade);
 		}
 
-		status_line.draw(DrawArgument(org + Point<int16_t>(49, 322)) + fade);
+		// 2026-12-13：status_line 只承载搜索/封面瞬时反馈，放在左页卡片格下方安全区，
+		// 不再画到 y=322（那会在书本装订线以下、观感像"内容跑到书外"）。
+		status_line.draw(DrawArgument(org + Point<int16_t>(49, 292)) + fade);
 
 		UIElement::draw_buttons(inter);
+
+		// 2026-12-14：左便签选中态覆盖绘制（selected 帧 20x20，与按钮同坐标系）。
+		// note 按钮 pos = position + normal origin；selected 帧用同一 position 基准。
+		if (active_note >= 0 && active_note < NOTE_COUNT
+			&& static_cast<size_t>(active_note) < note_selected.size())
+		{
+			const Texture& sel = note_selected[static_cast<size_t>(active_note)];
+			if (sel.is_valid())
+			{
+				// 按钮绘制：try_maple_btn 建钮时 anchor=贴图左上+normal origin，
+				// Texture::draw 左上=anchor-normal origin=贴图左上。selected 帧要盖住同一格，
+				// 故 drawpos = position + 贴图左上 + selected.origin（DrawArgument 左上=drawpos-origin）。
+				const Point<int16_t> topleft(-7, 131 + 20 * active_note);
+				sel.draw(DrawArgument(position + topleft + sel.get_origin()) + fade);
+			}
+		}
+
+		// 2026-12-14：右键封面菜单（ContextMenu）——t/c/s 三切片纵向拼在菜单左上，
+		// 两按钮由 draw_buttons 以 cover_menu_origin 为父位绘制（按钮 position 已是相对菜单的偏移）。
+		if (cover_menu_open)
+		{
+			const Point<int16_t> mo = cover_menu_origin; // 相对窗口 position
+			if (cover_menu_top.is_valid())
+				cover_menu_top.draw(DrawArgument(position + mo + cover_menu_top.get_origin()) + fade);
+			if (cover_menu_center.is_valid())
+				cover_menu_center.draw(DrawArgument(position + mo + Point<int16_t>(0, 19) + cover_menu_center.get_origin()) + fade);
+			if (cover_menu_bottom.is_valid())
+				cover_menu_bottom.draw(DrawArgument(position + mo + Point<int16_t>(0, 32) + cover_menu_bottom.get_origin()) + fade);
+			// 两按钮在打开菜单时 set_position 到 menu_origin+偏移 并 set_active(true)，
+			// 由上方 draw_buttons 统一绘制（见 rightclick / 关闭逻辑）。
+		}
 
 		// 2026-12-12 真机修正：右四签激活态。selected 帧必须与 MapleButton 同一坐标系——
 		// UIElement::draw_buttons 用 button->draw(position)，按钮 pos = 窗口 position + (450,30+39i)
@@ -787,6 +938,25 @@ namespace ms
 			case Buttons::BtNextPage:   // id2004 @(407,285) 右页箭头 = 下一张卡（原生选卡）
 				select_card_by_index(selected_index + 1);
 				return Button::State::NORMAL;
+			// 2026-12-14：ContextMenu 封面登记/取消（对齐原生 Register2000/Release2001）。
+			case Buttons::BtCoverRegister:
+			{
+				int16_t suffix = cover_menu_card;
+				cover_menu_open = false;
+				close_cover_menu();
+				if (suffix > 0)
+				{
+					MonsterBookSetCoverPacket(2380000 + suffix).dispatch();
+					status_line.change_text(Locale::text("monsterbook.cover_set"));
+				}
+				return Button::State::NORMAL;
+			}
+			case Buttons::BtCoverRelease:
+				cover_menu_open = false;
+				close_cover_menu();
+				MonsterBookSetCoverPacket(0).dispatch();
+				status_line.change_text(Locale::text("monsterbook.cover_cleared"));
+				return Button::State::NORMAL;
 			default:
 				break;
 		}
@@ -829,6 +999,29 @@ namespace ms
 				return tfstate;
 		if (clicked)
 		{
+			// 2026-12-14：菜单打开时，菜单按钮优先命中并直接派发
+			// （本函数会在 cell_at 命中卡片时 return，基类 UIElement::send_cursor
+			//  的按钮派发到不了，故必须在这里显式调 button_pressed）。
+			if (cover_menu_open)
+			{
+				bool handled = false;
+				for (uint16_t bid : { static_cast<uint16_t>(Buttons::BtCoverRegister),
+				                      static_cast<uint16_t>(Buttons::BtCoverRelease) })
+				{
+					auto it = buttons.find(bid);
+					if (it != buttons.end() && it->second && it->second->is_active()
+						&& it->second->bounds(position).contains(cursorpos))
+					{
+						button_pressed(bid); // 内部关菜单并发包
+						handled = true;
+						break;
+					}
+				}
+				if (handled)
+					return Cursor::State::IDLE;
+				close_cover_menu(); // 点菜单外：关菜单，本次点击不再选卡
+				return Cursor::State::IDLE;
+			}
 			int32_t idx = cell_at(cursorpos);
 			if (idx >= 0)
 			{
@@ -851,32 +1044,66 @@ namespace ms
 
 	void UIMonsterBook::rightclick(Point<int16_t> cursorpos)
 	{
-		// 四源对照 A5：v83/Angel 无独立 Register/Release 包，原生右键语义 =
-		// 设/取消封面，统一走 MONSTER_BOOK_COVER(0x39)+cardId（192 ContextMenu
-		// 的 Register/Release 最终也只落到 SetBookCover）。s9 接受 0 或 238xxxx。
+		// 2026-12-14：对齐原生 ContextMenu 形态——右键已收集卡弹出封面菜单
+		// （Register/Release 两按钮），不再直接发包。菜单按钮点击走 button_pressed。
+		// 原生 v83/Angel 无独立 Register/Release 包，两按钮最终都落到
+		// MONSTER_BOOK_COVER(0x39)+cardId（s9 接受 0 或 238xxxx）。
+		// 若菜单素材未加载（has_assets=false 或缺 ContextMenu 节点），退回旧直接发包行为。
 		int32_t idx = cell_at(cursorpos);
 		if (idx < 0 || idx >= static_cast<int32_t>(cards.size()))
 			return;
-		if (!cards[static_cast<size_t>(idx)].owned) // 2026-12-01：未收集卡不能设封面
+		if (!cards[static_cast<size_t>(idx)].owned) // 未收集卡不能设封面
 			return;
 		select_card_by_index(idx);
 		int16_t suffix = cards[static_cast<size_t>(idx)].id;
 		if (suffix <= 0)
 			return;
-		int32_t card_itemid = 2380000 + static_cast<int32_t>(suffix);
-		// 已是封面则取消（发 0），否则设为封面（发完整卡片 id）。
-		int32_t to_send = (Stage::get().get_player().get_monsterbook().get_cover() == card_itemid)
-			? 0 : card_itemid;
-		MonsterBookSetCoverPacket(to_send).dispatch();
-		status_line.change_text(Locale::text(to_send == 0
-			? "monsterbook.cover_cleared" : "monsterbook.cover_set"));
-		LOG(LOG_DEBUG, "UIMonsterBook: rightclick cover card_itemid=" << to_send
-			<< " suffix=" << suffix);
+
+		const bool has_menu = cover_menu_top.is_valid() && cover_menu_center.is_valid()
+			&& cover_menu_bottom.is_valid();
+		if (!has_menu)
+		{
+			// 兜底：素材缺失时保持旧行为（直接切封面），不比旧版差。
+			int32_t card_itemid = 2380000 + static_cast<int32_t>(suffix);
+			int32_t to_send = (Stage::get().get_player().get_monsterbook().get_cover() == card_itemid)
+				? 0 : card_itemid;
+			MonsterBookSetCoverPacket(to_send).dispatch();
+			status_line.change_text(Locale::text(to_send == 0
+				? "monsterbook.cover_cleared" : "monsterbook.cover_set"));
+			return;
+		}
+
+		// 菜单左上落在光标处（窗口相对）：cursorpos 已是窗口局部坐标。
+		cover_menu_origin = cursorpos;
+		cover_menu_card = suffix;
+		cover_menu_open = true;
+		for (uint16_t bid : { static_cast<uint16_t>(Buttons::BtCoverRegister),
+		                      static_cast<uint16_t>(Buttons::BtCoverRelease) })
+		{
+			auto it = buttons.find(bid);
+			if (it != buttons.end() && it->second)
+			{
+				// try_maple_btn 建钮时已把 normal origin 加进 position；这里把菜单原点叠加。
+				const Point<int16_t> base = (bid == Buttons::BtCoverRegister)
+					? Point<int16_t>(COVER_BT_REGISTER_X, COVER_BT_REGISTER_Y)
+					: Point<int16_t>(COVER_BT_RELEASE_X, COVER_BT_RELEASE_Y);
+				it->second->set_position(cover_menu_origin + base + it->second->origin());
+				it->second->set_state(Button::State::NORMAL);
+				it->second->set_active(true);
+			}
+		}
+		LOG(LOG_DEBUG, "UIMonsterBook: contextmenu open suffix=" << suffix);
 	}
 
 	void UIMonsterBook::send_key(int32_t keycode, bool pressed, bool escape)
 	{
-		if (pressed && escape) { deactivate(); return; }
+		if (pressed && escape)
+		{
+			// 2026-12-14：菜单开着时 Esc 先关菜单，不关窗（原生 ContextMenu 习惯）。
+			if (cover_menu_open) { close_cover_menu(); return; }
+			deactivate();
+			return;
+		}
 		if (!pressed) return;
 
 		// 2026-12-01：搜索框聚焦时，回车搜索（原生 0x862120）、Esc 失焦；其余键不误触快捷键。

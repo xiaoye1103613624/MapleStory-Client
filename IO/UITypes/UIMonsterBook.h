@@ -87,14 +87,14 @@ namespace ms
 		int32_t cell_at(Point<int16_t> cursorpos) const;	// -> 全局序号，-1 无
 		void refresh_info();
 		void set_note(int16_t index, bool on);
+		void close_cover_menu();	// 2026-12-14：关闭右键封面菜单并隐藏两按钮
 		// card_suffix(cardid%10000) → Mob.img / MonsterBook.img 的 mobId；0=未命中
 		static int32_t mob_id_for_card(int16_t card_suffix);
 		static std::string mob_name_of(int32_t mob_id);
-		static std::string truncate_utf8(const std::string& s, size_t max_chars);
 		// P3：Angel LoadCard @0x6848a6 — category=(itemId-2380000)/1000 ≡ card_suffix/1000，钳到 0..8。
 		static int16_t note_category_of(int16_t card_suffix);
 
-		// 按钮 id：1000/2000..2004 沿用原生 id，页签/便签另起段避免撞号
+		// 按钮 id：1000/2000..2004 沿用原生 id，页签/便签/封面菜单另起段避免撞号
 		enum Buttons : uint16_t
 		{
 			BtClose = 1000,
@@ -104,7 +104,9 @@ namespace ms
 			BtPrevPage = 2003,
 			BtNextPage = 2004,
 			BtNote0 = 3000,			// 3000..3008 = LeftTab 0..8
-			BtInfoTab0 = 3100		// 3100..3103 = RightTab 0..3
+			BtInfoTab0 = 3100,		// 3100..3103 = RightTab 0..3
+			BtCoverRegister = 4000,	// 2026-12-14：ContextMenu BtRegister（登记封面）
+			BtCoverRelease = 4001	// 2026-12-14：ContextMenu BtRelease（取消封面）
 		};
 
 		// 正确截图（怪物手册2/卡片页）：左页 = 搜索+5×5 卡片格，右页 = 怪名/HP/MP。
@@ -131,6 +133,22 @@ namespace ms
 		static constexpr int16_t NOTE_COUNT = 9;
 		static constexpr int16_t INFOTAB_COUNT = 4;
 
+		// 2026-12-14：右键封面菜单（ContextMenu）三切片 + 两按钮，按 WZ 拼板。
+		// 尺寸取 orange-wz 实测：t 80x19 / c 77x13 / s 77x7；按钮 4 态。
+		// ⚠️坐标非 IDA 铁证：怪物手册专用 BtRegister/BtRelease 字符串在 Angel/BeiDou
+		// IDB 为孤儿（无 handler），CUIContextMenu::OnCreate@0x9967fb 是玩家通用菜单不可混用；
+		// phase0 的 (9,5)/(9,20) 来自已停机的 MapleStoryT IDB，无法复核。
+		// 下列偏移为合理近似，菜单左上=右键光标处，真机必须校准
+		// （证据见 _xy_test_temp/mb_contextmenu/REPORT.md）。
+		static constexpr int16_t COVER_BT_REGISTER_X = 9;
+		static constexpr int16_t COVER_BT_REGISTER_Y = 5;
+		static constexpr int16_t COVER_BT_RELEASE_X = 9;
+		static constexpr int16_t COVER_BT_RELEASE_Y = 20;
+		// LeftTabInfo：左页分类列表上方信息牌（SP_2590），WZ normal/selected 两帧。
+		// 坐标待真机校准（无 live IMG 节点 origin），先按左便签列上方留白区落点。
+		static constexpr int16_t LEFT_TAB_INFO_X = -7;
+		static constexpr int16_t LEFT_TAB_INFO_Y = 111;
+
 		bool has_assets = false;
 		bool has_grid = false;
 
@@ -142,6 +160,7 @@ namespace ms
 		Texture coverOv;
 		Texture fullMark;
 		std::vector<Texture> note_icon;		// LeftTab 0..8（画布态由按钮件承担）
+		std::vector<Texture> note_selected;	// 2026-12-14：LeftTab 0..8 selected 激活帧（筛选态覆盖绘制，对齐 RightTab 范式）
 		std::vector<Texture> info_tab_selected;	// 2026-12-12：RightTab 0..3 selected 激活帧（66×39）
 		// 原生 RightTab 有 normal/mouseOver/disabled/selected 四态，其中 selected 是更宽的
 		// 激活页签贴图；MapleButton 状态机只有 NORMAL/PRESSED/MOUSEOVER/DISABLED，
@@ -158,7 +177,10 @@ namespace ms
 		int16_t selected_card_id = 0;
 		int16_t active_note = -1;				// 便签筛选（-1 = 全部）
 		int16_t active_infotab = 0;
-		std::vector<bool> note_checked;			// UpdateCheckList：该分类是否有卡
+		// 2026-12-14：删除 note_checked 死代码（原 UpdateCheckList 有卡标记：恒赋值 true、
+		// 全代码无读取点）。原生"无卡签禁用/有新卡亮"(sub_95FDB4+UpdateCheckList@0x867BE6)
+		// 依赖新卡未读表 ZMap，本端协议无该数据通道，显式预留；按钮恒可点、selected 态由
+		// draw 覆盖帧表达。new_n/new_s 素材保留待真机/新卡通道就绪再接。
 
 		Text header;			// 原生控件 2005 (49,30) 120x15
 		// 2026-12-01：原生控件2005实为 CCtrlEdit 搜索框(IDA 0x8629cc)，不是静态Text。
@@ -169,6 +191,23 @@ namespace ms
 		// 填在标签右侧同一行。独立 RIGHT 对齐 Text，避免与卡片页 info_line 混用。
 		Text stats_value[5];
 		Text page_label;
-		Text status_line;
+		Text status_line;      // 仅搜索/封面操作反馈（左页底部）
+		// 2026-12-13：右侧 tab1/2/3 内容独立 Text，画在**右页内容区**（不再错画到左页底部）。
+		// maxwidth=196 让故事/掉落/地图列表自动换行，对齐原生 220px 文本板（IDA sub_866C2C）。
+		Text tab_content;
+		// 2026-12-13：右页选中怪立绘（Mob/<id7>.img/stand/0，复用 MapTooltip.cpp:47 life_stand_icon 范式）。
+		mutable Texture mob_portrait;
+		mutable int32_t portrait_mob_id = 0;   // 立绘缓存对应的 mobid，0=未加载
+
+		// 2026-12-14：补原生素材 —— 左页分类信息牌（LeftTabInfo/0 normal/selected）
+		Texture left_tab_info_normal;
+		Texture left_tab_info_selected;
+		// 2026-12-14：补原生素材 —— 右键封面菜单（ContextMenu t/c/s 三切片）
+		Texture cover_menu_top;
+		Texture cover_menu_center;
+		Texture cover_menu_bottom;
+		bool cover_menu_open = false;       // 菜单是否显示
+		Point<int16_t> cover_menu_origin;   // 菜单左上（窗口相对坐标）
+		int16_t cover_menu_card = 0;        // 菜单当前对应卡片 suffix
 	};
 }
