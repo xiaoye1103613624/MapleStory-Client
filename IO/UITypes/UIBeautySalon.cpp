@@ -1,5 +1,5 @@
 //////////////////////////////////////////////////////////////////////////////////
-// UIBeautySalon.cpp — 见 .h。2026-12-11 方案A：60槽/一屏15/滚动/全身预览。
+// UIBeautySalon.cpp — 皇家美容院整套（UI/RoyalSalon.img 真实 083 素材）。见 .h。
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIBeautySalon.h"
 
@@ -22,21 +22,21 @@ namespace ms
 {
 	namespace
 	{
-		const char* TAB_LABEL[3] = { u8"发型", u8"脸型", u8"皮肤" };
-		const int TAB_NODE[3] = { 0, 1, 3 };
+		// 显示序 0=脸型 1=发型 2=皮肤；素材 Tab 节点 0=脸型 1=发型 2=皮肤（皮肤新绘制）
+		const int DISPLAY_TAB_ART[3] = { 0, 1, 2 };
 		const char* STATE_NODE[4] = { "normal", "disabled", "mouseOver", "pressed" };
 
-		std::string eqp_name(int32_t tab, int32_t id)
+		std::string eqp_name(int32_t protocolTab, int32_t id)
 		{
 #ifdef USE_NX
-			if (id > 0 && (tab == 0 || tab == 1))
+			if (id > 0 && (protocolTab == 0 || protocolTab == 1))
 			{
-				const char* folder = (tab == 0) ? "Hair" : "Face";
+				const char* folder = (protocolTab == 0) ? "Hair" : "Face";
 				nl::node n = nl::nx::String["Eqp.img"]["Eqp"][folder][std::to_string(id)]["name"];
 				if (n) { const std::string s = n.get_string(); if (!s.empty()) return s; }
 			}
 #else
-			(void)tab; (void)id;
+			(void)protocolTab; (void)id;
 #endif
 			return std::string();
 		}
@@ -49,12 +49,7 @@ namespace ms
 				Text t(FONTS[k], Text::Alignment::CENTER, Color::Name::WHITE, name);
 				if (t.width() <= maxw) return t;
 				std::string s = name;
-				while (!s.empty())
-				{
-					s.pop_back();
-					t.change_text(s + u8"…");
-					if (t.width() <= maxw) return t;
-				}
+				while (!s.empty()) { s.pop_back(); t.change_text(s + u8"…"); if (t.width() <= maxw) return t; }
 				return t;
 			}
 			return Text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::WHITE, name);
@@ -63,88 +58,78 @@ namespace ms
 
 	UIBeautySalon::UIBeautySalon()
 		: info(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
-		, previewSizeText(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::WHITE, "120x120")
-		, slider(Slider::NORMAL_JUDGEGRAY, Range<int16_t>(GRID_Y0 + 4, GRID_Y0 + ROWS * SLOT_GAP_Y - SLOT_GAP_Y + SLOT_H - 4),
-			WIN_W - 22, 1, 1, [this](bool up) { on_slider_moved(up); })
+		, pageText(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE, "")
+		, searchText(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::GRAY, u8"发型名称 / ID")
 	{
 		dimension = Point<int16_t>(WIN_W, WIN_H);
 		dragarea = Point<int16_t>(WIN_W, 19);
 		layout_policy = LayoutPolicy::SavedPosClamped;
 
 #ifdef USE_NX
-		// 2026-12-12：恢复原生 beautyRoom 组件（从覆盖前备份导出为独立 beautyNative.img）。
-		// 全部为原生贴图：黑金属窗框+金字标题、银灰槽位卡、金色tab、青蓝保存/黄绿应用按钮、Q版占位、灰锁。
-		nl::node br = nl::nx::UI["beautyNative.img"]["beautyRoom"];
-		if (br)
+		nl::node root = nl::nx::UI["RoyalSalon.img"];
+		if (root)
 		{
-			backgrnd = Texture(br["backgrnd"]);
-			slotNormal = Texture(br["Slot"]["layer:slot"]);
-			slotLocked = Texture(br["Slot"]["disableSlot"]);
-			closeBtn = Texture(br["BtClose"]["normal"]["0"]);
-			// BtClose 原生四态：normal/pressed/disabled/mouseOver（索引对齐 STATE_NODE）
-			for (int s = 0; s < 4; ++s)
-				closeBtnStates4[s] = Texture(br["BtClose"][STATE_NODE[s]]["0"]);
-			nl::node tabs = br["tab:Tab"];
-			const char* prevEnable[3] = { "enableHM", "enableFM", "enableSM" };
-			const char* prevDisable[3] = { "disableHM", "disableFM", "disableSM" };
-			const char* applyNames[3] = { "button:ApplyHair", "button:ApplyFace", "button:ApplySkin" };
-			const char* saveNames[3] = { "button:SaveHair", "button:SaveFace", "button:SaveSkin" };
+			backgrnd = Texture(root["backgrnd"]);                 // 593×600，4×5 槽位框已烘焙
+			nl::node tabNode = root["Tab"];
 			for (int i = 0; i < 3; ++i)
 			{
-				const std::string tn = std::to_string(TAB_NODE[i]);
-				tabNormal[i] = Texture(tabs["normal"][tn]);
-				tabSelected[i] = Texture(tabs["selected"][tn]);
-				previewEnable[i] = Texture(br["Slot"][prevEnable[i]]);
-				previewDisable[i] = Texture(br["Slot"][prevDisable[i]]);
-				// 保存/应用四态（原生 95×24）
-				for (int s = 0; s < 4; ++s)
-				{
-					saveBtnStates[i][s] = Texture(br["Slot"][saveNames[i]][STATE_NODE[s]]["0"]);
-					applyBtnStates[i][s] = Texture(br["Slot"][applyNames[i]][STATE_NODE[s]]["0"]);
-				}
+				const std::string n = std::to_string(DISPLAY_TAB_ART[i]);
+				tabEnabled[i] = Texture(tabNode["enabled"][n]);
+				tabDisabled[i] = Texture(tabNode["disabled"][n]);
 			}
-			deleteBtn = Texture(br["Slot"]["button:Delete"]["normal"]["0"]);
-			for (int s = 0; s < 4; ++s)
-				deleteBtnStates[s] = Texture(br["Slot"]["button:Delete"][STATE_NODE[s]]["0"]);
+			auto loadBtn = [&root](std::array<Texture,4>& dst, const char* name) {
+				nl::node b = root[name];
+				for (int s = 0; s < 4; ++s) dst[s] = Texture(b[STATE_NODE[s]]["0"]);
+			};
+			loadBtn(applyFaceStates, "BtApplyFace");
+			loadBtn(applyHairStates, "BtApplyHair");
+			loadBtn(onStates, "BtOn");
+			loadBtn(offStates, "BtOff");
+			loadBtn(prevStates, "BtPrev");
+			loadBtn(nextStates, "BtNext");
+			loadBtn(closeStates, "BtClose");
+			loadBtn(okStates, "BtOK2");
+			loadBtn(cancelStates, "BtCancel2");
+			slotHM = Texture(root["Slot"]["HM"]);
+			slotFM = Texture(root["Slot"]["FM"]);
+			noticeBg = Texture(root["Notice3"]["background"]);
+			if (!noticeBg.is_valid()) noticeBg = Texture(root["Notice3"]["backgrnd"]);
 			has_native = backgrnd.is_valid();
 		}
 #endif
 		if (!has_native)
-			LOG(LOG_WARN, "[BeautySalon] native beautyRoom sprites unavailable");
+			LOG(LOG_WARN, "[BeautySalon] RoyalSalon.img load failed");
 
 		last_look_hash = look_hash();
 		try { last_map_id = Stage::get().get_mapid(); } catch (...) { last_map_id = -1; }
-		slider.setrows(1, std::max<int16_t>(1, max_scroll_row() + 1));
+		page = 0;
 		rebuild_avatars();
 		BeautyRequestPacket().dispatch();
 		rebuild();
 		center_if_position_unset(dimension);
-		LOG(LOG_INFO, "[BeautySalon] opened capacity=" << BeautyState::capacity());
+		LOG(LOG_INFO, "[BeautySalon] opened RoyalSalon capacity=" << BeautyState::capacity());
 	}
 
-	int32_t UIBeautySalon::max_scroll_row() const
+	int32_t UIBeautySalon::display_to_protocol(int32_t d) const
+	{
+		// 显示 0=脸型->协议 Face(1)；显示 1=发型->协议 Hair(0)；显示 2=皮肤->协议 Skin(2)
+		return (d == 0) ? 1 : (d == 1) ? 0 : 2;
+	}
+
+	int32_t UIBeautySalon::display_to_art(int32_t d) const { return DISPLAY_TAB_ART[d]; }
+
+	int32_t UIBeautySalon::max_page() const
 	{
 		const int32_t cap = BeautyState::capacity();
-		const int32_t total_rows = (cap + COLS - 1) / COLS;
-		return std::max(0, total_rows - ROWS);
+		return std::max(0, (cap + PAGE_SLOTS - 1) / PAGE_SLOTS - 1);
 	}
 
-	int32_t UIBeautySalon::slot_at(int32_t pageIndex) const
-	{
-		return scroll_row * COLS + pageIndex;
-	}
-
-	void UIBeautySalon::on_slider_moved(bool upwards)
-	{
-		const int32_t next = std::clamp(scroll_row + (upwards ? -1 : 1), 0, max_scroll_row());
-		if (next != scroll_row) { scroll_row = next; rebuild_avatars(); rebuild(); }
-	}
+	int32_t UIBeautySalon::slot_at(int pageIndex) const { return page * PAGE_SLOTS + pageIndex; }
 
 	Point<int16_t> UIBeautySalon::slot_origin(int pageIndex) const
 	{
-		const int col = pageIndex % COLS;
-		const int row = pageIndex / COLS;
-		return Point<int16_t>(GRID_X0 + col * (SLOT_W + SLOT_GAP_X), GRID_Y0 + row * SLOT_GAP_Y);
+		return Point<int16_t>(GRID_X0 + (pageIndex % COLS) * GRID_STEP_X,
+			GRID_Y0 + (pageIndex / COLS) * GRID_STEP_Y);
 	}
 
 	uint64_t UIBeautySalon::look_hash() const
@@ -165,13 +150,16 @@ namespace ms
 
 	void UIBeautySalon::rebuild_avatars()
 	{
+		const int32_t pt = display_to_protocol(tab);
 		for (int p = 0; p < PAGE_SLOTS; ++p)
 		{
 			avatar_valid[p] = false;
 			const int gi = slot_at(p);
 			if (gi >= BeautyState::capacity()) continue;
-			const BeautyState::Slot s = BeautyState::slot(tab, gi);
-			if (s.id <= 0) continue;   // 未保存槽沿用占位素材，不渲染 avatar
+			const BeautyState::Slot s = BeautyState::slot(pt, gi);
+			// 按 v83 原始源码 BuildSlotAvatar:819「if (!s.bIsSaved) return;」：
+			// 只有已存档槽才画 avatar（存档造型）；未存档槽只画 Slot 占位图（enableHM/FM），不画角色。
+			if (!s.saved || s.id <= 0) continue;
 			try
 			{
 				const CharLook& pl = Stage::get().get_player().get_look();
@@ -182,8 +170,22 @@ namespace ms
 			avatars[p].set_direction(false);
 			avatars[p].set_stance(Stance::Id::STAND1);
 			avatars[p].set_action("stand");
-			if (tab == 0) { avatars[p].set_hair(s.id); avatars[p].remove_equip(EquipSlot::Id::HAT); avatars[p].remove_equip(EquipSlot::Id::EYEACC); }
-			else if (tab == 1) { avatars[p].set_face(s.id); avatars[p].remove_equip(EquipSlot::Id::HAT); avatars[p].remove_equip(EquipSlot::Id::EYEACC); }
+			if (pt == 0) { avatars[p].set_hair(s.id); avatars[p].remove_equip(EquipSlot::Id::HAT); avatars[p].remove_equip(EquipSlot::Id::EYEACC); }
+			else if (pt == 1) {
+				bool ok = false;
+				try {
+#ifdef USE_NX
+					const std::string faceimg = "000" + std::to_string(s.id) + ".img";
+					ok = static_cast<bool>(nl::nx::Character["Face"][faceimg]);
+#else
+					ok = true;
+#endif
+				} catch (...) { ok = false; }
+				if (!ok) continue;
+				avatars[p].set_face(s.id);
+				avatars[p].remove_equip(EquipSlot::Id::HAT);
+				avatars[p].remove_equip(EquipSlot::Id::EYEACC);
+			}
 			else { avatars[p].set_body(s.id); }
 			avatar_valid[p] = true;
 		}
@@ -192,58 +194,57 @@ namespace ms
 
 	void UIBeautySalon::refresh_names()
 	{
+		const int32_t pt = display_to_protocol(tab);
 		for (int p = 0; p < PAGE_SLOTS; ++p)
 		{
 			slot_names[p] = Text();
-			if (tab == 2) continue;
+			if (pt == 2) continue; // 皮肤无名字
 			const int gi = slot_at(p);
 			if (gi >= BeautyState::capacity()) continue;
-			const BeautyState::Slot s = BeautyState::slot(tab, gi);
+			const BeautyState::Slot s = BeautyState::slot(pt, gi);
 			if (!s.saved || s.id <= 0) continue;
-			const std::string name = eqp_name(tab, s.id);
+			const std::string name = eqp_name(pt, s.id);
 			if (name.empty()) continue;
-			const Point<int16_t> sp = slot_origin(p);
-			slot_name_pos[p] = Point<int16_t>(sp.x() + SLOT_W / 2, sp.y() + SLOT_H - 26);
-			slot_names[p] = fitted_name(name, SLOT_W - 12);
+			const Point<int16_t> so = slot_origin(p);
+			slot_name_pos[p] = Point<int16_t>(so.x() + NAME_X + NAME_W / 2, so.y() + NAME_Y + 8);
+			slot_names[p] = fitted_name(name, NAME_W);
 		}
 	}
 
 	void UIBeautySalon::rebuild()
 	{
 		buttons.clear();
-		row_texts.clear();
-		row_pos.clear();
-
-		buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 20, 3), Point<int16_t>(16, 16));
+		// 页脚文案（Config/Txt：共 {0} 款 / 第 {0}/{1} 页）
+		const int32_t cap = BeautyState::capacity();
+		info.change_text(u8"共 " + std::to_string(cap) + u8" 款");
+		pageText.change_text(u8"第 " + std::to_string(page + 1) + u8" / "
+			+ std::to_string(max_page() + 1) + u8" 页");
+		buttons[BtClose] = std::make_unique<AreaButton>(Point<int16_t>(CLOSE_X, CLOSE_Y), Point<int16_t>(15, 15));
 		for (int i = 0; i < 3; ++i)
 			buttons[static_cast<uint16_t>(BtTab0 + i)] = std::make_unique<AreaButton>(
-				Point<int16_t>(TAB_X0 + i * (TAB_W + 4), TAB_Y), Point<int16_t>(TAB_W, TAB_H));
-		buttons[BtRequest] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 90, 3), Point<int16_t>(60, 16));
-		buttons[BtUnlock] = std::make_unique<AreaButton>(Point<int16_t>(WIN_W - 155, 3), Point<int16_t>(60, 16));
+				Point<int16_t>(TAB_X0 + i * TAB_STEP, TAB_Y), Point<int16_t>(TAB_W, TAB_H));
+		buttons[BtPrev] = std::make_unique<AreaButton>(Point<int16_t>(PREV_X, PREV_Y), Point<int16_t>(58, 22));
+		buttons[BtNext] = std::make_unique<AreaButton>(Point<int16_t>(NEXT_X, NEXT_Y), Point<int16_t>(58, 22));
+		buttons[BtOn] = std::make_unique<AreaButton>(Point<int16_t>(OUTFIT_X, OUTFIT_Y), Point<int16_t>(81, 18));
+		buttons[BtOff] = std::make_unique<AreaButton>(Point<int16_t>(OUTFIT_X, OUTFIT_Y - 22), Point<int16_t>(81, 18));
 
-		info.change_text(std::string(TAB_LABEL[tab]) + u8"  解锁:"
-			+ std::to_string(BeautyState::unlocked()) + u8"/" + std::to_string(BeautyState::capacity()));
-
+		const int32_t pt = display_to_protocol(tab);
 		for (int p = 0; p < PAGE_SLOTS; ++p)
 		{
 			const int gi = slot_at(p);
 			if (gi >= BeautyState::capacity()) continue;
-			const BeautyState::Slot s = BeautyState::slot(tab, gi);
-			const bool locked = gi >= BeautyState::unlocked();
-			const Point<int16_t> sp = slot_origin(p);
-			const Point<int16_t> btnpos(sp.x() + (SLOT_W - BTN_W) / 2, sp.y() + SLOT_H - BTN_H - 4);
-			auto mainbtn = std::make_unique<AreaButton>(btnpos, Point<int16_t>(BTN_W, BTN_H));
-			mainbtn->set_active(!locked);
-			buttons[static_cast<uint16_t>(BtMain + p)] = std::move(mainbtn);
-			if (s.saved && !locked)
-				buttons[static_cast<uint16_t>(BtDelete + p)] = std::make_unique<AreaButton>(
-					Point<int16_t>(sp.x() + SLOT_W - DEL_BTN_W - 4, sp.y() + 4), Point<int16_t>(DEL_BTN_W, DEL_BTN_H));
+			const BeautyState::Slot s = BeautyState::slot(pt, gi);
+			const Point<int16_t> so = slot_origin(p);
+			auto btn = std::make_unique<AreaButton>(
+				Point<int16_t>(so.x() + APPLY_X, so.y() + APPLY_Y), Point<int16_t>(APPLY_W, APPLY_H));
+			// 方案B：所有格可点（不再因 unlocked=0 全禁用）
+			buttons[static_cast<uint16_t>(BtMain + p)] = std::move(btn);
+			(void)s;
 		}
-
-		if (confirm_delete)
+		if (confirm_apply)
 		{
-			buttons[BtConfirmYes] = std::make_unique<AreaButton>(Point<int16_t>(190, 240), Point<int16_t>(80, 28));
-			buttons[BtConfirmNo] = std::make_unique<AreaButton>(Point<int16_t>(330, 240), Point<int16_t>(80, 28));
+			buttons[BtConfirmYes] = std::make_unique<AreaButton>(Point<int16_t>(164+155, 242+86), Point<int16_t>(47, 19));
+			buttons[BtConfirmNo] = std::make_unique<AreaButton>(Point<int16_t>(164+205, 242+86), Point<int16_t>(47, 19));
 		}
 		refresh_names();
 	}
@@ -253,75 +254,81 @@ namespace ms
 		UIDragElement<PosBEAUTYSALON>::draw(inter);
 		if (!has_native) return;
 
-		// 原生窗框整图拉伸到 600×500（金字标题/金属边框保留，内容区同步变大）
-		backgrnd.draw(DrawArgument(position, Point<int16_t>(WIN_W, WIN_H)));
+		backgrnd.draw(DrawArgument(position)); // 593×600，4×5 槽位框已烘焙
+		// 3 tab：显示序 tab 选中用 enabled，其余 disabled
 		for (int i = 0; i < 3; ++i)
 		{
-			const Texture& t = (i == tab) ? tabSelected[i] : tabNormal[i];
-			if (t.is_valid()) t.draw(DrawArgument(position + Point<int16_t>(TAB_X0 + i * (TAB_W + 4), TAB_Y)));
+			const Texture& t = (i == tab) ? tabEnabled[i] : tabDisabled[i];
+			if (t.is_valid()) t.draw(DrawArgument(position + Point<int16_t>(TAB_X0 + i * TAB_STEP, TAB_Y)));
 		}
+		// 搜索框提示（Search 框已烘焙在背景，只画文字）
+		searchText.draw(position + Point<int16_t>(SEARCH_X + 2, SEARCH_Y));
+
 		if (!BeautyState::has_data())
 		{
-			if (closeBtnStates4[0].is_valid()) closeBtnStates4[0].draw(DrawArgument(position + Point<int16_t>(WIN_W - 20, 3)));
-			info.draw(position + Point<int16_t>(TAB_X0, 3));
-			previewSizeText.draw(position + Point<int16_t>(WIN_W - 96, 3));
+			if (closeStates[0].is_valid()) closeStates[0].draw(DrawArgument(position + Point<int16_t>(CLOSE_X, CLOSE_Y)));
 			return;
 		}
 
+		const int32_t pt = display_to_protocol(tab);
 		for (int p = 0; p < PAGE_SLOTS; ++p)
 		{
 			const int gi = slot_at(p);
 			if (gi >= BeautyState::capacity()) continue;
-			const Point<int16_t> sp = position + slot_origin(p);
+			const Point<int16_t> so = position + slot_origin(p);
 			const bool locked = gi >= BeautyState::unlocked();
-			const BeautyState::Slot s = BeautyState::slot(tab, gi);
-			// 原生槽卡 121×153 拉伸到 108×120，避免与相邻槽重叠（列距112/行距128 均留间隔）
-			(locked ? slotLocked : slotNormal).draw(DrawArgument(sp, Point<int16_t>(SLOT_W, SLOT_H)));
-			if (!s.saved && !locked && previewEnable[tab].is_valid())
-				previewEnable[tab].draw(DrawArgument(sp + Point<int16_t>(SLOT_W / 2 - 30, 8)));
-			if (!locked && avatar_valid[p])
-				avatars[p].draw(DrawArgument(sp + Point<int16_t>(SLOT_W / 2, SLOT_H - 12)), inter);
+			const BeautyState::Slot s = BeautyState::slot(pt, gi);
+			// 空槽占位（v83 文档：!bIsSaved 画 enableHM/FM 占位，不画角色）
+			if (!s.saved)
+			{
+				const Texture& ph = (pt == 1) ? slotFM : slotHM; // 协议 Face 用 FM，其余 HM
+				// 原生尺寸（HM 43×48/FM 39×46），在格内水平居中、底部对齐 avatar 脚点(60,78)，不放大。
+				// Config.emptyMask(4,87) 是名牌上的空文字占位坐标，不是头像占位——上轮误用导致左下偏移。
+				if (ph.is_valid())
+					ph.draw(DrawArgument(Point<int16_t>(
+						so.x() + (SLOT_W - ph.width()) / 2,
+						so.y() + AVATAR_FOOT_Y - ph.height())));
+			}
+			// 名字（皮肤跳过）
 			if (s.saved && !slot_names[p].get_text().empty()) slot_names[p].draw(slot_name_pos[p] + position);
-
-			// 原生保存/应用按钮四态：STATE_NODE 索引 normal/disabled/mouseOver/pressed
-			const Button::State bst = locked ? Button::State::DISABLED
-				: (buttons.count(static_cast<uint16_t>(BtMain + p)) ? buttons.at(static_cast<uint16_t>(BtMain + p))->get_state() : Button::State::NORMAL);
-			const int si = (bst == Button::State::DISABLED) ? 1
-				: (bst == Button::State::MOUSEOVER) ? 2
-				: (bst == Button::State::PRESSED) ? 3 : 0;
-			const Texture& mainTex = s.saved ? applyBtnStates[tab][si] : saveBtnStates[tab][si];
-			// 2026-12-12 修双重position：sp 已含 position（:275），按钮用局部 slot_origin 再叠 position。
-			const Point<int16_t> so = slot_origin(p);
-			const Point<int16_t> btnpos(position.x() + so.x() + (SLOT_W - BTN_W) / 2,
-				position.y() + so.y() + SLOT_H - BTN_H - 4);
-			if (mainTex.is_valid())
-				mainTex.draw(DrawArgument(btnpos, Point<int16_t>(BTN_W, BTN_H)));
-			if (s.saved && !locked && deleteBtnStates[0].is_valid())
-				deleteBtnStates[0].draw(DrawArgument(
-					Point<int16_t>(sp.x() + SLOT_W - DEL_BTN_W - 4, sp.y() + 4),
-					Point<int16_t>(DEL_BTN_W, DEL_BTN_H)));
+			// avatar：只对已存档槽画存档造型（v83 BuildSlotAvatar:819），未存槽无 avatar
+			if (avatar_valid[p])
+				avatars[p].draw(DrawArgument(so + Point<int16_t>(AVATAR_FOOT_X, AVATAR_FOOT_Y)), inter);
+			// 按钮：已存档=应用造型；未存档=保存造型（素材无 Save 图，暂用 Apply 图，语义靠服务端 save/apply 分流）
+			{
+				(void)locked;
+				const std::array<Texture,4>& set = (pt == 0) ? applyHairStates : applyFaceStates;
+				const Button::State bs = buttons.count(static_cast<uint16_t>(BtMain + p))
+					? buttons.at(static_cast<uint16_t>(BtMain + p))->get_state() : Button::State::NORMAL;
+				const int si = (bs == Button::State::MOUSEOVER) ? 2 : (bs == Button::State::PRESSED) ? 3 : 0;
+				if (set[si].is_valid()) set[si].draw(DrawArgument(
+					Point<int16_t>(so.x() + APPLY_X, so.y() + APPLY_Y), Point<int16_t>(APPLY_W, APPLY_H)));
+			}
 		}
 
-		slider.draw(position);
-		{
-			const Button::State cs = buttons.count(BtClose) ? buttons.at(BtClose)->get_state() : Button::State::NORMAL;
-			const int ci = (cs == Button::State::PRESSED) ? 1 : (cs == Button::State::DISABLED) ? 2 : 0;
-			if (closeBtnStates4[ci].is_valid())
-				closeBtnStates4[ci].draw(DrawArgument(position + Point<int16_t>(WIN_W - 20, 3)));
-		}
-		info.draw(position + Point<int16_t>(TAB_X0, 3));
-		previewSizeText.draw(position + Point<int16_t>(WIN_W - 96, 3));
+		// 页脚：上一页/下一页/原型/计数/页码
+		prevStates[page > 0 ? 0 : 3].draw(DrawArgument(position + Point<int16_t>(PREV_X, PREV_Y)));
+		nextStates[page < max_page() ? 0 : 3].draw(DrawArgument(position + Point<int16_t>(NEXT_X, NEXT_Y)));
+		offStates[0].draw(DrawArgument(position + Point<int16_t>(OUTFIT_X, OUTFIT_Y)));
+		info.draw(position + Point<int16_t>(COUNT_X, COUNT_Y));
+		pageText.draw(position + Point<int16_t>(PAGE_X, PAGE_Y));
 
-		if (confirm_delete)
+		const Button::State cs = buttons.count(BtClose) ? buttons.at(BtClose)->get_state() : Button::State::NORMAL;
+		const int ci = (cs == Button::State::PRESSED) ? 2 : (cs == Button::State::MOUSEOVER) ? 1 : 0;
+		if (closeStates[ci].is_valid()) closeStates[ci].draw(DrawArgument(position + Point<int16_t>(CLOSE_X, CLOSE_Y)));
+
+		if (confirm_apply)
 		{
-			ColorBox shade(WIN_W - 40, 90, Color::Name::BLACK, 0.82f);
-			shade.draw(DrawArgument(position + Point<int16_t>(20, 240)));
-			Text q(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::WHITE, u8"确定要删除这个造型吗？");
-			q.draw(position + Point<int16_t>(WIN_W / 2, 258));
-			Text yes(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::YELLOW, u8"确认");
-			Text no(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::WHITE, u8"取消");
-			yes.draw(position + Point<int16_t>(230, 292));
-			no.draw(position + Point<int16_t>(370, 292));
+			if (noticeBg.is_valid()) noticeBg.draw(DrawArgument(position + Point<int16_t>(164, 242)));
+			Text q(Text::Font::A12M, Text::Alignment::CENTER, Color::Name::WHITE, u8"确定要应用这个造型吗？");
+			q.draw(position + Point<int16_t>(164+133, 242+20));
+			// BtOK2/BtCancel2：Config.notice.ok(155,86)/cancel(205,86) 相对弹窗(164,242)
+			const Button::State ys = buttons.count(BtConfirmYes) ? buttons.at(BtConfirmYes)->get_state() : Button::State::NORMAL;
+			const Button::State ns = buttons.count(BtConfirmNo) ? buttons.at(BtConfirmNo)->get_state() : Button::State::NORMAL;
+			const int yi = (ys == Button::State::MOUSEOVER) ? 2 : (ys == Button::State::PRESSED) ? 3 : 0;
+			const int ni = (ns == Button::State::MOUSEOVER) ? 2 : (ns == Button::State::PRESSED) ? 3 : 0;
+			if (okStates[yi].is_valid()) okStates[yi].draw(DrawArgument(position + Point<int16_t>(164+155, 242+86)));
+			if (cancelStates[ni].is_valid()) cancelStates[ni].draw(DrawArgument(position + Point<int16_t>(164+205, 242+86)));
 		}
 	}
 
@@ -335,124 +342,79 @@ namespace ms
 			else if (mid != -1 && mid != last_map_id) { deactivate(); return; }
 		}
 		const uint64_t now = look_hash();
-		if (now != last_look_hash) { rebuild_avatars(); }
+		if (now != last_look_hash) rebuild_avatars();
 		static bool last_data = false;
 		static int last_cap = -1;
 		if (BeautyState::has_data() != last_data || BeautyState::capacity() != last_cap)
 		{
 			last_data = BeautyState::has_data();
 			last_cap = BeautyState::capacity();
-			scroll_row = std::min(scroll_row, max_scroll_row());
-			slider.setrows(1, std::max<int16_t>(1, max_scroll_row() + 1));
+			page = std::min(page, max_page());
 			rebuild_avatars(); rebuild();
 		}
-		for (int p = 0; p < PAGE_SLOTS; ++p)
-			if (avatar_valid[p]) avatars[p].update(32);
-	}
-
-	void UIBeautySalon::send_scroll(double yoffset)
-	{
-		slider.send_scroll(yoffset);
-	}
-
-	int UIBeautySalon::hovered_name_slot(Point<int16_t> cursorpos) const
-	{
-		if (tab == 2) return -1;
-		for (int p = 0; p < PAGE_SLOTS; ++p)
-		{
-			if (slot_names[p].get_text().empty()) continue;
-			const Point<int16_t> c = slot_name_pos[p] + position;
-			if (cursorpos.x() >= c.x() - SLOT_W / 2 && cursorpos.x() <= c.x() + SLOT_W / 2
-				&& cursorpos.y() >= c.y() - 10 && cursorpos.y() <= c.y() + 10) return p;
-		}
-		return -1;
-	}
-
-	Cursor::State UIBeautySalon::send_cursor(bool clicked, Point<int16_t> cursorpos)
-	{
-		if (slider.send_cursor(cursorpos - position, clicked) != Cursor::State::IDLE)
-			return UIDragElement<PosBEAUTYSALON>::send_cursor(clicked, cursorpos);
-		Cursor::State state = UIDragElement<PosBEAUTYSALON>::send_cursor(clicked, cursorpos);
-		bool over_button = false;
-		for (const auto& kv : buttons)
-			if (auto* a = dynamic_cast<AreaButton*>(kv.second.get()))
-				if (a->is_active() && a->bounds(position).contains(cursorpos)) { over_button = true; break; }
-		if (over_button && !hover_button_active) Sound(Sound::Name::BUTTONOVER).play();
-		hover_button_active = over_button;
-		const int hs = hovered_name_slot(cursorpos);
-		if (hs >= 0)
-		{
-			if (hs != hovered_slot) { hovered_slot = hs; UI::get().show_text(Tooltip::Parent::TEXT, slot_names[hs].get_text()); }
-		}
-		else if (hovered_slot >= 0) { hovered_slot = -1; UI::get().clear_tooltip(Tooltip::Parent::TEXT); }
-		return state;
-	}
-
-	void UIBeautySalon::remove_cursor()
-	{
-		slider.remove_cursor();
-		if (hovered_slot >= 0) { UI::get().clear_tooltip(Tooltip::Parent::TEXT); hovered_slot = -1; }
-		hover_button_active = false;
-		UIDragElement<PosBEAUTYSALON>::remove_cursor();
+		// 不逐帧 update：v83 原始 BuildSlotAvatar 用 CAvatar_Init(stand) 后由引擎渲染静态站姿，
+		// 没有每帧推进。之前自加的 avatars[p].update(32) 造成 20× 帧推进（动效过快），
+		// 且 update() 内 delay-stelapsed 无符号下疑/threshold 异常是 c0000409 fastfail 的嫌疑面——删除。
 	}
 
 	void UIBeautySalon::send_key(int32_t keycode, bool pressed, bool escape)
 	{
 		(void)keycode;
 		if (!pressed || !escape) return;
-		if (confirm_delete) { confirm_delete = false; pending_delete_slot = -1; rebuild(); return; }
+		if (confirm_apply) { confirm_apply = false; pending_apply_slot = -1; rebuild(); return; }
 		deactivate();
+	}
+
+	Cursor::State UIBeautySalon::send_cursor(bool clicked, Point<int16_t> cursorpos)
+	{
+		return UIDragElement<PosBEAUTYSALON>::send_cursor(clicked, cursorpos);
+	}
+
+	void UIBeautySalon::remove_cursor()
+	{
+		UIDragElement<PosBEAUTYSALON>::remove_cursor();
 	}
 
 	Button::State UIBeautySalon::button_pressed(uint16_t id)
 	{
-		if (confirm_delete)
+		if (confirm_apply)
 		{
 			if (id == BtConfirmYes)
 			{
-				if (pending_delete_slot >= 0 && pending_delete_slot < BeautyState::capacity())
+				if (pending_apply_slot >= 0)
 				{
-					Sound(Sound::Name::MENUDOWN).play();
-					BeautyDeletePacket(static_cast<int16_t>(pending_delete_slot), static_cast<int16_t>(tab)).dispatch();
+					const int gi = page * PAGE_SLOTS + pending_apply_slot;
+					const int32_t pt = display_to_protocol(tab);
+					const BeautyState::Slot sl = BeautyState::slot(pt, gi);
+					Sound(Sound::Name::BUTTONCLICK).play();
+					// 方案B：空槽先保存当前造型，已存槽才应用
+					if (!sl.saved)
+						BeautySavePacket(static_cast<int16_t>(gi), static_cast<int16_t>(pt)).dispatch();
+					else
+						BeautyApplyPacket(static_cast<int16_t>(gi), static_cast<int16_t>(pt)).dispatch();
 				}
-				confirm_delete = false; pending_delete_slot = -1; rebuild(); return Button::State::PRESSED;
+				confirm_apply = false; pending_apply_slot = -1; rebuild(); return Button::State::PRESSED;
 			}
-			if (id == BtConfirmNo) { confirm_delete = false; pending_delete_slot = -1; rebuild(); return Button::State::NORMAL; }
+			if (id == BtConfirmNo) { confirm_apply = false; pending_apply_slot = -1; rebuild(); return Button::State::NORMAL; }
 			return Button::State::DISABLED;
 		}
 		if (id == BtClose) { Sound(Sound::Name::MENUDOWN).play(); deactivate(); return Button::State::PRESSED; }
 		if (id >= BtTab0 && id <= BtTab2)
 		{
-			const int32_t ntab = id - BtTab0;
-			if (ntab != tab) { tab = ntab; Sound(Sound::Name::TAB).play(); rebuild_avatars(); rebuild(); }
+			const int32_t nt = id - BtTab0;
+			if (nt != tab) { tab = nt; Sound(Sound::Name::TAB).play(); rebuild_avatars(); rebuild(); }
 			return Button::State::PRESSED;
 		}
-		if (id == BtRequest) { Sound(Sound::Name::MENUUP).play(); BeautyRequestPacket().dispatch(); return Button::State::PRESSED; }
-		if (id == BtUnlock)
-		{
-			int16_t pos = 0;
-			try { pos = Stage::get().get_player().get_inventory().find_item(InventoryType::Id::CASH, BEAUTY_ITEM_ID); } catch (...) { pos = 0; }
-			if (pos <= 0) { LOG(LOG_WARN, "[BeautySalon] UNLOCK no item"); return Button::State::DISABLED; }
-			Sound(Sound::Name::MENUUP).play();
-			BeautyUnlockPacket(pos).dispatch();
-			return Button::State::PRESSED;
-		}
+		if (id == BtPrev) { if (page > 0) { --page; rebuild_avatars(); rebuild(); } return Button::State::PRESSED; }
+		if (id == BtNext) { if (page < max_page()) { ++page; rebuild_avatars(); rebuild(); } return Button::State::PRESSED; }
+		if (id == BtOn) { // 恢复现状：用当前角色外观保存/应用到当前槽语义，简化为请求数据刷新
+			Sound(Sound::Name::BUTTONCLICK).play(); BeautyRequestPacket().dispatch(); return Button::State::PRESSED; }
+		if (id == BtOff) { Sound(Sound::Name::BUTTONCLICK).play(); BeautyUnlockPacket(0).dispatch(); return Button::State::PRESSED; }
 		if (id >= BtMain && id < BtMain + PAGE_SLOTS)
 		{
 			const int p = id - BtMain;
-			const int gi = slot_at(p);
-			if (gi >= BeautyState::unlocked()) { return Button::State::DISABLED; }
-			const BeautyState::Slot s = BeautyState::slot(tab, gi);
-			if (s.saved) { Sound(Sound::Name::BUTTONCLICK).play(); BeautyApplyPacket(static_cast<int16_t>(gi), static_cast<int16_t>(tab)).dispatch(); }
-			else { Sound(Sound::Name::MENUDOWN).play(); BeautySavePacket(static_cast<int16_t>(gi), static_cast<int16_t>(tab)).dispatch(); }
-			return Button::State::PRESSED;
-		}
-		if (id >= BtDelete && id < BtDelete + PAGE_SLOTS)
-		{
-			const int p = id - BtDelete;
-			const int gi = slot_at(p);
-			if (gi >= BeautyState::unlocked() || !BeautyState::slot(tab, gi).saved) return Button::State::DISABLED;
-			confirm_delete = true; pending_delete_slot = gi; rebuild(); return Button::State::PRESSED;
+			// 方案B：所有格可应用（不再因 unlocked=0 拦截）
+			confirm_apply = true; pending_apply_slot = p; rebuild(); return Button::State::PRESSED;
 		}
 		return Button::State::NORMAL;
 	}

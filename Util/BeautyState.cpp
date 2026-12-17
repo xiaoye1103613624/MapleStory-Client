@@ -39,6 +39,9 @@ namespace ms
 		int32_t capacity() { return g_capacity; }
 		const Slot& slot(int32_t tab, int32_t index)
 		{
+			// 边界防护：越界/未就绪时返回静态空槽，杜绝 UB（c0000409 fastfail 嫌疑面）。
+			static const Slot empty{};
+			if (index < 0 || index >= MAX_SLOTS) return empty;
 			if (tab == 0) return g_hair[index];
 			if (tab == 1) return g_face[index];
 			return g_skin[index];
