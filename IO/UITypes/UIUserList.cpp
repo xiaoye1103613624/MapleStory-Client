@@ -46,6 +46,7 @@
 #include "../../Util/Locale.h"
 
 #include <algorithm>
+#include <cstring>
 #include "../../Util/UiAssetResolve.h"
 #include "../../Util/UiWindowOpen.h"
 #include "../../Util/Misc.h"
@@ -134,6 +135,12 @@ namespace ms
 		make_tab(Buttons::BT_TAB_GUILD, 2);
 		make_tab(Buttons::BT_TAB_UNION, 3);
 		make_tab(Buttons::BT_TAB_BLACKLIST, 4);
+
+		// 正确端 tab 激活粉底（oracle 逐像素重建，独立 atlas，避免与 nlnx id 冲突）。
+		for (uint8_t i = 0; i < 5; i++)
+			tab_pink[i].load(TAB_PINK_ATLAS_BASE + i, {
+				"assets/userlist_tab_pink/tab_pink_" + std::to_string(i) + ".png",
+			});
 
 		// Party Tab
 		nl::node Party = Main["Party"];
@@ -338,6 +345,34 @@ namespace ms
 	// 此前误画 Basic.img/Tab 蓝灰九宫格(#CCDDEE/#335577)导致页签蓝灰条，与083不符——移除。
 	void UIUserList::draw_tab_baselines() const
 	{
+		// 2026-12-14：按 Angel CUIUserList 三张互斥底逐页签单张绘制，见 change_tab()。
+		// 页内九宫格/色区由 party0..5 / friend0..6 / guildinfo0..7 / blacklist0..2
+		// 各自贴图烘焙，无需额外自绘底板。保留此入口供后续 oracle 量测挂点，
+		// 当前为空实现是刻意行为（非遗漏）。
+	}
+
+	void UIUserList::draw_active_tab_baseline() const
+	{
+		// 正确端 oracle 帧：激活页签 = 粉底白字；粉底矩形比文字帧外扩约 1px。
+		// 纹理从 native_friend_tab.png 逐像素重建（纵向渐变、横向均匀），
+		// 各格按 TAB_POS + 1px outset 落位，绘制在按钮之前让文字帧叠上。
+		uint8_t index;
+		switch (tab)
+		{
+			case Tab::FRIEND:    index = 0; break;
+			case Tab::PARTY:     index = 1; break;
+			case Tab::GUILD:     index = 2; break;
+			case Tab::UNION:     index = 3; break;
+			case Tab::BLACKLIST: index = 4; break;
+			default: return;
+		}
+		if (!tab_pink[index].is_valid())
+			return;
+		const Point<int16_t> p = userlist_tab_pos(index);
+		// 粉底比文字帧上/左各外扩 1px（oracle: 文字帧 27x15@(4,23)，粉底 28x17@(3,21)）。
+		const int16_t w = tab_pink[index].width();
+		const int16_t h = tab_pink[index].height();
+		tab_pink[index].draw(position + Point<int16_t>(p.x() - 1, p.y() - 2), w, h);
 	}
 
 	void UIUserList::draw(float alpha) const
@@ -345,6 +380,9 @@ namespace ms
 		UIElement::draw_sprites(alpha);
 
 		background.draw(position);
+
+		// 2026-12-14：正确端激活页签粉底（先画底，再让 Tab 文字帧叠上）。
+		draw_active_tab_baseline();
 
 		// 五个页签共用同一个壳，按当前页签只画一套页内件（旧代码引用 Sheet1/2/6、
 		// title/base 等不存在的节点，恒为空，只剩一个硬编码 Text("none")）。
@@ -375,8 +413,10 @@ namespace ms
 			// P0：好友计数/分组文案从 BuddyListModel 同步（handler 只写模型）。
 			const BuddyListData& bl = BuddyListModel::get().data();
 			const int32_t cap = bl.capacity > 0 ? bl.capacity : 25;
-			const std::string cnt = "(" + std::to_string(bl.buddies.size())
-				+ "/" + std::to_string(cap) + ")";
+			// Angel CTabFriend::Draw 计数 = ZXString::Format(SP_2081_D_D, online, total)，
+			// 格式串 D_D = "%d/%d"（无括号）；oracle native_friend_tab.png 同为 "0/25"。
+			const std::string cnt = std::to_string(bl.buddies.size())
+				+ "/" + std::to_string(cap);
 			if (friend_count_text.get_text() != cnt)
 				friend_count_text.change_text(cnt);
 
@@ -1161,8 +1201,10 @@ namespace ms
 					if (blacklist_names.size() >= BLACKLIST_CAPACITY)
 						return;
 
+					// Angel CTabBlackList::OnAdd 逐字：去重 _strcmpi（不区分大小写），
+					// 插入位置 strcmp<0（区分大小写）。旧 lower_bound 用 _stricmp 与原生不符。
 					auto pos = std::lower_bound(blacklist_names.begin(), blacklist_names.end(), name,
-						[](const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) < 0; });
+						[](const std::string& a, const std::string& b) { return std::strcmp(a.c_str(), b.c_str()) < 0; });
 					blacklist_names.insert(pos, name);
 					save_blacklist(); // v83 CConfig::SaveBlackList
 
@@ -1313,13 +1355,29 @@ namespace ms
 			}
 			case Buttons::BT_GUILD_CHAT:
 			{
-				// v83 家族聊天由聊天框目标/斜杠别名路由；change_target 仍是预留空实现，
-				// 故这里展开输入行并预置 /g 前缀（UIChatBar::input_text_enter_callback 已接）。
-				if (auto chatbar = UI::get().get_element<UIChatBar>())
+				// 2026-12-14按 Angel 083 复刻 CTabGuild::OnChat
+				// （angel-social-facts.md:1692-1705）：CUIMessenger::TryNew(0)
+				// + SendInviteMsg(选中家族成员) —— Messenger 邀请，不是家族频道聊天。
+				// 与同日 BT_PARTY_CHAT 修复同构。
+				auto m = UI::get().get_element<UIMessenger>();
+				if (!m)
+					m = UI::get().emplace<UIMessenger>();
+				if (m)
 				{
-					chatbar->toggle_input(true);
-					chatbar->set_input("/g ");
+					m->makeactive();
+					m->try_create_room();
 				}
+				auto send_invite_guild = [](const std::string& name)
+				{
+					if (!name.empty())
+						MessengerInvitePacket(name).dispatch();
+				};
+				const GuildMember* gm = GuildModel::get().find(guild_selected_cid);
+				if (gm && !gm->name.empty())
+					send_invite_guild(gm->name);
+				else
+					UI::get().emplace<UIEnterString>(Locale::text("userlist.enter_name"),
+						send_invite_guild, 12);
 
 				break;
 			}
@@ -1533,12 +1591,47 @@ namespace ms
 			case Buttons::BT_PARTY_CHAT:
 			case Buttons::BT_UNION_CHAT:
 			{
-				if (auto chatbar = UI::get().get_element<UIChatBar>())
+				if (buttonid == Buttons::BT_PARTY_CHAT)
 				{
-					chatbar->toggle_input(true);
-					chatbar->set_input("/p ");
+					// 2026-12-14按 Angel 083 逐字复刻 CTabParty::OnChat
+					// （angel-social-facts.md:1567-1579）：CUIMessenger::TryNew(0)
+					// → CUIMessenger::SendInviteMsg —— 这是"邀请进 Messenger 聊天室"，
+					// 不是队伍聊天。旧实现 set_input("/p ") 与原生语义错配。
+					auto m = UI::get().get_element<UIMessenger>();
+					if (!m)
+						m = UI::get().emplace<UIMessenger>();
+					if (m)
+					{
+						m->makeactive();
+						m->try_create_room();
+					}
+					// 邀请对象：CharInfo 目标名优先，否则物理键盘输入（Angel SP_806
+					// "请输入用户名"）。直接发 MessengerInvitePacket，不依赖 Messenger
+					// 建房回包（in_room_），避免时序竞态吞邀请。
+					auto send_invite = [](const std::string& name)
+					{
+						if (!name.empty())
+							MessengerInvitePacket(name).dispatch();
+					};
+					std::string pre;
+					if (auto ci = UI::get().get_element<UICharInfo>())
+						pre = ci->get_target_name();
+					if (!pre.empty())
+						send_invite(pre);
+					else
+						UI::get().emplace<UIEnterString>(Locale::text("userlist.enter_name"),
+							send_invite, 12);
 				}
-
+				else // BT_UNION_CHAT：家族联盟聊天
+				{
+					if (auto chatbar = UI::get().get_element<UIChatBar>())
+					{
+						chatbar->toggle_input(true);
+						// 2026-12-14修正：UIChatBar.cpp:2972/2983/2992 → /p=PARTY /g=GUILD /a=ALLIANCE。
+						// 联盟聊天应进 ALLIANCE 频道；旧 /p 误入队伍频道，注释也误标 /g。
+						chatbar->set_input("/a ");
+					}
+				}
 				break;
 			}
 			case Buttons::BT_PARTY_HP:
@@ -1998,10 +2091,12 @@ namespace ms
 			{ BT_UNION_DOWN, "BtDown" },
 			{ BT_UNION_KICK, "BtKick" },
 			{ BT_UNION_CHAT, "BtChat" },
-			{ BT_UNION_WHERE, "BtWhereX" },
-			{ BT_UNION_PARTYINVITE, "BtPartyInvite" },
-			{ BT_UNION_INFO, "BtInfo" },
-			{ BT_UNION_NOTICE, "BtnoticeX" }
+			// 2026-12-14修正 row3：原生 BtPartyInvite@x159 / BtInfo@x238（首两槽空）。
+			// 旧把两钮放 index9/10 → x80/x159 整体偏左一列；改为 index10/11。
+			{ BT_UNION_WHERE, "BtWhereX" },       // index8  (9,363)  占位不绑定
+			{ BT_UNION_NOTICE, "BtnoticeX" },      // index9  (80,363) 占位不绑定
+			{ BT_UNION_PARTYINVITE, "BtPartyInvite" }, // index10 (159,363)
+			{ BT_UNION_INFO, "BtInfo" }            // index11 (238,363)
 		};
 		bind_grid(GU, union_btns, 12, guild_grid);
 		bind_btn(BT_UNION_NOTICE, GU, "Btnotice", Point<int16_t>(288, 80));
@@ -2051,7 +2146,7 @@ namespace ms
 		guild_offline_page_text = label(Color::Name::WHITE);
 		guild_none_row_text = label(Color::Name::BLACK);
 
-		friend_count_text.change_text("(0/25)");
+		friend_count_text.change_text("0/25");
 		friend_group_text.change_text(Locale::text("userlist.friend_group") + "(0/0)");
 		friend_none_text.change_text(Locale::text("userlist.none"));
 		friend_location_text.change_text(Locale::text("userlist.location") + " - " + get_cur_location());
@@ -2169,6 +2264,9 @@ namespace ms
 		group(union_btns, std::size(union_btns), false, Button::State::NORMAL);
 		group(guild_btns, std::size(guild_btns), false, Button::State::NORMAL);
 		group(blacklist_btns, std::size(blacklist_btns), false, Button::State::NORMAL);
+		// 2026-12-14：家族笔形 Btnotice 在 ctor 单独创建、不在 guild_btns[] 内，
+		// 原实现从不切 active → 非家族页仍绘制。纳入五页显隐：仅家族页可见。
+		act(BT_GUILD_NOTICE, false);
 
 		// 2) 当前页显示 + 置态（行级规则由 update_*_button_states 收窄）。
 		switch (page)
@@ -2194,6 +2292,7 @@ namespace ms
 				const bool in_guild = !GuildModel::get().data().name.empty();
 				group(guild_btns, std::size(guild_btns), true,
 					in_guild ? Button::State::NORMAL : Button::State::DISABLED);
+				act(BT_GUILD_NOTICE, true); // 家族页显示笔形钮（态由 set_guild_buttons 按 rank 控）
 				set_guild_buttons(in_guild);
 				break;
 			}
@@ -2484,25 +2583,27 @@ namespace ms
 				if (m.id == 0 || m.online != online || drawn >= maxrows)
 					continue;
 
-				// 2026-12-09按083复刻：成员分三列显示（IDA Party_OnCreate@0x87796A 控件x10/94/186）。
-				// 当前端以24为行首基准，按IDA列间距84/92换算 → 名字24/职业108/等级200。
+				// 2026-12-14按 Angel 083 逐字复刻：CTabParty::Draw 三次 DrawTextA
+				// nLeft = 25 / 125 / 205（angel-social-decompile-full.json key=CTabParty::Draw,
+				// /*0x90c36b*//*0x90c406*//*0x90c4a4*/；facts.md:551/581/611），
+				// 列间距 100/80。旧 24/108/200 是"84/92 换算"的臆测，与逐字不符。
 				const Color::Name cname = (m.id == party_selected_cid)
 					? Color::Name::MEDIUMBLUE : Color::Name::BLACK;
 				std::string name = m.name;
 				if (m.id == p.leader)
 					name += " *";
 				Text name_t(Text::Font::A11M, Text::Alignment::LEFT, cname, name);
-				name_t.draw(position + Point<int16_t>(24, y));
+				name_t.draw(position + Point<int16_t>(25, y));
 				Text job_t(Text::Font::A11M, Text::Alignment::LEFT, cname,
 					Job(static_cast<uint16_t>(m.job)).get_name());
-				job_t.draw(position + Point<int16_t>(108, y));
+				job_t.draw(position + Point<int16_t>(125, y));
 				std::string lv = std::to_string(m.level);
 				if (online)
 					lv += " " + Locale::format("common.channel", std::to_string(m.channel + 1));
 				else
 					lv += " " + Locale::text("common.offline");
 				Text lv_t(Text::Font::A11M, Text::Alignment::LEFT, cname, lv);
-				lv_t.draw(position + Point<int16_t>(200, y));
+				lv_t.draw(position + Point<int16_t>(205, y));
 
 				// r3：血条（BtHP 开关；083 CUIPartyHP / MinMS GAUGE_FILL_W=63）。
 				// 保持 UserList 内嵌，不拆独立窗（round68 + 计划 W-M4）。
@@ -2564,26 +2665,31 @@ namespace ms
 
 		if (blacklist_names.empty())
 		{
-			blacklist_none_text.draw(position + Point<int16_t>(18, BLACKLIST_ROW_Y));
+			// Angel CTabBlackList::Draw 空态 DrawTextA(nLeft:25, nTop:v88+4)。
+			blacklist_none_text.draw(position + Point<int16_t>(25, BLACKLIST_ROW_Y + 4));
 		}
 		else
 		{
-			// 2026-12-09按083复刻（CTabBlackList::Draw@0x918a9b）：双列(26项=13行x2列)、
-			// 选中行深蓝背景条(0xFF244768,128x18)、文字列偏移0/128、行步进18。
+			// 2026-12-14按 Angel CTabBlackList::Draw 逐字修正（angel-social-decompile-full.json）：
+			//  - 行优先交替：v26=v84?0:128 (v84初值1)、if(!v84) v88+=18 → col=i%2,row=i/2；
+			//    旧 col=i/13（列优先）与原生相反。
+			//  - 选中背景条 (*(v31+140))(a2:v26+1,a3:v88,a4:128,a5:18,0xFF244768)
+			//    → x=col*128+1, y=行顶；文字 DrawTextA(nLeft:v26+25,nTop:v85=v88+4)
+			//    → x=col*128+25, y=行顶+4（条比文字左24px/上4px）。
+			//    旧条/文字仅差 x2/y0，与逐字不符。
 			for (size_t i = 0; i < blacklist_names.size() && i < BLACKLIST_CAPACITY; i++)
 			{
-				const int16_t col = static_cast<int16_t>(i / 13);   // 0左/1右
-				const int16_t rowidx = static_cast<int16_t>(i % 13);
-				const int16_t rx = 24 + col * 128;
+				const int16_t col = static_cast<int16_t>(i % 2);       // 0左/1右（行优先）
+				const int16_t rowidx = static_cast<int16_t>(i / 2);
 				const int16_t ry = static_cast<int16_t>(BLACKLIST_ROW_Y + rowidx * BLACKLIST_ROW_H);
 				const bool selected = (static_cast<int32_t>(i) + 1 == blacklist_selected);
 				if (selected)
 					ColorBox(128, BLACKLIST_ROW_H, Color(0xFF244768u), 1.0f).draw(
-						position + Point<int16_t>(rx - 1, ry));
+						position + Point<int16_t>(col * 128 + 1, ry));
 				Text row(Text::Font::A11M, Text::Alignment::LEFT,
 					selected ? Color::Name::MEDIUMBLUE : Color::Name::BLACK,
 					blacklist_names[i]);
-				row.draw(position + Point<int16_t>(rx + 1, ry));
+				row.draw(position + Point<int16_t>(col * 128 + 25, ry + 4));
 			}
 		}
 
@@ -2599,12 +2705,13 @@ namespace ms
 		if (rel.x() < 12 || rel.x() > 280)
 			return 0;
 
-		// 2026-12-09按083：双列命中，左列x12-139/右列x140-280。
+		// 2026-12-14：与绘制同源改行优先（绘制 col=i%2,row=i/2），命中 idx=rowidx*2+col。
+		// 左列文字 x≈25 / 右列 x≈153，分界仍取 x140；行带 18px。
 		const int16_t col = (rel.x() > 140) ? 1 : 0;
 		const int16_t rowidx = static_cast<int16_t>((rel.y() - BLACKLIST_ROW_Y) / BLACKLIST_ROW_H);
 		if (rel.y() < BLACKLIST_ROW_Y || rowidx < 0 || rowidx >= 13)
 			return 0;
-		const int32_t idx = col * 13 + rowidx;
+		const int32_t idx = rowidx * 2 + col;
 		if (static_cast<size_t>(idx) >= blacklist_names.size())
 			return 0;
 		return idx + 1;

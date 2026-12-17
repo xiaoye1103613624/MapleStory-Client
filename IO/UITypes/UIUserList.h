@@ -21,6 +21,7 @@
 
 #include "../Components/Slider.h"
 #include "../Components/Textfield.h"
+#include "../../Graphics/LocalPngTexture.h"
 
 namespace ms
 {
@@ -36,6 +37,10 @@ namespace ms
 		void draw(float inter) const override;
 		// 2026-12-09: 五页签九宫格底板绘制。
 		void draw_tab_baselines() const;
+		// 2026-12-14：正确端 tab 激活态是粉底白字；当前资源包 Tab/enabled|disabled
+		// 逐像素相同（纯文字帧、无粉底），故从正确端 oracle 帧逐像素重建粉色渐变底，
+		// draw() 中先画底再让文字帧叠上（LocalPngTexture，独立 atlas）。
+		void draw_active_tab_baseline() const;
 		void update() override;
 
 		void send_key(int32_t keycode, bool pressed, bool escape) override;
@@ -168,6 +173,10 @@ namespace ms
 		uint16_t tab;
 		nl::node UserList;
 		Texture background;
+
+		// 正确端 tab 激活粉底（5 格各一张，来自 oracle 帧逐像素重建）。
+		static constexpr size_t TAB_PINK_ATLAS_BASE = 0x4D535553ull; // 'MSUS'
+		LocalPngTexture tab_pink[5];
 
 		// Party tab
 		uint16_t party_tab;
