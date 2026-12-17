@@ -58,6 +58,7 @@ namespace ms
 		void update_items(uint8_t slots, std::vector<StoredItem> items);
 		void set_meso(uint8_t slots, int64_t meso);
 		void show_error(uint8_t code);
+		void set_npc(int32_t npcid);   // 开窗 NPC id → 左上立绘（StorageHandlers 0x16 下发）
 
 	protected:
 		Button::State button_pressed(uint16_t buttonid) override;
@@ -83,22 +84,36 @@ namespace ms
 		static constexpr int16_t TAB_COUNT = 5;
 		void change_tab(int16_t idx);
 
-		static constexpr int16_t COLS = 8;
-		static constexpr int16_t CELL = 38;
-		// 原生 Trunk 用 select(162×35) 行选中框 + en(199×35) 条目框渲染
+		// 1x WZ 坐标（当前端体系，非 MinMS 的 1.3× CHROME_SCALE）
+		static constexpr int16_t ROW_STEP = 20;    // 行框步进（背景实测 87/105/127... 约20）
+		static constexpr int16_t ROWS_VISIBLE = 8; // 真机参考图 + 背景实测均 8 行
+		static constexpr int16_t LEFT_ITEM_X = 8;  // 左列（仓库）图标基准
+		static constexpr int16_t LEFT_ROW_Y0 = 87;
+		static constexpr int16_t RIGHT_ITEM_X = 240; // 右列（玩家背包）图标基准
+		static constexpr int16_t RIGHT_ROW_Y0 = 127;
 		static constexpr int16_t SEL_W = 162;
 		static constexpr int16_t SEL_H = 35;
+
+		// 右列玩家背包单件（本地 Inventory 读取，非下行包）
+		struct InvItem { int32_t itemid; int16_t count; int16_t slot; };
 
 		Point<int16_t> slot_pos(int16_t slot) const;
 		int16_t slot_by_position(Point<int16_t> pos) const;
 		void prompt_meso(bool deposit);
 		const StoredItem* selected_item() const;
+		void refresh_inventory_items();          // 按当前页签从本地背包刷右列
+		void draw_row_card(Point<int16_t> pos, int32_t itemid, int16_t count,
+		                   bool show_count, bool selected) const;  // 单格：图标+名称+数量
 
 		uint8_t capacity;
 		int64_t meso;
 		int16_t selected_slot = -1;
-		std::vector<StoredItem> stored;      // 当前显示（按页签过滤）
-		std::vector<StoredItem> stored_all;  // 服务端全量（切换页签时重新过滤）
+		std::vector<StoredItem> stored;      // 左列仓库物品（当前显示）
+		std::vector<StoredItem> stored_all;  // 服务端全量
+		std::vector<InvItem> inventory_items; // 右列玩家背包物品（本地读取，按页签过滤）
+		int16_t inventory_selection = -1;
+		int16_t storage_offset = 0;
+		int16_t inventory_offset = 0;
 		OutlinedText mesolabel;
 
 		// 原生 Trunk 控件素材（orange-wz 导出，见 evidence/Trunk_*）
@@ -113,5 +128,11 @@ namespace ms
 		bool has_tabs = false;
 		bool has_tab_plates = false;
 		int16_t active_tab = 0;
+		Texture disabled_slot;   // 空格 X（Trunk/disabled → Item/disabled 回退）
+		bool has_disabled = false;
+
+		// 运行时人偶（照搬 UIShop 范本）：左上 NPC 立绘 + 右上角色 CharLook
+		Texture npc;
+		bool has_npc = false;
 	};
 }

@@ -34,6 +34,7 @@ namespace ms
 		void load(int32_t mesos, std::vector<FredrickItem> items);
 		void show_notice(const std::string& msg);
 		void clear_and_close();
+		void set_npc(int32_t npcid);   // Fredrick NPC 立绘
 
 	protected:
 		Button::State button_pressed(uint16_t buttonid) override;
@@ -50,5 +51,7 @@ namespace ms
 		std::vector<FredrickItem> items;
 		Text mesolabel;
 		Text notice;
+		Texture npc;      // 左上 Fredrick NPC 立绘
+		bool has_npc = false;
 	};
 }

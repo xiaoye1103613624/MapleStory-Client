@@ -58,7 +58,8 @@ namespace ms
 			{
 				auto uistorage = ensure_open();
 				if (!uistorage) return;
-				recv.read_int();        // npcId
+				int32_t npcid = recv.read_int();  // npcId → 左上 NPC 立绘（此前读到即丢弃）
+				uistorage->set_npc(npcid);
 				uint8_t slots = recv.read_byte();
 				recv.read_short();      // 0x7E
 				recv.read_short();

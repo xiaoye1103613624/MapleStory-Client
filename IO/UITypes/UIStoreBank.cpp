@@ -7,6 +7,8 @@
 #include "../UI.h"
 #include "../Components/MapleButton.h"
 #include "../../Data/ItemData.h"
+#include "../../Gameplay/Stage.h"
+#include "../../Character/Look/CharLook.h"
 #include "../../Net/Packets/FredrickPackets.h"
 #include "../../Net/Packets/MiscOutPackets.h"
 #include "../../Util/UiAssetResolve.h"
@@ -60,8 +62,10 @@ namespace ms
 			buttons[Buttons::BtGetAll] = std::make_unique<MapleButton>(root["BtGetAll"], Point<int16_t>(154, 35));
 
 		mesolabel.change_text(Locale::format("storebank.mesos", "0"));
-		center_if_position_unset(dimension);
-		
+		// 与仓库窗口径一致：强制居中（原 center_if_position_unset 在拖动过时不生效）
+		set_layout_policy(LayoutPolicy::Center);
+		center_on_screen();
+
 		LOG(LOG_DEBUG, "UIStoreBank: open");
 #endif
 	}
@@ -78,6 +82,14 @@ namespace ms
 	void UIStoreBank::show_notice(const std::string& msg)
 	{
 		notice.change_text(msg);
+	}
+
+	// 照搬 UIShop::reset：Npc/<7位id>.img/stand/0
+	void UIStoreBank::set_npc(int32_t npcid)
+	{
+		std::string strid = string_format::extend_id(npcid, 7);
+		npc = Texture(entity::node("Npc", strid + ".img")["stand"]["0"]);
+		has_npc = static_cast<bool>(npc);
 	}
 
 	void UIStoreBank::clear_and_close()
@@ -100,6 +112,13 @@ namespace ms
 			return;
 		if (backgrnd)
 			backgrnd.draw(position);
+
+		// 人偶（照搬 UIShop.cpp:305-306）：左上 Fredrick NPC + 右上角色 CharLook。
+		// StoreBank 背景 232×318，米色顶框 y≈5..84；坐标按框位落，真机可微调。
+		if (has_npc)
+			npc.draw(DrawArgument(position + Point<int16_t>(8, 60)));
+		const CharLook& look = Stage::get().get_player().get_look();
+		look.draw(position + Point<int16_t>(120, 60), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
 		// "Mesos: 0" 框与底部金币条是背景烘焙（与截图逐像素一致）；数字为动态文本。
 		mesolabel.draw(position + Point<int16_t>(20, 48));

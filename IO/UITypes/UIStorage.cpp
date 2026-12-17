@@ -22,6 +22,7 @@
 
 #include "../UI.h"
 #include "../Components/MapleButton.h"
+#include "../Components/AreaButton.h"
 #include "UIDelivery.h"
 #include "UISoftKey.h"
 #include "UINotice.h"
@@ -29,6 +30,7 @@
 #include "UIStoreBank.h"
 #include "../../Data/ItemData.h"
 #include "../../Gameplay/Stage.h"
+#include "../../Character/Look/CharLook.h"
 #include "../../Net/Packets/StoragePackets.h"
 #include "../../Util/Locale.h"
 #include "../../Util/Misc.h"
@@ -53,6 +55,10 @@ namespace ms
 		// 我方此前完全没用 → 只剩浅蓝底板观感，即用户反馈的"样式错误"。
 		if (storage["select"]) { select_tex = Texture(storage["select"]); has_select = true; }
 		if (storage["en"]) { entry_tex = Texture(storage["en"]); has_entry = true; }
+		// 空格 X：Trunk/disabled 缺则回退 Item/disabled（MinMS .cpp:143-151）
+		nl::node dis = storage["disabled"];
+		if (!dis) dis = nl::nx::UI["UIWindow.img"]["Item"]["disabled"];
+		if (dis) { disabled_slot = Texture(dis); has_disabled = true; }
 		if (storage["Tab"] && storage["Tab"]["enabled"] && storage["Tab"]["disabled"])
 		{
 			bool all = true;
@@ -97,9 +103,48 @@ namespace ms
 		for (const auto& d : defs)
 			try_maple_btn(buttons, d.id, storage[d.name], d.pos, "UIStorage");
 
+		// 5 个分类页签命中区（装备/消耗/设置/其它/特殊），与 draw 的绘制坐标一致：
+		// x=236+i*44, y=93, 34×18。用 AreaButton 走统一按钮命中，确保点击一定生效
+		//（此前仅 send_cursor 手动判定，遇 "分类下无物品" 时表现得像点不动）。
+		for (int i = 0; i < TAB_COUNT; i++)
+			buttons[static_cast<uint16_t>(BtTab0 + i)] = std::make_unique<AreaButton>(
+				Point<int16_t>(static_cast<int16_t>(236 + i * 44), 93),
+				Point<int16_t>(34, 18));
+
+		// P1 窗口位置：原生仓库在屏幕居中。此前写死 (200,20) 且默认 SavedPosClamped
+		// 策略不居中 → 固定在左上角。改为 Center 策略 + 立即居中（同 UINotice/MinMS）。
+		set_layout_policy(LayoutPolicy::Center);
+		center_on_screen();
+
 		// mesolabel 有三个写入点（ctor 初值 + 两条包回调），全都带数据 => 走活文案，
 		// 不进绑定表；三处用同一个键，切语言时靠下一次包更新或 ctor 重取自然换新。
 		mesolabel.change_text(Locale::format("storage.meso", "0"));
+	}
+
+	// 单格行卡片：选中框 + 图标 + 名称 + 数量，空槽画 X（照搬 MinMS draw_row_card）
+	void UIStorage::draw_row_card(Point<int16_t> pos, int32_t itemid, int16_t count,
+	                              bool show_count, bool selected) const
+	{
+		if (selected && has_select)
+			select_tex.draw(pos);
+		if (itemid == 0)
+		{
+			if (has_disabled)
+				disabled_slot.draw(pos + Point<int16_t>(0, 1));
+			return;
+		}
+		const ItemData& data = ItemData::get(itemid);
+		const Texture& icon = data.get_icon(false);
+		if (icon)
+			icon.draw(pos + Point<int16_t>(4, 3));
+		Text name(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, data.get_name());
+		name.draw(pos + Point<int16_t>(40, 4));
+		if (show_count && count > 1)
+		{
+			Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK);
+			qty.change_text(std::to_string(count));
+			qty.draw(pos + Point<int16_t>(30, 22));
+		}
 	}
 
 	void UIStorage::draw(float alpha) const
@@ -109,6 +154,14 @@ namespace ms
 		// 页签/按钮均为自绘贴图（中文烘焙在 IMG 里）。IDA 无页签逐项坐标（CCtrlTab 内部自绘），
 		// 本端按原生视觉落位拼装：5 页签横排在右上面板米色框内（见合成预览校验），不再与 id2 按钮撞车。
 		UIElement::draw_sprites(alpha);
+
+		// 运行时人偶（照搬 UIShop.cpp:305-306 范本）：左上 NPC 立绘 + 右上角色 CharLook。
+		// 背景 Trunk 463×318 已烘焙米色头像框（左 x≈4..42 / 右 x≈232..270，y≈5..84），
+		// 立绘脚踩框底；坐标按框位落，真机可微调。
+		if (has_npc)
+			npc.draw(DrawArgument(position + Point<int16_t>(8, 60)));
+		const CharLook& look = Stage::get().get_player().get_look();
+		look.draw(position + Point<int16_t>(236, 60), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
 		// 5 个分类页签：装备/消耗/设置/其它/特殊 —— MinMS 正确布局（用户确认在右侧）。
 		// 右列 x=236+i*44, y=93（PUT 按钮下方、列表上方）；底片 Item/New/Tab1(粉选中)/Tab0(灰)，
@@ -131,32 +184,32 @@ namespace ms
 			}
 		}
 
-		// 道具行：原生双列表绘制 sub_7C77EE/sub_7C7C56 实证
-		//   存入区 Y=107 起、取出区 Y=147 起，均 +40 步进、<307 终止（各 5 行）。
-		//   本端 stored 为仓库物品，落在蓝行框内；图标基准 Y=行Y-20 的 sprite 绘制由
-		//   select(162×35)/en(199×35) 行框决定（IDA 无硬编码尺寸）。
-		for (const auto& si : stored)
+		// 双列（1x WZ，各 8 行，步进 20；背景实测行框 y=87/105/127... 与 127/...）。
+		// 左列 = 仓库物品(stored)，右列 = 玩家背包(inventory_items，按页签过滤)。
+		for (int i = 0; i < ROWS_VISIBLE; i++)
 		{
-			// 存入区行 Y=107 起 +40 步进；图标/选中框绘制基准 = 行Y-20（权威 §6.3）。
-			int16_t row = si.slot % 5;
-			int16_t lineY = static_cast<int16_t>(107 + row * 40);
-			Point<int16_t> drawpos = position + Point<int16_t>(43, static_cast<int16_t>(lineY - 20));
-
-			if (has_select && si.slot == selected_slot)
-				select_tex.draw(drawpos);
-
-			const Texture& icon = ItemData::get_display_icon(si.itemid);
-			if (icon)
-				icon.draw(drawpos + Point<int16_t>(4, 4));
-
-			// 数量文本：原生存入区 x=9, y=行Y+14（权威 §6.3）
-			if (si.quantity > 1)
+			int16_t y = static_cast<int16_t>(LEFT_ROW_Y0 + i * ROW_STEP);
+			Point<int16_t> lp = position + Point<int16_t>(LEFT_ITEM_X, y);
+			int idx = storage_offset + i;
+			if (idx >= 0 && idx < static_cast<int>(stored.size()))
 			{
-				OutlinedText qty(Text::Font::A12M, Text::Alignment::RIGHT,
-					Color::Name::WHITE, Color::Name::BLACK);
-				qty.change_text(std::to_string(si.quantity));
-				qty.draw(position + Point<int16_t>(9, static_cast<int16_t>(lineY + 14)));
+				const StoredItem& si = stored[idx];
+				draw_row_card(lp, si.itemid, si.quantity, si.type != InventoryType::Id::EQUIP,
+				              idx == selected_slot);
 			}
+			else
+				draw_row_card(lp, 0, 0, false, false);
+
+			int16_t ry = static_cast<int16_t>(RIGHT_ROW_Y0 + i * ROW_STEP);
+			Point<int16_t> rp = position + Point<int16_t>(RIGHT_ITEM_X, ry);
+			int ridx = inventory_offset + i;
+			if (ridx >= 0 && ridx < static_cast<int>(inventory_items.size()))
+			{
+				const InvItem& iv = inventory_items[ridx];
+				draw_row_card(rp, iv.itemid, iv.count, active_tab != 0, ridx == inventory_selection);
+			}
+			else
+				draw_row_card(rp, 0, 0, false, false);
 		}
 
 		mesolabel.draw(position + Point<int16_t>(16, 300));
@@ -170,57 +223,67 @@ namespace ms
 
 	void UIStorage::doubleclick(Point<int16_t> cursorpos)
 	{
-		int16_t slot = slot_by_position(cursorpos - position);
-		selected_slot = slot;
-		for (const auto& si : stored)
+		Point<int16_t> off = cursorpos - position;
+		// 左列双击 = 取出仓库物品
+		int16_t slot = slot_by_position(off);
+		if (slot >= 0)
 		{
-			if (si.slot == slot)
+			int idx = storage_offset + slot;
+			if (idx >= 0 && idx < static_cast<int>(stored.size()))
 			{
-				StorageTakePacket(si.type, slot).dispatch();
-				break;
+				const StoredItem& si = stored[idx];
+				selected_slot = idx;
+				StorageTakePacket(si.type, si.slot).dispatch();
+			}
+			return;
+		}
+		// 右列双击 = 存入背包物品
+		if (off.x() >= RIGHT_ITEM_X && off.x() <= RIGHT_ITEM_X + 170 &&
+		    off.y() >= RIGHT_ROW_Y0 && off.y() < RIGHT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
+		{
+			int16_t row = static_cast<int16_t>((off.y() - RIGHT_ROW_Y0) / ROW_STEP);
+			int idx = inventory_offset + row;
+			if (idx >= 0 && idx < static_cast<int>(inventory_items.size()))
+			{
+				const InvItem& iv = inventory_items[idx];
+				inventory_selection = idx;
+				StorageStorePacket(iv.slot, iv.itemid, iv.count).dispatch();
 			}
 		}
 	}
 
 	Cursor::State UIStorage::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
-		Point<int16_t> off = cursorpos - position;
-		// 右列分类页签命中：x=236+i*44, y=93, 34×18（MinMS 权威布局）
-		if (clicked && active)
-		{
-			for (int i = 0; i < TAB_COUNT; i++)
-			{
-				int16_t tx = static_cast<int16_t>(236 + i * 44);
-				if (off.x() >= tx && off.x() < tx + 34 && off.y() >= 93 && off.y() < 111)
-				{
-					change_tab(static_cast<int16_t>(i));
-					return UIElement::send_cursor(clicked, cursorpos);
-				}
-			}
-		}
+		// 页签命中已改为 AreaButton，走 UIElement::send_cursor 统一按钮分派。
 		Cursor::State st = UIElement::send_cursor(clicked, cursorpos);
 		if (!clicked || !active)
 			return st;
-		int16_t slot = slot_by_position(cursorpos - position);
-		if (slot < 0)
-			return st;
-		for (const auto& si : stored)
+		Point<int16_t> off = cursorpos - position;
+		// 左列仓库行命中
+		int16_t slot = slot_by_position(off);
+		if (slot >= 0)
 		{
-			if (si.slot == slot)
-			{
-				selected_slot = slot;
-				LOG(LOG_DEBUG, "UIStorage: select slot=" << slot << " type=" << static_cast<int>(si.type));
-				break;
-			}
+			selected_slot = storage_offset + slot;
+			inventory_selection = -1;
+			LOG(LOG_DEBUG, "UIStorage: select storage row=" << selected_slot);
+			return st;
+		}
+		// 右列玩家背包行命中
+		if (off.x() >= RIGHT_ITEM_X && off.x() <= RIGHT_ITEM_X + 170 &&
+		    off.y() >= RIGHT_ROW_Y0 && off.y() < RIGHT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
+		{
+			int16_t row = static_cast<int16_t>((off.y() - RIGHT_ROW_Y0) / ROW_STEP);
+			inventory_selection = inventory_offset + row;
+			selected_slot = -1;
+			LOG(LOG_DEBUG, "UIStorage: select inventory row=" << inventory_selection);
 		}
 		return st;
 	}
 
 	const StoredItem* UIStorage::selected_item() const
 	{
-		for (const auto& si : stored)
-			if (si.slot == selected_slot)
-				return &si;
+		if (selected_slot >= 0 && selected_slot < static_cast<int>(stored.size()))
+			return &stored[selected_slot];
 		return nullptr;
 	}
 
@@ -239,23 +302,12 @@ namespace ms
 					StorageTakePacket(si->type, si->slot).dispatch();
 				break;
 			}
-			case BtPut:    // id1001 道具保管 — 存选中背包物（ida-trunk.md case1001→mode5）
+			case BtPut:    // id1001 道具保管 — 存右列选中背包物
 			{
-				int16_t inv_slot = 0;
-				InventoryType::Id inv_tab = InventoryType::Id::NONE;
-				int32_t itemid = 0;
-				if (auto inv = UI::get().get_element<UIItemInventory>())
+				if (inventory_selection >= 0 && inventory_selection < static_cast<int>(inventory_items.size()))
 				{
-					inv_slot = inv->get_selected_slot();
-					inv_tab = inv->get_tab();
-					if (inv_slot > 0)
-						itemid = Stage::get().get_player().get_inventory().get_item_id(inv_tab, inv_slot);
-				}
-				if (inv_slot > 0 && itemid > 0)
-				{
-					int16_t quantity = Stage::get().get_player().get_inventory().get_item_count(inv_tab, inv_slot);
-					if (quantity <= 0) quantity = 1;
-					StorageStorePacket(inv_slot, itemid, quantity).dispatch();
+					const InvItem& iv = inventory_items[inventory_selection];
+					StorageStorePacket(iv.slot, iv.itemid, iv.count).dispatch();
 				}
 				break;
 			}
@@ -272,6 +324,13 @@ namespace ms
 				StorageClosePacket().dispatch();
 				deactivate();
 				break;
+			case BtTab0:
+			case BtTab1:
+			case BtTab2:
+			case BtTab3:
+			case BtTab4:
+				change_tab(static_cast<int16_t>(buttonid - BtTab0));
+				return Button::State::PRESSED;
 		}
 		return Button::State::NORMAL;
 	}
@@ -281,7 +340,9 @@ namespace ms
 		capacity = slots;
 		meso = m;
 		stored_all = std::move(items);
-		stored = stored_all;  // 默认显示全量；页签过滤由 change_tab 负责
+		stored = stored_all;
+		active_tab = 0;
+		refresh_inventory_items();  // 开窗即刷右列玩家背包
 		mesolabel.change_text(Locale::format("storage.meso", std::to_string(meso)));
 	}
 
@@ -290,21 +351,34 @@ namespace ms
 		capacity = slots;
 		stored_all = std::move(items);
 		stored = stored_all;
+		refresh_inventory_items();  // 存取后背包也变了，同步右列
 	}
 
-	// 页签切换：装备/消耗/设置/其它/特殊 → InventoryType EQUIP/USE/SETUP/ETC/CASH
-	// 当前端仓库列表来自服务端全量，按 type 过滤；tabIdx=0 显示全量。
+	// 右列玩家背包：按当前页签从本地 Inventory 逐格读（照搬 MinMS refresh_inventory_tab）
+	// 页签 0=装备/1=消耗/2=设置/3=其它/4=特殊 → InventoryType EQUIP/USE/SETUP/ETC/CASH
+	void UIStorage::refresh_inventory_items()
+	{
+		inventory_items.clear();
+		InventoryType::Id tab = static_cast<InventoryType::Id>(active_tab + 1); // EQUIP=1..CASH=5
+		const Inventory& inv = Stage::get().get_player().get_inventory();
+		uint8_t slots = inv.get_slotmax(tab);
+		for (int16_t s = 1; s <= slots; s++)
+		{
+			int32_t iid = inv.get_item_id(tab, s);
+			if (iid == 0) continue;
+			int16_t cnt = (tab == InventoryType::Id::EQUIP) ? 1 : inv.get_item_count(tab, s);
+			inventory_items.push_back({ iid, cnt, s });
+		}
+		inventory_offset = 0;
+		inventory_selection = -1;
+	}
+
+	// 页签切换只影响右列玩家背包（MinMS 语义）；左列仓库保持服务端全量。
 	void UIStorage::change_tab(int16_t idx)
 	{
 		if (idx < 0 || idx >= TAB_COUNT) return;
 		active_tab = idx;
-		if (idx == 0) { stored = stored_all; return; }
-		uint8_t want = static_cast<uint8_t>(idx + 1);  // EQUIP=1..CASH=5
-		stored.clear();
-		for (const auto& si : stored_all)
-			if (static_cast<uint8_t>(si.type) == want)
-				stored.push_back(si);
-		selected_slot = -1;
+		refresh_inventory_items();
 	}
 
 	void UIStorage::set_meso(uint8_t slots, int64_t m)
@@ -320,20 +394,26 @@ namespace ms
 		LOG(LOG_WARNING, "Storage error code: 0x" << std::hex << static_cast<int>(code));
 	}
 
+	// 照搬 UIShop::reset (UIShop.cpp:718-719)：Npc/<7位id>.img/stand/0
+	void UIStorage::set_npc(int32_t npcid)
+	{
+		std::string strid = string_format::extend_id(npcid, 7);
+		npc = Texture(entity::node("Npc", strid + ".img")["stand"]["0"]);
+		has_npc = static_cast<bool>(npc);
+	}
+
 	Point<int16_t> UIStorage::slot_pos(int16_t slot) const
 	{
-		// 与 draw 的双面板行框布局一致
-		if (slot < 2) return Point<int16_t>(43, static_cast<int16_t>(87 + slot * 18));
-		return Point<int16_t>(274, static_cast<int16_t>(127 + (slot - 2) * 18));
+		// 左列仓库 8 行
+		return Point<int16_t>(LEFT_ITEM_X, static_cast<int16_t>(LEFT_ROW_Y0 + slot * ROW_STEP));
 	}
 
 	int16_t UIStorage::slot_by_position(Point<int16_t> pos) const
 	{
-		// 上面板：x[43,204], y 87 起 2 行；下面板：x[274,435], y127 起 8 行
-		if (pos.x() >= 43 && pos.x() <= 205 && pos.y() >= 87 && pos.y() < 87 + 2 * 18)
-			return static_cast<int16_t>((pos.y() - 87) / 18);
-		if (pos.x() >= 274 && pos.x() <= 436 && pos.y() >= 127 && pos.y() < 127 + 8 * 18)
-			return static_cast<int16_t>(2 + (pos.y() - 127) / 18);
+		// 左列仓库：x≈8..170, y=87 起 8 行 step20；返回行索引（与 draw 共用常量）
+		if (pos.x() >= LEFT_ITEM_X && pos.x() <= LEFT_ITEM_X + 170 &&
+		    pos.y() >= LEFT_ROW_Y0 && pos.y() < LEFT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
+			return static_cast<int16_t>((pos.y() - LEFT_ROW_Y0) / ROW_STEP);
 		return -1;
 	}
 

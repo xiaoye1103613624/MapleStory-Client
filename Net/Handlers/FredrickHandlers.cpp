@@ -77,7 +77,7 @@ namespace ms
 		{
 			case 0x23: // open dump
 			{
-				recv.read_int(); // npcId
+				int32_t npcid = recv.read_int(); // npcId → StoreBank 左上 NPC 立绘（此前丢弃）
 				recv.read_int(); // opaque 32272
 				recv.skip(5);
 				int64_t mesos = recv.read_long();
@@ -95,7 +95,10 @@ namespace ms
 					recv.skip(3);
 
 				if (auto ui = ensure_ui())
+				{
+					ui->set_npc(npcid);
 					ui->load(mesos, std::move(items));
+				}
 				while (recv.available())
 					recv.skip_byte();
 				// StoreBank 已刷，不 tip
