@@ -7,6 +7,7 @@
 #include "../Window.h"
 #include "../KeyAction.h"
 #include "../Components/AreaButton.h"
+#include "UINotice.h"   // 2026-12-17：UIOk 购买结果弹窗
 
 #include "../../Gameplay/Stage.h"
 #include "../../Character/Player.h"
@@ -56,6 +57,23 @@ namespace ms
 			oss << value;
 			return oss.str();
 		}
+
+		// 2026-12-17："花费"前缀。live 部署常只换 exe、不同步 locale，
+		// 新加的 windowcashshop.spent_prefix 键在旧 locale 里不存在会回显 key 名
+		// （用户真机弹窗显示 "windowcashshop.spent_prefix" 即此因）。故优先查 locale，
+		// 缺失时按当前语言回退字面量，彻底避免回显原始 key。
+		std::string spent_prefix()
+		{
+			const std::string key = "windowcashshop.spent_prefix";
+			if (Locale::get().has(key))
+				return Locale::text(key);
+			return Locale::get().language() == "zh-CN" ? std::string("花费") : std::string("Spent");
+		}
+
+		// 2026-12-17 用户真机：预览背景梯子整体再右移9px、下移3px；
+		// 角色脚底 preview_feet_art 用同一 DX/DY 同步，保持梯子对齐。
+		constexpr int16_t PREVIEW_BG_DX = 9;
+		constexpr int16_t PREVIEW_BG_DY = 11;
 
 		// 一级 tab 平铺：n 个 tab 均分整条 tab 带（横跨窗口），返回第 i 个的 {x, w}。
 		// 2026-12-09 修复"皮肤 tab 点不到"：旧代码固定 134px 步进，7 个 tab 时第 6 个
@@ -246,10 +264,18 @@ namespace ms
 		                     });
 
 		// 搜索框（本地 ASCII 子串过滤）。
-		// 2026-11-30 对齐参考包：搜索框 254x15 @296,73。
+		// 2026-12-14 命中区与可见凹陷框对齐：凹陷框 draw 在 (296,78) 254×15，
+		// 旧命中区 (296,73)..(550,88) 与可见框 y78..93 错位 5px（点上半截不聚焦）。
 		search_field = Textfield(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::WHITE,
-		                         Rectangle<int16_t>(296, 73, 296 + 254, 73 + 15), 24, 12);
+		                         Rectangle<int16_t>(296, 78, 296 + 254, 78 + 15), 24, 12);
 		search_field.set_text_callback([&]() { search_query = search_field.get_text(); rebuild_visible_rows(); });
+		// 2026-12-14 回车本地搜索：实时过滤已有，回车把当前输入固化并重算、失焦。
+		// Textfield::send_key(ACTION,RETURN) 调 onreturn（GraphicsGL/UI.cpp:346-351）。
+		search_field.set_enter_callback([&](const std::string& t) {
+			search_query = t;
+			rebuild_visible_rows();
+			search_field.set_state(Textfield::State::NORMAL);
+		});
 
 		// 文本。
 		cash_label = Text(Text::Font::A11B, Text::Alignment::LEFT, Color::Name::MINESHAFT);
@@ -281,7 +307,7 @@ namespace ms
 		for (uint8_t i = 0; i < 3; ++i)
 		{
 			buttons[BT_PREVIEW_BG0 + i] = std::make_unique<AreaButton>(
-				Point<int16_t>(PREVIEW_X + PREVIEW_W - 48 + i * 15, PREVIEW_Y - 18),
+				Point<int16_t>(PREVIEW_X + PREVIEW_W - 48 + i * 15, PREVIEW_Y - 12), // 2026-12-14 命中同步下移
 				Point<int16_t>(14, 14));
 		}
 
@@ -292,7 +318,7 @@ namespace ms
 		// 预览沙盒（照搬 UICashShop 的 init_preview_sandbox）。
 		init_preview_sandbox();
 
-		status_message = Locale::text("windowcashshop.loading");
+		status_message = Locale::text("windowcashshop.loading"); status_loading_ticks = SDL_GetTicks();
 
 		// 开场请求：分类索引 + 余额（服务端回 RESP_INDEX + RESP_CASH）。
 		CashShopWindowRequestCatalogPacket().dispatch();
@@ -420,6 +446,13 @@ namespace ms
 			bucket.clear();
 		for (const auto& r : rows)
 		{
+			// 2026-12-14 去重：同一分类下同一 itemId 只保留一行。
+			// 服务端按 itemId 全局去重且仅首包 clear=1，但重复请求/多包叠加仍可能
+			// 在客户端 append 出重复项（真机"一个道具出现多次"）。
+			if (std::any_of(bucket.begin(), bucket.end(), [&](const CatalogRow& e) {
+				    return e.itemId == r.itemId;
+			    }))
+				continue;
 			CatalogRow e;
 			e.itemId = r.itemId;
 			e.price = r.price;
@@ -436,9 +469,36 @@ namespace ms
 			<< static_cast<int>(cat) << ") +" << rows.size() << " rows");
 	}
 
+	int32_t UIWindowCashShop::find_price(int32_t itemId) const
+	{
+		// 先查已加载的可见格，再遍历所有分类桶（购买时商品可能已翻页/切分类）。
+		for (const auto& r : visible_rows)
+			if (r.itemId == itemId) return r.price;
+		for (const auto& kv : buckets)
+			for (const auto& r : kv.second)
+				if (r.itemId == itemId) return r.price;
+		for (const auto& e : cart)
+			if (e.itemId == itemId) return e.price;
+		return 0;
+	}
+
 	void UIWindowCashShop::apply_buy(int8_t code, int32_t itemId)
 	{
 		status_message = buy_code_text(code) + " (" + std::to_string(itemId) + ")";
+		// 2026-12-17 用户要「购买后弹出UI显示花费点券数」。单件购买回包只给 code+itemId，
+		// 价格从本地目录按 itemId 查（find_price）；成功时弹 UIOk，失败也弹具体原因。
+		if (code == static_cast<int8_t>(BuyCode::OK))
+		{
+			std::ostringstream oss;
+			oss << Locale::text("windowcashshop.buy_ok") << " "
+			    << spent_prefix() << " "
+			    << format_cash(find_price(itemId)) << " " << Locale::text("windowcashshop.currency");
+			UI::get().emplace<UIOk>(oss.str(), [](bool) {});
+		}
+		else
+		{
+			UI::get().emplace<UIOk>(buy_code_text(code), [](bool) {});
+		}
 		LOG(LOG_INFO, LOG_TAG << " BUY result code=" << static_cast<int>(code) << " item=" << itemId);
 	}
 
@@ -447,10 +507,17 @@ namespace ms
 		if (code == static_cast<int8_t>(BuyCode::OK))
 		{
 			std::ostringstream oss;
-			oss << Locale::text("windowcashshop.cart_bought") << " " << static_cast<int>(delivered)
-			    << " / " << spent;
+			oss << Locale::text("windowcashshop.buy_ok") << " "
+			    << static_cast<int>(delivered) << " " << Locale::text("windowcashshop.cart_bought") << " "
+			    << spent_prefix() << " "
+			    << format_cash(spent) << " " << Locale::text("windowcashshop.currency");
 			status_message = oss.str();
-			cart_bought = true;   // update() 里 retire 已发条目
+			// 2026-12-17 用户要「弹出UI显示花费」+「买完清空购物车」。
+			// 旧实现只置 cart_bought 让 update() 下一帧清，但 UI 上偶发未清（时序/回包覆盖）；
+			// 改为此处立即清空，cart_bought 仅保留给 update() 复位预览。
+			UI::get().emplace<UIOk>(oss.str(), [](bool) {});
+			cart.clear();
+			cart_bought = true;
 		}
 		else
 		{
@@ -458,6 +525,7 @@ namespace ms
 			if (itemId != 0)
 				status_message += " (" + std::to_string(itemId) + ")";
 			status_message += " " + Locale::text("windowcashshop.cart_nothing");
+			UI::get().emplace<UIOk>(status_message, [](bool) {});
 		}
 		LOG(LOG_INFO, LOG_TAG << " BUY_CART code=" << static_cast<int>(code)
 			<< " delivered=" << static_cast<int>(delivered) << " spent=" << spent);
@@ -539,13 +607,15 @@ namespace ms
 			std::ostringstream oss;
 			oss << visible_rows.size() << (filtering ? " matches" : " items");
 			Text cnt(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT, oss.str());
-			cnt.draw(position + Point<int16_t>(288, 79)); // 2026-12-11 下5px
+			cnt.draw(position + Point<int16_t>(288, 73)); // 2026-12-14 再上移3px
 		}
-		if (search_field.get_text().empty())
+		// 2026-12-17：占位提示只在「未聚焦且为空」时画；聚焦后隐藏，露出文本光标，
+		// 否则用户点进搜索框后仍看到占位字样，误以为「点不掉、不能输入」。
+		if (search_field.get_text().empty() && search_field.get_state() != Textfield::State::FOCUSED)
 		{
 			Text hint(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::DARKGREY,
 			          Locale::text("windowcashshop.search_hint"));
-			hint.draw(position + Point<int16_t>(296 + 4, 78 + 1)); // 2026-12-11 下5px
+			hint.draw(position + Point<int16_t>(296 + 4, 73));
 		}
 		search_field.draw(position);
 
@@ -565,23 +635,29 @@ namespace ms
 		grid_slider.setrows(scroll_offset, GRID_SLOTS, static_cast<int16_t>(visible_rows.size()));
 		grid_slider.draw(position);
 
-		if (!status_message.empty())
+		// 2026-12-14 修"加载中一直显示"：loading 是过程提示，2秒后自动隐去；
+		// 其它提示(购买/回执/购物车)照常显示。
+		if (!status_message.empty() &&
+		    !(status_message == Locale::text("windowcashshop.loading") && SDL_GetTicks() - status_loading_ticks > 2000))
 		{
-			// 2026-12-10：提示改醒目黄色居中，确保购买/回执提示可见。
-			Text status_text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::YELLOW, status_message);
-			status_text.draw(position + Point<int16_t>(WND_W / 2, 476)); // 2026-12-11 footer蓝灰带垂直中心
+			Text status_text(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT, status_message);
+			status_text.draw(position + Point<int16_t>(WND_W / 2, 466));
 		}
 	}
 
 	void UIWindowCashShop::draw_index_tabs(float inter) const
 	{
-		// 2026-12-10 用户授权自绘（文档 DrawTab:2068-2085 本就是 primitives 自绘，
-		// 非贴图）：弃用效果"乱七八糟"的 Item/New/Tab0|Tab1 3-slice 板，改 ColorBox 自绘两态。
-		//  选中 = 粉红凸起(#EE6688)+白字+边框；未选 = 灰凹陷(#DDDDDD)+深色字。
-		//  两态颜色/凹凸明确可区分，满足用户"能区分分类、选中有状态颜色"。
-		const Color SEL_FILL = Color::Name::WHITE; // 2026-12-11 按文档 DrawTab:2069 选中白底凸起
-		const Color UNSEL_FILL = Color::Name::LIGHTGREY; // 未选灰#DDDDDD
-		const Color EDGE = Color::Name::DARKGREY; // 边框
+		// 2026-12-17 按用户裁决「保留自绘但对齐原生背包色值」：状态色严格取原生
+		// Item/New/Tab0(未选灰) / Tab1(选中粉) 贴图实测像素，不再用 Color 枚举近似。
+		//   orange-wz/Pillow 实读 r18_tab_plate PNG（34×18/19）：
+		//     Tab1 主色 = (238,102,136) #EE6688 玫瑰粉(ROSE)；高光(255,119,153)、边(221,85,119)
+		//     Tab0 主色 = (187,187,187) #BBBBBB 浅灰；高光(204,204,204)、边(170,170,170)
+		//   旧代码 SEL_FILL=PINK 枚举=(255,128,217)偏紫、UNSEL_FILL=LIGHTGREY=(128,128,128)过暗，
+		//   与原生两态明显不符 —— 这是「激活/未激活样式没按原生背包」的直接根因。
+		//   状态色只由背景板两态表达，禁止再额外画阴影线（12-14-2 裁决）。
+		const Color SEL_FILL = Color(0xEE6688FFu);   // 原生 Tab1 ROSE #EE6688
+		const Color UNSEL_FILL = Color(0xBBBBBBFFu); // 原生 Tab0 #BBBBBB
+		const Color EDGE = Color(0xAAAAAAFFu);       // 原生贴图边色 #AAAAAA
 
 		int16_t tab_count = 0;
 		int8_t seen_tab[32] = { 0 };
@@ -600,24 +676,24 @@ namespace ms
 			last_tab = indices[i].tab;
 			const bool selected = (indices[i].tab == active_tab);
 			const TabRect tr = tab_strip(ti, tab_count, WND_W);
-			// 2026-12-10 修"分类内容偏下"：一级 tab y 25→21。
-			const Point<int16_t> tp(tr.x, 19); // 2026-12-10 用户要一级分类再上移2px（21→19）
+			// 2026-12-17 用户真机：一/二级 tab 整体下移 5px（一级 19→24）。
+			const Point<int16_t> tp(tr.x, 24);
 			// 自绘 tab 背景：选中粉色凸起、未选灰凹陷，1px 边框 + 右侧竖线分隔。
 			ColorBox(tr.w, 17, selected ? SEL_FILL : UNSEL_FILL, 1.0f).draw(position + tp);
 			ColorBox(tr.w, 1, EDGE, 1.0f).draw(position + tp);
 			ColorBox(tr.w, 1, EDGE, 1.0f).draw(position + Point<int16_t>(tp.x(), tp.y() + 16));
 			ColorBox(1, 17, EDGE, 1.0f).draw(position + tp);
-			ColorBox(1, 17, EDGE, 1.0f).draw(position + Point<int16_t>(tp.x() + tr.w - 1, tp.y()));
-			// 2026-12-11 一级选中阴影下3px + 原生粉色
-			if (selected)
-				ColorBox(tr.w - 2, 1, Color::Name::GRAY, 0.7f).draw(position + Point<int16_t>(tp.x() + 1, tp.y() + 17)); // 文档:白底底部细边
+			ColorBox(1, 17, Color(0x666666FFu), 1.0f).draw(position + Point<int16_t>(tp.x() + tr.w - 1, tp.y())); // 分类间竖线(原生贴图深色#666666)
+			// 2026-12-17：删除额外玫红阴影线 —— 原生状态色在 Tab0/Tab1 贴图两态内，
+			// 选中态由 SEL_FILL 背景板表达即可，另画一条线属自造、非原生（12-14-2 裁决）。
 			const char* mapped = tab_display_name(indices[i].tab);
 			const std::string raw = mapped ? mapped
 				: (indices[i].name.empty() ? std::string("T") + std::to_string(static_cast<int>(indices[i].tab)) : indices[i].name);
 			Text tab(selected ? Text::Font::A11B : Text::Font::A11M, Text::Alignment::CENTER, // 选中粗/未选常规
-			         Color::Name::MINESHAFT, // 文档:白底深字/灰底深字
+			         selected ? Color::Name::WHITE : Color::Name::MINESHAFT, // 粉底白字/灰底深字
 			         clip_name(raw, static_cast<int16_t>(tr.w - 8)));
-			tab.draw(position + Point<int16_t>(static_cast<int16_t>(tp.x() + tr.w / 2), tp.y() + 3));
+			// 2026-12-17 用户真机：一二级标题继续上移5px（一级 -1→-6）。
+			tab.draw(position + Point<int16_t>(static_cast<int16_t>(tp.x() + tr.w / 2), tp.y() - 6));
 			++ti;
 		}
 
@@ -636,20 +712,19 @@ namespace ms
 				const bool selected = (e.cat == active_cat);
 				const int16_t x = static_cast<int16_t>(8 + ri * cw);
 				const int16_t h = selected ? 19 : 18;
-				const int16_t y = static_cast<int16_t>(60 - h); // 2026-12-10 二级上移（原66偏下）
+				const int16_t y = static_cast<int16_t>(65 - h); // 2026-12-17 二级随一级下移5px（60→65）
 				ColorBox(cw, h, selected ? SEL_FILL : UNSEL_FILL, 1.0f).draw(position + Point<int16_t>(x, y));
-				// 2026-12-10 用户要二级选中态 2px 阴影：选中 tab 底部下方画 2px 深色投影（凸起效果）。
-				if (selected)
-					ColorBox(cw - 2, 1, Color::Name::GRAY, 0.7f).draw(position + Point<int16_t>(x + 1, y + h)); // 文档:白底底部细边
+				// 2026-12-17：同一级，删除额外玫红阴影线；状态色由两态背景板表达。
 				ColorBox(cw, 1, EDGE, 1.0f).draw(position + Point<int16_t>(x, y));
 				ColorBox(1, h, EDGE, 1.0f).draw(position + Point<int16_t>(x, y));
-				ColorBox(1, h, EDGE, 1.0f).draw(position + Point<int16_t>(x + cw - 1, y));
+				ColorBox(1, h, Color(0x666666FFu), 1.0f).draw(position + Point<int16_t>(x + cw - 1, y)); // 二级分类间竖线(原生#666666)
 				const std::string cat_name = e.name.empty()
 					? ("[" + std::to_string(static_cast<int>(e.cat)) + "]") : e.name;
 				Text chip(selected ? Text::Font::A11B : Text::Font::A11M, Text::Alignment::CENTER, // 选中粗
-				          Color::Name::MINESHAFT, // 文档:白底深字/灰底深字
+				          selected ? Color::Name::WHITE : Color::Name::MINESHAFT, // 粉底白字/灰底深字
 				          clip_name(cat_name, static_cast<int16_t>(cw - 8)));
-				chip.draw(position + Point<int16_t>(static_cast<int16_t>(x + cw / 2), y + (h - 12) / 2));
+				// 2026-12-17 用户真机：二级标题继续上移5px（y→y-5）。
+				chip.draw(position + Point<int16_t>(static_cast<int16_t>(x + cw / 2), static_cast<int16_t>(y - 5)));
 				++ri;
 			}
 		}
@@ -696,26 +771,35 @@ namespace ms
 				ColorBox(static_cast<int16_t>(dim.x() * scale), 2, Color::Name::GRAY, 0.35f).draw(
 					Point<int16_t>(icon_pos.x(), icon_pos.y() + static_cast<int16_t>(dim.y() * scale) + 3));
 				icon.draw(DrawArgument(icon_pos, scale, scale));
-				// 2026-12-10 修"现金标识往右，应在白色矩形背景格右下角"：图标可能小于白格，
-				// 贴图标右下会偏左。改贴整个白格(36×36，中心 cell.x+CELL_W/2、顶 cell.y+5)右下。
-				if (cash_badge.is_valid())
-				{
-					// 2026-12-10 用户要角标贴白色矩形格右小角（旧在格子中间）：贴格子右缘内缩。
-					const int16_t badge_x = static_cast<int16_t>(cell.x() + CELL_W - 19); // 2026-12-11 左3px
-					// 2026-12-10 用户要现金标识往下10px。
-					const int16_t badge_y = static_cast<int16_t>(cell.y() + 5 + 36 - 13 + 13); // 2026-12-11 下3px
-					cash_badge.draw(Point<int16_t>(badge_x, badge_y));
-				}
+			}
+			// 2026-12-17 现金标识：商城商品全部为现金/时装道具，无条件对每格绘制角标
+			// （不再依赖图标是否加载成功）。落点按 live 底板 WndBg.png 实测像素重算：
+			//   首格白井 x=38..72 / y=107..141（Pillow 逐行 profile），cell 起点(12,98)
+			//   ⇒ 白井相对 cell = x26..60 / y9..43；角标 13×13 右下角相切于井右下内缘
+			//   ⇒ 角标左上角 = (cell+48, cell+31)（60-13+1, 43-13+1，内缩1px不压边框）。
+			//   旧值 (cell+45,cell+27) 来自两版文档的错值 x26..58/y8..40，偏左上 ≈3~4px。
+			// Texture::draw 以贴图 origin 为锚（DrawArgument.h:134 rlt=pos-origin），
+			// 故 draw 的 pos 补 +origin 才能让角标左上角精确落在 target。
+			if (cash_badge.is_valid())
+			{
+				const Point<int16_t> bo = cash_badge.get_origin();
+				const Point<int16_t> target(cell.x() + 48, cell.y() + 31);
+				cash_badge.draw(target + bo);
 			}
 
-			// 2026-11-30 参考端：道具名用【】包裹；售价落在灰条区(y=60)。
+			// 2026-12-14 修"名称残缺"：商品格仅 86px 宽，服务端名最长 40 字。
+			// 旧代码不裁剪直接 CENTER 画，长名左右溢出压到相邻格、看起来断字残缺。
+			// 用 clip_name 按格宽裁到省略号，保证名称完整落在自己格内。
 			Text name(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
-			          u8"【" + row.name + u8"】");
+			          clip_name(u8"【" + row.name + u8"】", static_cast<int16_t>(CELL_W - 4)));
 			name.draw(cell + Point<int16_t>(CELL_W / 2, 44));
+			// 2026-12-14 修"售价后点券字没了"：把"数字+币种"整串按格宽裁剪，
+			// 避免长数字(7位)+币种溢出被邻格覆盖；币种来自 locale(zh-CN=点券/en-US=NX)。
 			Text price(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::MINESHAFT,
-			           format_cash(row.price) + " " + Locale::text("windowcashshop.currency"));
+			           clip_name(format_cash(row.price) + " " + Locale::text("windowcashshop.currency"),
+			                     static_cast<int16_t>(CELL_W - 4)));
 			// 2026-12-09 对齐参考包 DrawGrid:2890 by+kCellBox+31 = 5+36+31 = 72（旧 62 偏上）。
-			price.draw(cell + Point<int16_t>(CELL_W / 2, 72));
+			price.draw(cell + Point<int16_t>(CELL_W / 2, 70)); // 2026-12-13 售价上移2px
 
 			// 2026-12-09 补画"商品数量"：参考包 DrawGrid:2839-2843 在图标井右下画 xN。
 			// 旧代码完全没画 count（真机"数量位置不对"其实是缺失）。
@@ -788,7 +872,7 @@ namespace ms
 		{
 			const bool sel = (i == preview_bg_index);
 			const int16_t bx = static_cast<int16_t>(PREVIEW_X + PREVIEW_W - 52 + i * 17);
-			const int16_t by = static_cast<int16_t>(PREVIEW_Y - 18);
+			const int16_t by = static_cast<int16_t>(PREVIEW_Y - 12); // 2026-12-14 四个格子下移2px
 			// 2026-12-10：选中预览背景 = 绿色块（与数字同格），未选灰底。
 			ColorBox(15, 13, sel ? Color::Name::WHITE : Color::Name::LIGHTGREY, 1.0f) // 文档2963:选中白底
 				.draw(position + Point<int16_t>(bx, by));
@@ -799,7 +883,7 @@ namespace ms
 			Text lbl(Text::Font::A11B, Text::Alignment::CENTER,
 			         sel ? Color::Name::MINESHAFT : Color::Name::MINESHAFT,
 			         std::to_string(i + 1));
-			lbl.draw(position + Point<int16_t>(bx + 7, by));
+			lbl.draw(position + Point<int16_t>(bx + 7, by - 5)); // 2026-12-14 数字相对原位置(76)上移3px → 73
 		}
 
 		// 2026-11-30 修复"预览没背景"真凶（WINDOW-AUDIT.md:7）：
@@ -822,13 +906,24 @@ namespace ms
 		// [PREVIEW_X+15,PREVIEW_X+197]，比预览井 [PREVIEW_X,PREVIEW_X+182] 右移15px → 超宽。
 		// 修法：origin 补偿后再把 anchor 左移15，使内缩后的目标矩形正好落在井内
 		// [PREVIEW_X, PREVIEW_X+182]，源取中间182列（文档 kPrevArtSrcX=15）。
+		// 2026-12-14 最终方案：文档背景源 212×165、井 182×165（:708-715 不拉伸/两侧裁15）。
+		// 本端 Texture::draw 的 Range(first,second) 会同时裁源并把目标矩形两侧内缩同样像素
+		// （GraphicsGL.cpp:933-934），导致 origin 补偿后仍右移溢出。改用显式 xscale=182/212
+		// 把整张 212 宽等比压进 182 井，Range(0,0) 无内缩——网格位置精确不溢出，梯子随背景
+		// 同比压缩（视觉近似文档 source-crop，但保证不出井）。这是本端 API 下唯一精确落位法。
+		// 2026-12-17 用户真机反馈「背景偏左上，水印/梯子整体往右下移」：
+		// Preview0 源图构图本身偏左上（梯子偏右、MapleStory 水印铺左上），origin=(0,0)，
+		// 旧代码精确铺满 182×165 井后仍显偏左上。按用户裁决整体右下平移 PREVIEW_BG_DX/DY。
+		// 平移后左上露出井底、右下溢出约 DX×DY（井底为浅色、溢出被窗口/cart 区遮挡，影响小）；
+		// 角色脚底 preview_feet_art 同步下移 DY，避免地面格与角色错位。常量见文件顶部。
 		if (preview_bg[preview_bg_index].is_valid())
 		{
 			const Texture& bg = preview_bg[preview_bg_index];
-			constexpr int16_t CROP = 15;
 			const Point<int16_t> o = bg.get_origin();
-			const Point<int16_t> anchor = position + Point<int16_t>(PREVIEW_X - CROP, PREVIEW_Y) + o;
-			bg.draw(DrawArgument(anchor), Range<int16_t>(CROP, CROP), Range<int16_t>(0, 0));
+			const Point<int16_t> anchor = position
+				+ Point<int16_t>(PREVIEW_X + PREVIEW_BG_DX, PREVIEW_Y + PREVIEW_BG_DY) + o;
+			bg.draw(DrawArgument(anchor, static_cast<float>(PREVIEW_W) / 212.0f, 1.0f),
+			        Range<int16_t>(0, 0), Range<int16_t>(0, 0));
 		}
 
 		// 现金特效：角色脚底坐标（复用 preview_feet_art）。
@@ -848,7 +943,7 @@ namespace ms
 		// 2026-12-10 依参考包 DrawPreview:3019：购物车计数右对齐在标题条右缘
 		// (kPrevX+kPrevW-7)，不是左对齐。"CART"标签烘焙在底板，只画 fill 计数。
 		Text cart_text(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::MINESHAFT, oss.str());
-		cart_text.draw(position + Point<int16_t>(PREVIEW_X + PREVIEW_W - 7, PREVIEW_Y + PREVIEW_H + 9)); // 2026-12-11 下5px
+		cart_text.draw(position + Point<int16_t>(PREVIEW_X + PREVIEW_W - 7, PREVIEW_Y + PREVIEW_H + 14)); // 2026-12-17 购物车数字下移5px（+9→+14）
 
 		for (size_t i = 0; i < cart.size(); ++i)
 		{
@@ -872,14 +967,19 @@ namespace ms
 			// 2026-12-10：现金道具角标无条件画在每个已占白格右下（购物车均为现金道具），
 			// 不再依赖图标是否加载成功；角标严格贴白格右下角。
 			if (cash_badge.is_valid())
-				cash_badge.draw(Point<int16_t>(cell.x() + CART_BOX - 13, cell.y() + CART_BOX - 13));
+			{
+				// 购物车白格 CART_BOX×CART_BOX，右下内角标左上角=(cell+21,cell+21)，
+				// 同样补 +origin 抵消 Texture::draw 的 origin 锚点偏移。
+				const Point<int16_t> bo = cash_badge.get_origin();
+				cash_badge.draw(Point<int16_t>(cell.x() + CART_BOX - 13, cell.y() + CART_BOX - 13) + bo);
+			}
 		}
 	}
 
 	void UIWindowCashShop::draw_focus_light(float inter) const
 	{
 		// 绿/红点：两态都画 Fill + Border（Border 在外，Fill 在内）。
-		const Point<int16_t> p = position + Point<int16_t>(PREVIEW_X + 68, PREVIEW_Y - 18 + 3); // 文档kLampX=prevX+68,与123同 kBgTabY 行
+		const Point<int16_t> p = position + Point<int16_t>(PREVIEW_X + 68, PREVIEW_Y - 14 + 4); // 2026-12-14 四个格子(绿灯+1|2|3)下移2px
 		if (focus_border.is_valid())
 			focus_border.draw(DrawArgument(p, fade_alpha()));
 		else
@@ -899,8 +999,13 @@ namespace ms
 	{
 		const Point<int16_t> rel = cursorpos - position;
 
-		// 搜索框优先（焦点态由 UI::focus_textfield 管理，这里只传光标）。
-		const Cursor::State search_state = search_field.send_cursor(rel, clicked);
+		// 2026-12-17 修"搜索框点不中/点进去不能输入"真因：UI::send_mouse(UI.cpp:217-227)
+		// 在 focusedtextfield 存在时用屏幕绝对坐标二次调用 field.send_cursor，而 field
+		// bounds 是窗口相对坐标 → 窗口不在(0,0)时判越界、焦点被踢、占位不消失、打不了字。
+		// 给 field 设置 cursor_offset=position，让它的命中判定内部换算到相对坐标；
+		// 本窗自身调用也传绝对 cursorpos，两条路径口径统一。
+		search_field.set_cursor_offset(position);
+		const Cursor::State search_state = search_field.send_cursor(cursorpos, clicked);
 		if (search_state != Cursor::State::IDLE)
 			return search_state;
 
@@ -992,11 +1097,36 @@ namespace ms
 
 	void UIWindowCashShop::send_scroll(double yoffset)
 	{
-		grid_slider.send_scroll(yoffset);
+		// UIStateGame::send_scroll 广播给所有 active 元素，只处理光标落在本窗的情况，
+		// 否则滚动背包/聊天时商城也会跟着翻页。
+		if (!is_in_range(UI::get().get_cursor_position()))
+			return;
+		// 2026-12-17 用户反馈「滑动像翻一格，不像翻页」：Slider::send_scroll 每次只 row±1
+		// （Slider.cpp:377-389），而 onmoved 回调把 row 直接当 scroll_offset 格（cpp:245-252），
+		// 于是一次滚轮只挪一格商品。改为一次滚轮翻一页 = GRID_COLS*GRID_ROWS? 不——
+		// 用户说的是「一屏」，即一页 GRID_SLOTS(24) 件 = GRID_ROWS(4) 行。
+		// 直接按页调整 scroll_offset，并把滑块 row 同步到同值，保持滑块位置正确。
+		const int16_t page = GRID_SLOTS;
+		const int16_t max_offset = static_cast<int16_t>(
+			std::max<int>(0, static_cast<int>(visible_rows.size()) - GRID_SLOTS));
+		int16_t next = scroll_offset;
+		if (yoffset < 0)      next = static_cast<int16_t>(std::min<int>(scroll_offset + page, max_offset));
+		else if (yoffset > 0) next = static_cast<int16_t>(std::max<int>(scroll_offset - page, 0));
+		if (next != scroll_offset)
+		{
+			scroll_offset = next;
+			grid_slider.setrows(scroll_offset, GRID_SLOTS, static_cast<int16_t>(visible_rows.size()));
+		}
 	}
 
 	void UIWindowCashShop::send_key(int32_t keycode, bool pressed, bool escape)
 	{
+		// 2026-12-14：搜索框聚焦时把按键交给 Textfield（UIBagWindow.cpp:1093 同款），
+		// UI::focusedtextfield 已把文本键直接送 field；这里补 ACTION 路径（回车提交/
+		// 退格/方向），保证"点搜索阴影→输入→回车本地搜"无论哪条焦点路由都成立。
+		if (search_field.get_state() == Textfield::State::FOCUSED)
+			search_field.send_key(KeyType::Id::ACTION, keycode, pressed);
+
 		// 预览沙盒按键：须在 ESC 之前（照搬 UICashShop::send_key）。
 		switch (static_cast<KeyAction::Id>(keycode))
 		{
@@ -1114,7 +1244,7 @@ namespace ms
 					rebuild_cat_buttons();
 					rebuild_visible_rows();
 					ensure_category_requested();
-					status_message = Locale::text("windowcashshop.loading");
+					status_message = Locale::text("windowcashshop.loading"); status_loading_ticks = SDL_GetTicks();
 				}
 				return Button::State::MOUSEOVER;
 			}
@@ -1130,7 +1260,7 @@ namespace ms
 					active_cat = cats[i];
 					rebuild_visible_rows();
 					ensure_category_requested();
-					status_message = Locale::text("windowcashshop.loading");
+					status_message = Locale::text("windowcashshop.loading"); status_loading_ticks = SDL_GetTicks();
 				}
 				return Button::State::MOUSEOVER;
 			}
@@ -1264,9 +1394,16 @@ namespace ms
 
 	Point<int16_t> UIWindowCashShop::preview_feet_art() const
 	{
+		// 2026-12-17 攀爬对齐：照原生 UICashShop::preview_feet_art(:2094-2099) 同构——
+		// 返回「井左上角 + 物理坐标」。物理沙盒与角色都在井内 182 坐标系，LADDER_X=128 已是
+		// 212 源图梯子中心×缩放后的井内位置，故角色脚底直接 = 物理坐标，不再做
+		// (212-PREVIEW_W)/2=+15 的源图补偿（那是 212 坐标系遗留，正是偏右 31px 的根因），
+		// 也不叠加背景平移 DX/DY（已归零）。
 		const Point<int16_t> feet = preview_actor.get_position();
-		return Point<int16_t>(static_cast<int16_t>(feet.x() + (212 - PREVIEW_W) / 2),
-		                      feet.y());
+		// 调用处 (draw_preview:881/885) 已加 position+(PREVIEW_X,PREVIEW_Y)，故这里只返回井内相对坐标。
+		return Point<int16_t>(
+			static_cast<int16_t>(feet.x() + PREVIEW_BG_DX),
+			static_cast<int16_t>(feet.y() + PREVIEW_BG_DY));
 	}
 
 	void UIWindowCashShop::reset_preview_to_baseline()

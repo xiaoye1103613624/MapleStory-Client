@@ -106,13 +106,16 @@ namespace ms
 		static constexpr int16_t CART_BOX = 34;
 		static constexpr int16_t CART_GAP = 2;
 		static constexpr int16_t CART_X0 = 569;   // 2026-11-30 参考包 kPrevX+7
-		static constexpr int16_t CART_Y0 = 293;   // 2026-12-10 用户要购物车内容+图标再往下5px（286→291）
+		static constexpr int16_t CART_Y0 = 295;   // 2026-12-17 用户真机：购物车列表整体下移2px（293→295）
 		static constexpr int16_t PREVIEW_X = 562; // 2026-11-30 参考包 x=562
 		static constexpr int16_t PREVIEW_Y = 90;
 		static constexpr int16_t PREVIEW_W = 182;
 		static constexpr int16_t PREVIEW_H = 165;
 		static constexpr int16_t FLOOR_Y = 134;    // 相对预览井顶（Backdrop 0..2 共用地面行）
-		static constexpr int16_t LADDER_X = 146;   // 实测三背景梯中点 146..149 取 146
+		// 2026-12-17 攀爬对齐重算：三张 Preview 背景梯子源图中心 x≈148~150，
+		// 212 源宽按 182/212=0.8585 压进井后视觉中心 ≈128。物理沙盒与角色绘制统一按井内像素，
+		// 故 LADDER_X 取 128（原 146 是未缩放的源图坐标，导致角色偏右约 31px 攀爬对不上）。
+		static constexpr int16_t LADDER_X = 128;
 		static constexpr int16_t LADDER_Y1 = 24;
 		static constexpr int16_t LADDER_Y2 = 134;
 
@@ -197,6 +200,7 @@ namespace ms
 
 		// 状态栏提示（购买结果 / 加载中 / 无商品）。
 		std::string status_message;
+		uint32_t status_loading_ticks = 0; // 2026-12-14 loading 提示 2 秒后自动隐去
 
 		// ---------- UI 资源 ----------
 		Texture wnd_bg;
@@ -272,6 +276,7 @@ namespace ms
 		void draw_cash_bar(float inter) const;
 		void clear_tooltip() const;
 		void show_item_tooltip(int32_t itemId) const;
+		int32_t find_price(int32_t itemId) const;  // 2026-12-17：购买成功弹窗显示花费
 		int16_t slot_at(Point<int16_t> rel) const;
 		int16_t cart_slot_at(Point<int16_t> rel) const;
 
