@@ -26,6 +26,7 @@
 #include "../../IO/UITypes/UICharSelect.h"
 #include "../../IO/UITypes/UIGender.h"
 #include "../../IO/UITypes/UILoginNotice.h"
+#include "../../IO/UITypes/LoginNoticeRoute.h"
 #include "../../IO/UITypes/UILoginWait.h"
 #include "../../IO/UITypes/UIRaceSelect.h"
 #include "../../IO/UITypes/UITermsOfService.h"
@@ -83,7 +84,7 @@ namespace ms
 					{
 						// 密码错误：s9/server v83 实测 reason=4（packet_dump: admin/admin1 → 04）。
 						// 原未映射导致落 default 显示 UNKNOWN_ERROR（"未知错误"），与用户反馈吻合。
-						UI::get().emplace<UILoginNotice>(UILoginNotice::Message::WRONG_PASSWORD, okhandler);
+						login_notice_route::ok(UILoginNotice::Message::WRONG_PASSWORD, okhandler);
 						break;
 					}
 					case 5:
@@ -93,7 +94,7 @@ namespace ms
 					}
 					case 7:
 					{
-						UI::get().emplace<UILoginNotice>(UILoginNotice::Message::ALREADY_LOGGED_IN, okhandler);
+						login_notice_route::ok(UILoginNotice::Message::ALREADY_LOGGED_IN, okhandler);
 						break;
 					}
 					case 13:
@@ -112,7 +113,7 @@ namespace ms
 						// 原 static_cast<int8_t>(reason - 1) 在 reason > 128 时会回绕成负
 						// 值，再隐式转 uint16_t 当 Message id → 错乱文案。v83 登录失败
 						// reason 固定小集合（case 2/4/5/7/13/23 已覆盖），其余归一到通用错误。
-						UI::get().emplace<UILoginNotice>(UILoginNotice::Message::UNKNOWN_ERROR, okhandler);
+						login_notice_route::ok(UILoginNotice::Message::UNKNOWN_ERROR, okhandler);
 
 						break;
 					}
@@ -242,7 +243,7 @@ namespace ms
 				}
 				case 7:
 				{
-					UI::get().emplace<UILoginNotice>(UILoginNotice::Message::ALREADY_LOGGED_IN, okhandler);
+					login_notice_route::ok(UILoginNotice::Message::ALREADY_LOGGED_IN, okhandler);
 					break;
 				}
 				case 13:
@@ -259,7 +260,7 @@ namespace ms
 				{
 					// 与 LoginResultHandler 同构：未穷举 reason 归一至通用错误，
 					// 避免 int8 截断回绕导致选角失败文案错乱。
-					UI::get().emplace<UILoginNotice>(UILoginNotice::Message::UNKNOWN_ERROR, okhandler);
+					login_notice_route::ok(UILoginNotice::Message::UNKNOWN_ERROR, okhandler);
 
 					break;
 				}
@@ -463,7 +464,7 @@ namespace ms
 					message = UILoginNotice::Message::UNKNOWN_ERROR;
 			}
 
-			UI::get().emplace<UILoginNotice>(message);
+			login_notice_route::ok(message, []() {});
 		}
 		else
 		{
@@ -531,7 +532,7 @@ namespace ms
 				UI::get().emplace<UILoginNotice>(UILoginNotice::Message::PIC_REQ);
 				break;
 			default:
-				UI::get().emplace<UILoginNotice>(UILoginNotice::Message::UNKNOWN_ERROR);
+				login_notice_route::ok(UILoginNotice::Message::UNKNOWN_ERROR, []() {});
 				break;
 		}
 	}
@@ -545,7 +546,7 @@ namespace ms
 		if (code == 0)
 			UI::get().emplace<UILoginNotice>(UILoginNotice::Message::PIC_ACTIVATED);
 		else
-			UI::get().emplace<UILoginNotice>(UILoginNotice::Message::UNKNOWN_ERROR);
+			login_notice_route::ok(UILoginNotice::Message::UNKNOWN_ERROR, []() {});
 	}
 
 	void ViewAllCharHandler::handle(InPacket& recv) const

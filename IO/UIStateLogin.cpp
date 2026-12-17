@@ -20,6 +20,7 @@
 #include "UITypes/UICharSelect.h"
 #include "UITypes/UILogin.h"
 #include "UITypes/UILoginNotice.h"
+#include "UITypes/LoginNoticeRoute.h"
 #include "UITypes/UILogo.h"
 #include "UITypes/UIRegion.h"
 #include "UITypes/UIWorldSelect.h"
@@ -212,7 +213,7 @@ namespace ms
 		if (logo && logo->is_active() || login && login->is_active() || region && region->is_active())
 			UI::get().quit();
 		else
-			UI::get().emplace<UIQuitConfirm>();
+			login_notice_route::quit_confirm();
 	}
 
 	void UIStateLogin::clear_tooltip(Tooltip::Parent parent)

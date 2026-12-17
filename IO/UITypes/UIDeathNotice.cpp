@@ -31,7 +31,8 @@ namespace ms
 		// 经典 BtOK2/BtCancel2 宽 65；灰色页脚自 y≈104 起，24px 按钮居中于该条。
 		constexpr int16_t BTN_W = 65;
 		constexpr int16_t BTN_Y = 110;
-		constexpr int16_t BTN_GAP = 10;
+		// 2026-12-14 统一确认框按钮间距：8px（4/8 网格，取代原 10）。
+		constexpr int16_t BTN_GAP = 8;
 	}
 
 	UIDeathNotice::UIDeathNotice(Mode in_mode, std::function<void(bool)> in_handler)

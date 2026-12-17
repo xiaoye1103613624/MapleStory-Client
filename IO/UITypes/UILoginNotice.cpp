@@ -74,6 +74,12 @@ namespace ms
 
 		sprites.emplace_back(backgrnd);
 
+		// 2026-12-17：自定义中文文案（WRONG_PASSWORD/UNKNOWN_ERROR/ALREADY_LOGGED_IN/
+		// CONFIRM_EXIT）已由 LoginNoticeRoute 统一改走 UIOk/UIYesNo 蓝色通用弹窗；
+		// 本类现在只承载「有 WZ 烘焙图文行」的 message，一律画 Notice/text/N 位图。
+		// 下面保留的 localized 分支恒 false，仅为历史兼容留档，不再产生运行时 Text
+		// （羊皮纸板上画 FreeType 中文会残缺+错位，正是用户本轮报的问题）。
+
 		// 文案位图内的墨迹并非居中——各 text/N 都是左对齐排版（墨迹起点 x≈2-6），
 		// 宽度随文案长短变化（实测 cx 52~110 不等），整块画布居中后文字依然偏左
 		// 且压到左上角蘑菇印章。改为运行时解压位图扫描墨迹包围盒（暗色像素，
@@ -83,9 +89,7 @@ namespace ms
 		// 参照同文件 UIQuitConfirm 的范式；文案走 locale，缺键由 Locale::tr 回退。
 		// 2026-12-04：ALREADY_LOGGED_IN 的WZ位图是两行左对齐排版，墨迹并集居中
 		// 只对齐长行、短行"请再确认一下。"偏左~60px。改用Text+Locale逐行居中。
-		const bool localized = (message == Message::WRONG_PASSWORD)
-			|| (message == Message::UNKNOWN_ERROR)
-			|| (message == Message::ALREADY_LOGGED_IN);
+		const bool localized = false; // 自定义文案已全部改走通用蓝色弹窗（见上）
 
 		if (localized)
 		{
@@ -177,9 +181,9 @@ namespace ms
 		{
 			multiple = true;
 
-			// 双按钮：两键各 75 宽、间距 13，整体居中。
+			// 双按钮：两键各 75 宽、间距 8（2026-12-14 统一 4/8 网格），整体居中。
 			constexpr int16_t dbtn_w = 75;
-			constexpr int16_t dbtn_gap = 13;
+			constexpr int16_t dbtn_gap = 8;
 			const int16_t dstart = static_cast<int16_t>((bg_w - (dbtn_w * 2 + dbtn_gap)) / 2);
 
 			buttons[Buttons::YES] = std::make_unique<MapleButton>(Notice["BtYes"], Point<int16_t>(dstart, 106));
@@ -273,7 +277,7 @@ namespace ms
 		// 居中布局（用户反馈：文字与按钮偏左下）。板 362x219，
 		// BtYes/BtNo 各 75x32——旧坐标 (68,106)/(129,106) 还互相重叠 14px。
 		constexpr int16_t btn_w = 75;
-		constexpr int16_t btn_gap = 13;
+		constexpr int16_t btn_gap = 8; // 2026-12-14 统一 4/8 网格
 		constexpr int16_t btn_y = 150; // 2026-12-09按083原生(0x60FA46/0x60FAC3 Yes/No y=150)
 		const int16_t btn_pair_x = static_cast<int16_t>((bg_w - btn_w * 2 - btn_gap) / 2);
 
@@ -393,7 +397,7 @@ namespace ms
 			else
 			{
 				constexpr int16_t cbtn_w = 75;
-				constexpr int16_t cbtn_gap = 13;
+				constexpr int16_t cbtn_gap = 8; // 2026-12-14 统一 4/8 网格
 				const int16_t cstart = static_cast<int16_t>((cbg_w - (cbtn_w * 2 + cbtn_gap)) / 2);
 
 				buttons[Buttons::OK] = std::make_unique<MapleButton>(notice["BtYes"], Point<int16_t>(cstart, 106));
@@ -420,8 +424,19 @@ namespace ms
 		}
 		else
 		{
-			buttons[Buttons::OK] = std::make_unique<MapleButton>(type["BtOK"], Point<int16_t>(62, 107));
-			buttons[Buttons::CANCEL] = std::make_unique<MapleButton>(type["BtCancel"], Point<int16_t>(137, 107));
+			// 2026-12-14 统一：确认左/取消右，净间距 8，按钮组相对背景板水平居中。
+			// 192 RaceSelect confirm 按钮宽度非 47，用 width() 动态取，失败兜底 75。
+			auto okbtn = std::make_unique<MapleButton>(type["BtOK"]);
+			int16_t btn_w = okbtn->width();
+			if (btn_w <= 0)
+				btn_w = 75;
+			constexpr int16_t btn_gap = 8;
+			const int16_t start = static_cast<int16_t>((backgrnd_x - (btn_w * 2 + btn_gap)) / 2);
+			buttons[Buttons::OK] = std::move(okbtn);
+			buttons[Buttons::OK]->set_position(Point<int16_t>(start, 107));
+			buttons[Buttons::CANCEL] = std::make_unique<MapleButton>(type["BtCancel"]);
+			buttons[Buttons::CANCEL]->set_position(
+				Point<int16_t>(static_cast<int16_t>(start + btn_w + btn_gap), 107));
 		}
 
 		dimension = Texture(backgrnd).get_dimensions();

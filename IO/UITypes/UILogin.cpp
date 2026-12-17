@@ -18,6 +18,7 @@
 #include "UILogin.h"
 
 #include "UILoginNotice.h"
+#include "LoginNoticeRoute.h"
 #include "UILoginWait.h"
 #include "UIRegion.h"
 #include "UISoftKey.h"
@@ -503,7 +504,7 @@ namespace ms
 
 		if (password_text.length() <= 4)
 		{
-			UI::get().emplace<UILoginNotice>(UILoginNotice::Message::WRONG_PASSWORD, okhandler);
+			login_notice_route::ok(UILoginNotice::Message::WRONG_PASSWORD, okhandler);
 			return;
 		}
 

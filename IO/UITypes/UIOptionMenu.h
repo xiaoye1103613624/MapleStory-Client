@@ -186,8 +186,10 @@ namespace ms
 		static constexpr int16_t CHECK_TOP = 34;
 		static constexpr int16_t CHECK_PITCH = 18;
 		// 底部两颗橙色钮（47x19）：确定 = Basic.img/BtOK2，取消 = Basic.img/BtCancel2。
+		// 2026-12-14 统一：确认左/取消右，净间距 8（原 OK=34/CANCEL=84 gap=3）。
+		// 保持右边界不变（CANCEL_X=84），OK 左移到 29 使 gap=8，不越界。
 		static constexpr int16_t BTN_Y = 262;
-		static constexpr int16_t OK_X = 34;
+		static constexpr int16_t OK_X = 29;
 		static constexpr int16_t CANCEL_X = 84;
 
 		void commit();

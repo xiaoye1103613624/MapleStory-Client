@@ -79,7 +79,8 @@ namespace ms
 		static constexpr int16_t CHECK_Y[3] = { 105, 119, 133 };
 		static constexpr int16_t CHECK_HIT_W = 200;
 		static constexpr int16_t CHECK_HIT_H = 22;
-		static constexpr int16_t BTN_GAP = 10;
+		// 2026-12-14 统一确认框按钮间距：8px（4/8 网格，取代原 10）。
+		static constexpr int16_t BTN_GAP = 8;
 		static constexpr int16_t BTN_RIGHT = 21;
 		static constexpr int16_t BTN_BOTTOM = 6;
 

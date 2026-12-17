@@ -81,6 +81,9 @@ namespace ms
 		bool login;
 	};
 
+	// [DEPRECATED 2026-12-17] 自定义中文文案已统一改走通用蓝色弹窗
+	// （LoginNoticeRoute::class_confirm / class_unavailable，UINotice.h）。
+	// 本类不再被任何调用点实例化；羊皮纸板上运行时 Text 画中文会残缺+错位。保留仅为二进制兼容，禁止新代码使用。
 	class UIClassConfirm : public UIElement
 	{
 	public:
@@ -109,6 +112,9 @@ namespace ms
 		std::function<void()> okhandler;
 	};
 
+	// [DEPRECATED 2026-12-17] 退出确认已统一改走通用蓝色弹窗
+	// （LoginNoticeRoute::quit_confirm → UIYesNo，UINotice.h）。
+	// 本类不再被任何调用点实例化；保留仅为二进制兼容，禁止新代码使用。
 	class UIQuitConfirm : public UIElement
 	{
 	public:
