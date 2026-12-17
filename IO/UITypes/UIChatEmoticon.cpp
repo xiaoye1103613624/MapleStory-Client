@@ -379,12 +379,22 @@ namespace ms
 
 	void UIChatEmoticon::send_scroll(double yoffset)
 	{
-		// 滚轮翻页：yoffset>0 向下、<0 向上，与滚动条方向一致。
+		// 2026-12-13 方向修复：滚轮符号写反了。项目权威约定见
+		// Slider::send_scroll(Slider.cpp:377-390) 与 UISkillBook.cpp:1022-1024：
+		// yoffset<0（下滚）→ 看后面的页 → page+1；yoffset>0（上滚）→ page-1。
+		// 旧代码写成 (yoffset>0?1:-1) 恰好相反 → 用户报「鼠标滑动和滚轮方向相反」。
+		// 另加光标在窗内的守卫（同 UISkillBook:1006-1010）——UIStateGame:1070 把滚轮
+		// 广播给所有 active 元素，不判断光标归属会误翻其它同屏窗。
+		if (!is_in_range(UI::get().get_cursor_position()))
+			return;
 		const int32_t last_page = page_count() - 1;
 		if (last_page <= 0)
 			return;
+		const int16_t shift = (yoffset < 0) ? 1 : ((yoffset > 0) ? -1 : 0);
+		if (shift == 0)
+			return;
 		const int16_t next = static_cast<int16_t>(std::max(0, std::min<int32_t>(
-			last_page, page + (yoffset > 0 ? 1 : -1))));
+			last_page, page + shift)));
 		if (next != page)
 		{
 			page = next;

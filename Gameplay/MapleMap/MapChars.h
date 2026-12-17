@@ -32,6 +32,8 @@ namespace ms
 	public:
 		// Draw all characters on a layer
 		void draw(Layer::Id layer, double viewx, double viewy, float alpha) const;
+		// 2026-12-14：所有角色聊天气泡统一提交（脱离 layer，避免被梯子/绳子遮挡）。
+		void draw_balloons(double viewx, double viewy, float alpha) const;
 		// Update all characters
 		void update(const Physics& physics);
 

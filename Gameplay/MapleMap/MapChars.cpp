@@ -17,6 +17,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "MapChars.h"
 
+#include "../../Constants.h"
 #include "../../Net/Packets/PlayerInteractionPackets.h"
 
 namespace ms
@@ -76,6 +77,35 @@ namespace ms
 	void MapChars::draw(Layer::Id layer, double viewx, double viewy, float alpha) const
 	{
 		chars.draw(layer, viewx, viewy, alpha);
+	}
+
+	void MapChars::draw_balloons(double viewx, double viewy, float alpha) const
+	{
+		// 2026-12-14：遍历所有旁观者，按当前插值位置单独提交聊天气泡。
+		// 与 MapObjects::draw 同款视口剔除，避免屏幕外对象白做取帧/提交。
+		const int32_t vw = Constants::Constants::get().get_viewwidth();
+		const int32_t vh = Constants::Constants::get().get_viewheight();
+		constexpr int32_t CULL_MARGIN = 512;
+		constexpr int32_t BALLOON_LIFT = 85;
+
+		for (const auto& kv : chars)
+		{
+			const MapObject* mo = kv.second.get();
+
+			if (!mo || !mo->is_active())
+				continue;
+
+			const Point<int16_t> pos = mo->get_position();
+			const int32_t sx = pos.x() + static_cast<int32_t>(viewx);
+			const int32_t sy = pos.y() + static_cast<int32_t>(viewy);
+
+			if (sx < -CULL_MARGIN || sx > vw + CULL_MARGIN
+				|| sy < -CULL_MARGIN - BALLOON_LIFT || sy > vh + CULL_MARGIN)
+				continue;
+
+			if (const Char* ch = dynamic_cast<const Char*>(mo))
+				ch->draw_balloon(viewx, viewy, alpha);
+		}
 	}
 
 	void MapChars::update(const Physics& physics)

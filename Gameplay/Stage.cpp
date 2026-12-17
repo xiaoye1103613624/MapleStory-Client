@@ -325,6 +325,14 @@ namespace ms
 			field_markers.draw(id, viewx, viewy, alpha);
 		}
 
+		// 2026-12-14：聊天气泡脱离角色 layer 统一提交，避免被更高 layer 的
+		// 地图物件（训练场梯子/绳子 obj 在 layer2，角色 foothold 在 layer1）遮挡。
+		// 只动气泡；轮回怪/名牌仍在各自 layer 内的原生位置。放在 layer 循环之后、
+		// combat/overhead 之前，与 draw_overhead 同一提交批次（夜色 tint 之前、
+		// 前景层 drawforegrounds(:333) 之前——保留前景层盖住气泡的原生深度）。
+		chars.draw_balloons(viewx, viewy, alpha);
+		player.draw_balloon(viewx, viewy, alpha);
+
 		combat.draw(viewx, viewy, alpha);
 		// Kaentake 动态聊天表情：头顶动画按角色屏幕位置绘制（viewpos 同 chars 口径）。
 		UIChatEmoticon::draw_overhead(viewpos, alpha);
