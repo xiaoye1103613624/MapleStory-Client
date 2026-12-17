@@ -4,6 +4,9 @@
 #include "WeatherWind.h"
 #include "WeatherState.h"
 
+#include <cmath>
+#include <algorithm>
+
 namespace ms
 {
 	namespace weather
@@ -45,9 +48,11 @@ namespace ms
 		void Wind::clear()
 		{
 			have_ = false;
+			wind_base_ = 0;
 			wind_now_ = 0;
 			token_ = 0;
 			sky_ = Sky::CLEAR;
+			phase_ms_ = 0;
 		}
 
 		void Wind::ensure() const
@@ -63,6 +68,7 @@ namespace ms
 			if (!sky_blows(sky))
 			{
 				have_ = false;
+				wind_base_ = 0;
 				wind_now_ = 0;
 				sky_ = sky;
 				return;
@@ -76,23 +82,58 @@ namespace ms
 			{
 				const int dir = (u & 1u) ? 1 : -1;
 				u = mix(u + 0xA511E9B3u);
-				wind_now_ = dir * (kSandGustMin
+				wind_base_ = dir * (kSandGustMin
 					+ static_cast<int>(u % static_cast<uint32_t>(kSandGustMax - kSandGustMin + 1)));
 			}
 			else if (sky == Sky::BLIZZARD)
 			{
 				const int dir = (u & 1u) ? 1 : -1;
 				u = mix(u + 0x2545F491u);
-				wind_now_ = dir * (kBlizzGustMin
+				wind_base_ = dir * (kBlizzGustMin
 					+ static_cast<int>(u % static_cast<uint32_t>(kWindGustMax - kBlizzGustMin + 1)));
 			}
 			else
 			{
-				wind_now_ = static_cast<int>(u % static_cast<uint32_t>(2 * kWindGustMax + 1)) - kWindGustMax;
+				wind_base_ = static_cast<int>(u % static_cast<uint32_t>(2 * kWindGustMax + 1)) - kWindGustMax;
 			}
 			token_ = tok;
 			sky_ = sky;
 			have_ = true;
+			// 首次/换天直接到位，避免粒子从 0 渐渐飘起（进图 SNAP 语义）。
+			wind_now_ = wind_base_;
+		}
+
+		void Wind::update(uint16_t timestep)
+		{
+			ensure();
+			phase_ms_ += timestep;
+			if (!have_)
+			{
+				wind_now_ = 0;
+				return;
+			}
+			// 真实阵风 = 基准风向 + 低频起伏（两个不同周期正弦叠加，避免机械重复）。
+			// 起伏幅度随基准风力增大：微风几乎恒定，狂风明显忽强忽弱。
+			const float mag = static_cast<float>(std::abs(wind_base_));
+			const float swell = std::sin(phase_ms_ / 2300.0f) * 0.28f
+				+ std::sin(phase_ms_ / 900.0f + 1.7f) * 0.12f;
+			const float target = static_cast<float>(wind_base_) * (1.0f + swell);
+			// 缓变趋近，避免抖动；-300..300 → 每帧最多追 6。
+			const float diff = target - static_cast<float>(wind_now_);
+			const float step = 6.0f * static_cast<float>(timestep) / 8.0f;
+			wind_now_ += diff > step ? static_cast<int>(step)
+				: (diff < -step ? -static_cast<int>(step) : static_cast<int>(diff));
+			(void)mag;
+		}
+
+		int Wind::force_level() const
+		{
+			ensure();
+			const int mag = std::abs(wind_now_);
+			if (mag < 60) return 0;       // 微风
+			if (mag < 150) return 1;      // 轻风
+			if (mag < 320) return 2;      // 强风
+			return 3;                     // 狂风（沙暴/暴雪）
 		}
 
 		int Wind::prevailing() const

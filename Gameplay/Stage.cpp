@@ -598,6 +598,8 @@ namespace ms
 		// 天气地面层：推进积雪/水坑/溅射动画 + 环境音状态桩。
 		weather::Ground::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 		weather::Ground::get().update_ambient();
+		// 2026-12-18 阵风缓变：先推进风，再让草木/粒子读当帧风力。
+		weather::Wind::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 		weather::Sway::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 	}
 

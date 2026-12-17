@@ -30,10 +30,19 @@ namespace ms
 		namespace
 		{
 			struct WhiteItem { const char* os; const char* l0; const char* l1; };
-			// 射手村高频 nature（bundle weathersway 白名单子集）。
+			// 草木摇摆白名单。2026-12-18 扩充：原仅射手村 2 项，现纳入各地常见
+			// 草丛/树木/花朵 bank，让"风吹草动"在更多地图生效（未命中则无操作，安全）。
 			constexpr WhiteItem kWhite[] = {
 				{ "acc1", "grassySoil", "nature" },
 				{ "acc1", "grassySoil", "nature1" },
+				{ "acc1", "grassySoil", "nature2" },
+				{ "acc1", "grassySoil", "nature3" },
+				{ "acc1", "grassySoil", "flower" },
+				{ "acc1", "grassySoil", "flower1" },
+				{ "acc1", "grassySoil", "tree" },
+				{ "acc1", "grassySoil", "tree1" },
+				{ "acc1", "grassySoil", "bush" },
+				{ "acc1", "grassySoil", "bush1" },
 			};
 
 			bool is_white(const std::string& os, const std::string& l0, const std::string& l1)
@@ -230,15 +239,15 @@ namespace ms
 				return false;
 
 			const int wind = Wind::get().prevailing();
-			const float wind_amp = std::clamp(std::abs(wind) / 300.0f, 0.15f, 1.0f);
-			const bool blowing = State::get().has_state() && (
-				State::get().sky() == Sky::STORM || State::get().sky() == Sky::BLIZZARD
-				|| State::get().sky() == Sky::SANDSTORM || State::get().sky() == Sky::LEAVES
-				|| State::get().sky() == Sky::RAIN || State::get().sky() == Sky::SNOW
-				|| State::get().sky() == Sky::BLOSSOM || State::get().sky() == Sky::OVERCAST);
-
-			const float period = blowing ? 700.0f : 1300.0f;
-			const float amp = blowing ? wind_amp : (0.35f * wind_amp);
+			const int force = Wind::get().force_level();
+			// 2026-12-18：草木摇摆幅度/周期连续跟随风力等级——
+			// 0 微风轻摆（慢、小），3 狂风急摆（快、大），不再二值开关。
+			const float wind_amp = std::clamp(std::abs(wind) / 300.0f, 0.10f, 1.0f);
+			const float period = (force >= 3) ? 480.0f
+				: (force == 2) ? 700.0f
+				: (force == 1) ? 1000.0f : 1500.0f;
+			// 静天也保留极轻微的自然摇曳（0.12），不是完全静止。
+			const float amp = wind_amp * (force >= 2 ? 1.0f : (force == 1 ? 0.70f : 0.35f));
 			const float ang = (elapsed_ms_ / period + e.phase) * 6.2831853f;
 			float lean_n = std::sin(ang) * amp;
 			if (wind < 0)

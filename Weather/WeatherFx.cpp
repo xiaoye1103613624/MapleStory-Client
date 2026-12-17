@@ -59,7 +59,9 @@ namespace ms
 		// 2026-11-30 泛白再降：黄昏暖色抬亮 R 通道是浅色段偏亮的主因。
 		// 0.55→0.35：保留暖调但少抬亮，画面整体更沉；不动 DUSK_R=0xC8f 的
 		// 11-26 防泛白底线，也不动三端时段（15:00→17:00）拍板。
-		static constexpr float GOLDEN_STRENGTH = 0.35f;
+		// 2026-12-14 再降 20%：真机 16:34 黄昏背景仍偏亮，0.35×0.8=0.28；
+		// 只降暖色抬亮强度，不动 DUSK_R/G/B 与时段曲线。
+		static constexpr float GOLDEN_STRENGTH = 0.28f;
 
 		static float golden_factor(float minute, int start, int end)
 		{
@@ -111,6 +113,73 @@ namespace ms
 			x ^= x >> 15; x *= 0x846CA68Bu;
 			x ^= x >> 16;
 			return x;
+		}
+
+		// ---------------- 2026-12-18 雷暴重做：确定性分叉闪电 ----------------
+		// 设计目标（用户拍板"贴近现实 + 越丰富越好"）：
+		//  1) 不再借用法师技能 Direction3.img/thunder 贴图（那是一团圆形电球，不像真闪电）。
+		//  2) 每次雷击由 skyToken + 12s 窗口序号确定性生成一条主闪 + 随机分叉，
+		//     全客户端同包同步；分叉/抖动用整数哈希，无浮点随机、无每帧分配。
+		//  3) 主闪从云层顶端向下折线推进，亮度带随机起伏，末端分出 2-3 条支叉——
+		//     这是真实云地闪电（cloud-to-ground, forked）的视觉特征。
+		//  4) 以 [0,1] 归一化坐标存储，绘制时按当前视口缩放，窗口尺寸无关。
+		struct BoltNode { float x, y; };  // 归一化 0..1（x 横向、y 纵向 0=顶 1=底）
+		struct BoltBranch { std::vector<BoltNode> points; float bright; int width; };
+		static std::vector<BoltBranch> g_bolt_branches;
+		static uint32_t g_bolt_seed = 0, g_bolt_window = 0;
+
+		static uint32_t bolt_rand(uint32_t& s)
+		{
+			s = lightning_hash(s ^ 0x27D4EB2Du);
+			return s;
+		}
+
+		static void build_bolt(uint32_t seed, uint32_t window)
+		{
+			g_bolt_branches.clear();
+			uint32_t s = lightning_hash(seed ^ (window * 0x9E3779B9u));
+			// 主闪起点：顶部 0.18~0.62 横向随机，云缝落下
+			const float start_x = 0.18f + static_cast<float>(bolt_rand(s) % 4400u) / 10000.0f;
+			const int steps = 14 + static_cast<int>(bolt_rand(s) % 8u);   // 14~21 段
+			BoltBranch trunk;
+			trunk.bright = 1.0f;
+			trunk.width = 3;
+			float x = start_x;
+			for (int i = 0; i <= steps; ++i)
+			{
+				const float y = static_cast<float>(i) / static_cast<float>(steps);
+				trunk.points.push_back({ x, y });
+				// 每段随机横向折返，越靠下抖动越小（真实闪电通道总体向下收敛）
+				const float jitter = (static_cast<float>(bolt_rand(s) % 2000u) / 10000.0f - 0.1f)
+					* (1.0f - 0.4f * y);
+				x = std::max(0.04f, std::min(0.96f, x + jitter));
+			}
+			g_bolt_branches.push_back(trunk);
+
+			// 分叉：从主闪中段/下段分出 2~3 条支叉，向下侧向延伸
+			const int forks = 2 + static_cast<int>(bolt_rand(s) % 2u);
+			for (int f = 0; f < forks; ++f)
+			{
+				const size_t at = static_cast<size_t>(steps / 3 + bolt_rand(s) % (steps > 6 ? steps - 5 : 1));
+				if (at >= trunk.points.size())
+					continue;
+				BoltBranch br;
+				br.bright = 0.45f + static_cast<float>(bolt_rand(s) % 20u) / 100.0f;
+				br.width = 2;
+				br.points.push_back(trunk.points[at]);
+				float bx = trunk.points[at].x;
+				const float by0 = trunk.points[at].y;
+				const int fsteps = 4 + static_cast<int>(bolt_rand(s) % 5u);
+				const int dir = (bolt_rand(s) & 1u) ? 1 : -1;
+				for (int i = 1; i <= fsteps; ++i)
+				{
+					const float yy = std::min(1.0f, by0 + static_cast<float>(i) * 0.05f);
+					bx = std::max(0.02f, std::min(0.98f,
+						bx + dir * (0.02f + static_cast<float>(bolt_rand(s) % 700u) / 10000.0f)));
+					br.points.push_back({ bx, yy });
+				}
+				g_bolt_branches.push_back(br);
+			}
 		}
 
 		static float lightning_pulse(uint32_t age_ms, uint32_t seed)
@@ -292,30 +361,6 @@ namespace ms
 			return root;
 			}
 
-			// 2026-11-23 闪电：Direction3.img/effect/skill/thunder/0/0..14（15 帧 delay=70ms）。
-		const std::vector<Texture>& thunder_frames()
-		{
-			static std::vector<Texture> frames;
-			static bool tried = false;
-			if (!tried)
-			{
-				tried = true;
-				nl::node root = effect_img("Direction3.img");
-				nl::node seq = root["effect"]["skill"]["thunder"]["0"];
-				if (seq)
-				{
-					for (int i = 0; i < 32; i++)
-					{
-						nl::node f = seq[std::to_string(i)];
-						if (!f) break;
-						if (f.data_type() == nl::node::type::bitmap)
-							frames.emplace_back(f);
-					}
-				}
-			}
-			return frames;
-		}
-
 		nl::node sound_img(const char* filename)
 			{
 			static std::map<std::string, nl::node> cache;
@@ -442,12 +487,20 @@ namespace ms
 
 					const Texture& tex = frames[h % frames.size()];
 					const int sh = tex.height();
+					// 2026-12-18 景深：远景雪花更小/更慢/更淡，近景反之；真实降雪的纵深感。
+					const bool far = (h & 7u) < 3u;   // ~3/8 远景
+					const int layer_speed = far ? (speed * 62 / 100) : speed;
+					const float layer_scale = scale * (far ? 0.62f : 1.0f);
+					const float layer_alpha = alphaMul * (far ? 0.55f : 1.0f);
 					const int span = vh + sh * 2 + 40;
-					const int fall = static_cast<int>((phase * static_cast<uint32_t>(speed) / 1000u + h2 % span) % span) - sh - 20;
-					// 主导阵风 × 下落进度 + 每粒扰动 + 轻微 sin 抖动。
+					const int fall = static_cast<int>((phase * static_cast<uint32_t>(layer_speed) / 1000u + h2 % span) % span) - sh - 20;
+					// 主导阵风 × 下落进度 + 每粒扰动 + 轻微 sin 抖动（远景抖动更小）。
 					const float progress = std::clamp(static_cast<float>(fall) / fall_span, 0.0f, 1.0f);
 					const int part_spread = static_cast<int>(h3 % static_cast<uint32_t>(spread * 2 + 1)) - spread;
-					const float wobble = std::sin((phase + h3 % 2000) / 700.0f) * (12.0f * driftMul);
+					const float wobble_amp = 12.0f * driftMul * (far ? 0.5f : 1.0f);
+					const float wobble = std::sin((phase + h3 % 2000) / (far ? 1100.0f : 700.0f)) * wobble_amp;
+					// 雪花/花瓣会翻滚：尺寸随相位轻微呼吸。
+					const float flut = 1.0f + 0.12f * std::sin((phase + h2 % 1500) / 480.0f);
 					const int x = static_cast<int>(
 						(h3 % static_cast<uint32_t>(vw))
 						+ wind * progress
@@ -456,7 +509,8 @@ namespace ms
 					const int px = ((x % vw) + vw) % vw;
 
 					tex.draw(DrawArgument(Point<int16_t>(static_cast<int16_t>(px), static_cast<int16_t>(fall)),
-						scale, scale, (0.80f + 0.20f * ((h2 >> 8 & 7) / 7.0f)) * alphaMul));
+						layer_scale * flut, layer_scale * flut,
+						(0.80f + 0.20f * ((h2 >> 8 & 7) / 7.0f)) * layer_alpha));
 				}
 				return;
 			}
@@ -479,54 +533,99 @@ namespace ms
 			{
 				const uint32_t h = lightning_hash(static_cast<uint32_t>(i) * 2654435761u);
 				const uint32_t h2 = lightning_hash(h ^ 0x5bf03635u);
+				// 2026-12-18 景深层：约 1/3 雨滴在远景（更小/更慢/更淡），其余在近景。
+				// 远近速度差是雨天纵深感的关键，单层均匀雨丝看起来像"屏幕贴纸"。
+				const bool far = (h & 3u) == 0u;
+				const int layer_speed = far ? (speed * 68 / 100) : speed;
+				const int layer_drop_h = far ? std::max(6, drop_h * 2 / 3) : drop_h;
+				const int layer_drop_w = far ? 1 : drop_w;
+				const float layer_alpha = base_alpha * (far ? 0.55f : 1.0f);
 				const int span = vh + 32;
-				const int sy = static_cast<int>((phase * static_cast<uint32_t>(speed) / 1000u + h2 % span) % span) - 16;
+				const int sy = static_cast<int>((phase * static_cast<uint32_t>(layer_speed) / 1000u + h2 % span) % span) - 16;
 				const float progress = std::clamp(static_cast<float>(sy) / fall_span, 0.0f, 1.0f);
 				const int part_spread = static_cast<int>(h % static_cast<uint32_t>(spread * 2 + 1)) - spread;
 				int sx = static_cast<int>((h % static_cast<uint32_t>(vw)) + wind * progress + part_spread * progress);
 				sx = ((sx % vw) + vw) % vw;
-				const int mid_x = sx + slant_px / 2;
-				const int tip_x = sx + slant_px;
+				const int layer_slant = static_cast<int>(wind * (static_cast<float>(layer_drop_h) / fall_span));
+				const int mid_x = sx + layer_slant / 2;
+				const int tip_x = sx + layer_slant;
 				GraphicsGL::get().drawrectangle(static_cast<int16_t>(sx), static_cast<int16_t>(sy),
-					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
-					0.74f, 0.86f, 1.0f, base_alpha);
-				GraphicsGL::get().drawrectangle(static_cast<int16_t>(mid_x), static_cast<int16_t>(sy + drop_h / 4),
-					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
-					0.74f, 0.86f, 1.0f, base_alpha * 0.85f);
-				GraphicsGL::get().drawrectangle(static_cast<int16_t>(tip_x), static_cast<int16_t>(sy + drop_h / 2),
-					static_cast<int16_t>(drop_w), static_cast<int16_t>(drop_h / 2),
-					0.74f, 0.86f, 1.0f, base_alpha * 0.65f);
+					static_cast<int16_t>(layer_drop_w), static_cast<int16_t>(layer_drop_h / 2),
+					0.74f, 0.86f, 1.0f, layer_alpha);
+				GraphicsGL::get().drawrectangle(static_cast<int16_t>(mid_x), static_cast<int16_t>(sy + layer_drop_h / 4),
+					static_cast<int16_t>(layer_drop_w), static_cast<int16_t>(layer_drop_h / 2),
+					0.74f, 0.86f, 1.0f, layer_alpha * 0.85f);
+				GraphicsGL::get().drawrectangle(static_cast<int16_t>(tip_x), static_cast<int16_t>(sy + layer_drop_h / 2),
+					static_cast<int16_t>(layer_drop_w), static_cast<int16_t>(layer_drop_h / 2),
+					0.74f, 0.86f, 1.0f, layer_alpha * 0.65f);
 			}
 		}
 
 		// 闪电独立绘制：即使白天(bundle 要求 rain>=0.7 才闪，通常夜色>0)，也必须画在 tint 之后。
+		// 2026-12-18 重做：确定性分叉闪电，取代法师技能 thunder 贴图。
 		void Fx::draw_lightning() const
 		{
 			const State& st = State::get();
 			if (!st.allow_falling() || lightning_ <= 0.01f)
 				return;
 
-			// 2026-11-23：叠加 Direction3.img/effect/skill/thunder 逐帧（delay=70ms），
-			// 画在天空中上部；按 lightning_ 脉冲强度淡入淡出。
-			const std::vector<Texture>& frames = thunder_frames();
-			if (!frames.empty())
+			const int16_t vw = Constants::Constants::get().get_viewwidth();
+			const int16_t vh = Constants::Constants::get().get_viewheight();
+
+			// 脉冲剧变时（新窗口）重建闪电几何；同窗口内几何固定，只随 lightning_ 淡入淡出。
+			const uint32_t window = static_cast<uint32_t>(st.sky_elapsed_ms()) / 12000u;
+			if (window != g_bolt_window || g_bolt_seed != st.sky_token())
 			{
-				const int16_t vw = Constants::Constants::get().get_viewwidth();
-				const uint32_t phase = static_cast<uint32_t>(st.sky_elapsed_ms());
-				const size_t fi = (phase / 70u) % frames.size();
-				const Texture& tex = frames[fi];
-				// 放大 2 倍铺在天空中上部；alpha 随脉冲。
-				const float scale = 2.0f;
-				const int16_t w = static_cast<int16_t>(tex.width() * scale);
-				const int16_t h = static_cast<int16_t>(tex.height() * scale);
-				const int16_t x = static_cast<int16_t>(vw / 2 - w / 2);
-				const int16_t y = 40;
-				tex.draw(DrawArgument(Point<int16_t>(x, y), Point<int16_t>(0, 0),
-					Point<int16_t>(w, h), 1.0f, 1.0f, lightning_, 0.0f));
+				g_bolt_window = window;
+				g_bolt_seed = st.sky_token();
+				build_bolt(st.sky_token(), window);
 			}
 
-			// 保留白蓝全屏脉冲（bundle 夜色释放语义）：alpha 随脉冲，上限 0.55。
-			GraphicsGL::get().drawscreenfill(0.85f, 0.90f, 1.0f, lightning_ * 0.55f);
+			// 逐段绘制：加色批次让闪电叠加在暗天空上有发光感；主枝亮白、分叉偏蓝。
+			// 每段拆成若干小矩形模拟连续折线（CPU 段数小，成本可忽略）。
+			GraphicsGL& gl = GraphicsGL::get();
+			for (const BoltBranch& br : g_bolt_branches)
+			{
+				for (size_t i = 1; i < br.points.size(); ++i)
+				{
+					const BoltNode& a = br.points[i - 1];
+					const BoltNode& b = br.points[i];
+					const int16_t x0 = static_cast<int16_t>(a.x * vw);
+					const int16_t y0 = static_cast<int16_t>(a.y * vh);
+					const int16_t x1 = static_cast<int16_t>(b.x * vw);
+					const int16_t y1 = static_cast<int16_t>(b.y * vh);
+					const int steps = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+					const float alpha = lightning_ * br.bright;
+					for (int t = 0; t <= steps; ++t)
+					{
+						const float u = steps > 0 ? static_cast<float>(t) / static_cast<float>(steps) : 0.0f;
+						const int16_t px = static_cast<int16_t>(x0 + (x1 - x0) * u);
+						const int16_t py = static_cast<int16_t>(y0 + (y1 - y0) * u);
+						// 白色核心 + 蓝色柔光晕（两层加色矩形）
+						gl.drawrectangle_add(static_cast<int16_t>(px - br.width / 2),
+							static_cast<int16_t>(py - br.width / 2),
+							static_cast<int16_t>(br.width), static_cast<int16_t>(br.width),
+							0.90f, 0.94f, 1.0f, alpha);
+						gl.drawrectangle_add(static_cast<int16_t>(px - br.width * 2),
+							static_cast<int16_t>(py - br.width * 2),
+							static_cast<int16_t>(br.width * 4), static_cast<int16_t>(br.width * 4),
+							0.35f, 0.55f, 1.0f, alpha * 0.28f);
+					}
+				}
+			}
+
+			// 落点闪光：主闪末端画一团柔光（真实雷击触地瞬时照亮）。
+			if (!g_bolt_branches.empty() && !g_bolt_branches[0].points.empty())
+			{
+				const BoltNode& end = g_bolt_branches[0].points.back();
+				gl.draw_glow(static_cast<int16_t>(end.x * vw),
+					static_cast<int16_t>(end.y * vh),
+					static_cast<int16_t>(90 * lightning_),
+					0.8f, 0.88f, 1.0f, 0.5f * lightning_, true);
+			}
+
+			// 全屏白蓝脉冲（云层整体瞬时被照亮），上限 0.42，避免白天过曝。
+			gl.drawscreenfill(0.82f, 0.88f, 1.0f, lightning_ * 0.42f);
 		}
 
 		void Fx::reset()

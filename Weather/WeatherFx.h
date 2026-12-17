@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 #include "../Graphics/Color.h"
 
 #ifdef USE_NX
@@ -70,6 +71,8 @@ namespace ms
 			// draw() 用 lerp(1, night_mul_*, night_level_) 压暗场景，天亮时因子为 1 不改画面。
 			float night_mul_r_ = 0x4A / 255.0f, night_mul_g_ = 0x5A / 255.0f, night_mul_b_ = 0x8C / 255.0f;
 			float lightning_ = 0.0f;     // 风暴闪电全屏脉冲 0..1（bundle WeatherFx::TickLightning）
+			// 2026-12-18 分叉闪电几何为 .cpp 内文件静态缓存（全客户端由 skyToken 同步），
+			// 不占 Fx 实例、不随换线残留；draw_lightning 按窗口重建。
 		};
 	}
 }
