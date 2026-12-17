@@ -171,6 +171,42 @@ namespace ms
 				(void)targetid;
 				break;
 			}
+			case 0x08: // PARTY_CREATED — 服务端 createParty 在 silentUpdate(0x07) 后补发。
+			{
+				// 逐字证据：server PacketCreator.partyCreated `8: bipush 8` + writeInt(partyId)
+				// + 一组门 4×int；Party.createParty 先 silentPartyUpdate()(mode 7 已写模型)、
+				// 再 partyCreated(mode 8)。旧代码落入 default 的 fails[8]="Not in a party"
+				// → 每次成功创队误弹错误提示。这里消费掉载荷并给正向提示。
+				while (recv.available())
+					recv.skip_byte();
+				ensure_sm(Color::Name::YELLOW, "Party created");
+				break;
+			}
+			case 0x0A: // STATUS: 服务端 createParty 等级<10 失败提示（旧 fails[10] 误标 Invite declined）
+			case 0x10: // STATUS: 已被邀请加入其它队伍
+			case 0x11: // STATUS: 邀请对象已在队伍
+			case 0x13: // STATUS: 邀请对象等级不足
+			case 0x16: // STATUS: 邀请已过期
+			case 0x17: // STATUS: 对方拒绝了组队邀请
+			{
+				// 服务端 partyStatusMessage(int) 实发这些值；旧 default 仅 mode<11 查表，
+				// 16/17/19(0x10/0x11/0x13)/22/23 全部显示 "Party mode N"。
+				while (recv.available())
+					recv.skip_byte();
+				const char* tip = nullptr;
+				switch (mode)
+				{
+					case 0x0A: tip = "You must be at least level 10 to create a party"; break;
+					case 0x10: tip = "You have been invited to another party"; break;
+					case 0x11: tip = "That player is already in a party"; break;
+					case 0x13: tip = "That player's level is too low"; break;
+					case 0x16: tip = "The invitation has expired"; break;
+					case 0x17: tip = "Your invitation was declined"; break;
+					default: break;
+				}
+				ensure_sm(Color::Name::YELLOW, tip ? tip : "Party status message");
+				break;
+			}
 			default:
 			{
 				LOG(LOG_DEBUG, "Party mode=" << static_cast<int>(mode)
@@ -178,6 +214,7 @@ namespace ms
 				while (recv.available())
 					recv.skip_byte();
 				// 未知/失败码：已开 Party 静默；否则 tip
+				// 0x0A..0x17 已由上方 case 精确处理；此处 failures 表仅保留 0..9。
 				static const char* fails[] = {
 					nullptr,
 					"Cannot create party",
@@ -188,10 +225,9 @@ namespace ms
 					"Cannot find player",
 					nullptr,
 					"Not in a party",
-					"Not party leader",
-					"Invite declined"
+					"Not party leader"
 				};
-				const char* msg = (mode < 11) ? fails[mode] : nullptr;
+				const char* msg = (mode < 10) ? fails[mode] : nullptr;
 				std::string tip = msg ? msg : ("Party mode " + std::to_string(mode));
 				if (msg || mode != 0)
 					ensure_sm(Color::Name::YELLOW, tip);
