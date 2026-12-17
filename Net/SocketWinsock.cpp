@@ -116,7 +116,15 @@ namespace ms
 
 	bool SocketWinsock::dispatch(const int8_t* bytes, size_t length) const
 	{
-		return send(sock, (char*)bytes, static_cast<int>(length), 0) != SOCKET_ERROR;
+		// 对端已 RST 时 send 失败；POSIX 还会触发 SIGPIPE，MSG_NOSIGNAL 屏蔽之，
+		// Windows Winsock 无此标志（也没有 SIGPIPE），用 0。
+#ifdef MSG_NOSIGNAL
+		const int flags = MSG_NOSIGNAL;
+#else
+		const int flags = 0;
+#endif
+		int sent = send(sock, (char*)bytes, static_cast<int>(length), flags);
+		return sent != SOCKET_ERROR && sent == static_cast<int>(length);
 	}
 
 	size_t SocketWinsock::receive(bool* success)
@@ -125,6 +133,19 @@ namespace ms
 		fd_set sockset = { 0 };
 
 		FD_SET(sock, &sockset);
+
+		// 半开连接探测：select 未报可读、对端已 RST/FIN 时，SO_ERROR 会带上
+		// ECONNRESET/CONNABORTED 等错误码。原实现只在 select 可读时 recv，
+		// 半开连接永远不检测 → connected 恒 true → 上层只写不收（掉落面板
+		// "没有掉落数据"反复复现的传输层根因）。每次读循环查一次，零发包成本。
+		int so_error = 0;
+		int optlen = sizeof(so_error);
+		if (getsockopt(sock, SOL_SOCKET, SO_ERROR, (char*)&so_error, &optlen) == 0
+			&& so_error != 0)
+		{
+			*success = false;
+			return 0;
+		}
 
 		// 最小改动 FIN 检测：保持原版 result 变量与控制流结构，只在 recv() 返回 0
 		// （select 报可读但对端已关闭）时标记断线。分离变量/重构分支会改变栈与

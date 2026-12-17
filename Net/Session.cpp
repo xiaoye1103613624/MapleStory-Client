@@ -188,8 +188,15 @@ namespace ms
 
 		cryptography.encrypt(packet_bytes, packet_length);
 
-		socket.dispatch(header, HEADER_LENGTH);
-		socket.dispatch(packet_bytes, packet_length);
+		// 发送失败即对端已断（半开连接/RST）。原实现忽略 dispatch 返回值：
+		// 连接死亡后 connected 恒 true，UI 照常发包、packet_dump 照常写，
+		// 但字节进不了 socket —— 服务端零入站，表现为"掉落全空"等功能性假象。
+		// 这里把发送失败提升为一次干净的断线，让 running() 转 false 走既有掉线路径。
+		if (!socket.dispatch(header, HEADER_LENGTH) ||
+			!socket.dispatch(packet_bytes, packet_length))
+		{
+			connected = false;
+		}
 	}
 
 	void Session::read()
