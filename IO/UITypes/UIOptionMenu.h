@@ -78,9 +78,9 @@ namespace ms
 	//   CUIGameOpt::OnCreate @0x993a45 —— 12 个 CCtrlCheckBox x=128、y=33+18*i（33..231），
 	//     OK Basic.img/BtOK2 (34,262) / CANCEL BtCancel2 (84,262)；
 	//   CUISysOpt::OnCreate @0x99417a —— 6 个 CCtrlSlider (99, 40/70/100/160/190/220)、
-	//     OK (194,342) / CANCEL (244,342)，2 个下拉（3 条截图路径 / 4 条怪情），**无 9 档分辨率下拉**；
+	//     OK (194,342) / CANCEL (244,342)，2 个下拉（3 条截图路径 / 4 条怪情），**无分辨率下拉**；
 	//   CConfig::ApplyGameOpt @0x49ea1c / ApplySysOpt @0x49ea33。
-	// 本端 GameOpt 常量与 083 几乎逐字对齐；SysOpt +28/+30、9 档分辨率、BTN_Y=372 是以截图/
+	// 本端 GameOpt 常量与 083 几乎逐字对齐；SysOpt +28/+30、13 档分辨率、BTN_Y=372 是以截图/
 	// rs.cpp 插件为参照的本端扩展，是否回退 083 属决策点 D-B（待用户裁决 + 五屏截图）。
 	////////////////////////////////////////////////////////////////////////////////
 
@@ -250,7 +250,7 @@ namespace ms
 			THEME_OPT0,
 			THEME_OPT1,
 			THEME_OPT2,
-			// 多分辨率：第三个下拉（窗口大小）的盒体与 9 个档位条目。
+			// 多分辨率：第三个下拉（窗口大小）的盒体与 13 个档位条目。
 			RESOLUTION,
 			RES_OPT0,
 			RES_OPT1,
@@ -260,7 +260,11 @@ namespace ms
 			RES_OPT5,
 			RES_OPT6,
 			RES_OPT7,
-			RES_OPT8
+			RES_OPT8,
+			RES_OPT9,
+			RES_OPT10,
+			RES_OPT11,
+			RES_OPT12
 		};
 
 		enum Sliders : uint8_t
@@ -291,7 +295,7 @@ namespace ms
 		void set_meta_rows(bool show_lang, bool show_theme);
 		// 条目命中区随展开态开关；全关时两个下拉都只响应盒体本身。
 		void set_combo_rows(bool show_mob, bool show_path);
-		// 多分辨率：第三个下拉的收起态 / 展开态绘制与 9 个条目命中区开关。
+		// 多分辨率：第三个下拉的收起态 / 展开态绘制与 13 个条目命中区开关。
 		void draw_resolution_combo() const;
 		void draw_resolution_list() const;
 		void set_res_rows(bool show);
@@ -327,14 +331,19 @@ namespace ms
 		// 条目数：原生汉化表里怪物情报紧邻四条、截图保存位置紧邻两条（见 .cpp 的取证注释）。
 		static constexpr uint8_t MOB_INFO_COUNT = 4;
 		static constexpr uint8_t SCREENSHOT_PATH_COUNT = 2;
-		// 语言下拉：落在 396 底板底部按钮条左侧（OK 左），与主题下拉并排两列。
+		// 语言下拉：落在 396 底板底部按钮条左侧（OK 左）。
 		// 盒体复用 Basic.img/ComboBox 三段贴图；标签画在盒体左侧。
-		// 2026-12-01：语言/主题两列分离（原 LANG_X=88/W66 与 THEME_X=50/W66 重叠[88,134]，
-		// 且两标签都 x=6 同点叠字）。主题列 x50..116，语言列 x170..230，标签各在盒体左侧。
-		static constexpr int16_t LANG_Y = 366;
-		static constexpr int16_t LANG_X = 170;
+		// 2026-12-14：整行左移对齐上方三个下拉列（COMBO_X=68 / RES_COMBO_X=76）。
+		// 旧 LANG_X=170 使 CN 盒体 x=170..248 压在「确定」钮（OK_X，原 194 / 现 189）上；
+		// 旧 LANG_LABEL_X=124 使「语言」标签贴在按钮条中部，与上方行名不成列。
+		// 新布局：标签 x=8（贴左列粉底行名），盒体 x=68/76 起，右缘 < OK_X（原 194 / 现 189）。
+		// 2026-12-14 真机微调：整行下移 8px（366→374），按用户截图反馈语言行偏高。
+		// 盒体底 374+17=391 < 命中区高 398（BTN_Y+26）、< 底板 396，仍在可视区；
+		// 与确定钮（OK_X=189）水平不重叠（盒体 x=76..154）。
+		static constexpr int16_t LANG_Y = 374;
+		static constexpr int16_t LANG_X = 76;          // 与 RES_COMBO_X 同列
 		static constexpr int16_t LANG_W = 60;          // 盒体宽度（CN/EN 足够）
-		static constexpr int16_t LANG_LABEL_X = 124;   // 「语言」标签起点（主题列右侧）
+		static constexpr int16_t LANG_LABEL_X = 8;     // 「语言」标签贴左列
 		static constexpr uint8_t LANG_COUNT = 2;
 		static constexpr const char* LANGUAGE_KEY = "sysopt.combo.language.";
 		// HUD ThemePack：主题下拉，位于底板最左列；083 / 192 可选，095 预留置灰。
@@ -348,17 +357,19 @@ namespace ms
 		static constexpr int16_t META_LIST_H = COMBO_H; // 每档行高沿用原生 17
 		void apply_hud_theme_pref(uint8_t ordinal);
 		// 多分辨率新增行（窗口大小）：洋红带 y333..360（中心≈346）；盒体 18px 顶边 343。
-		// 列表向上展开（9*18=162px，从 y=181 到 343，完整落在 299x396 底板内）。
+		// 列表向上展开（13*18=234px，从 y=109 到 343，完整落在 299x396 底板内）。
 		static constexpr int16_t RES_COMBO_X = 76;
 		static constexpr int16_t RES_COMBO_Y = 343;
-		static constexpr int16_t RES_COMBO_W = 166;
+		static constexpr int16_t RES_COMBO_W = 200;	// 容纳最长档「1280 x 800 (Steam Deck)」
 		static constexpr int16_t RES_COMBO_H = 18;
-		static constexpr uint8_t RES_COUNT = 9;
+		static constexpr uint8_t RES_COUNT = 13;
 		static constexpr int16_t RES_LIST_Y =
 			static_cast<int16_t>(RES_COMBO_Y - RES_COUNT * RES_COMBO_H);
 		// 底部两颗橙色钮：插件 rs.cpp 把 OK/Cancel 从原生 342 下移到 372，给「窗口大小」腾位。
+		// 2026-12-14 统一：确认左/取消右，净间距 8（原 OK=194/CANCEL=244 gap=3）。
+		// 保持右边界不变（CANCEL_X=244），OK 左移到 189；下拉盒体右缘 154 < 189 仍成立。
 		static constexpr int16_t BTN_Y = 372;
-		static constexpr int16_t OK_X = 194;
+		static constexpr int16_t OK_X = 189;
 		static constexpr int16_t CANCEL_X = 244;
 
 		Texture backgrnd;

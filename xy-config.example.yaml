@@ -17,6 +17,19 @@ window:
   game_width: 1280
   game_height: 720
   game_tier: 5
+  # 高帧率部署：关闭垂直同步，让客户端不把呈现锁在显示器刷新率上。
+  # 真因链（2026-12-16 取证）：VSync 默认 true（Configuration.h:543 / Settings:62），
+  # Window::apply_vsync() 落 SDL_GL_SetSwapInterval(1)（IO/Window.cpp:516-519），
+  # 帧率被锁在显示刷新率。本端主循环无 FPS 上限（MapleStory.cpp:294-364），
+  # 关掉 VSync 后即跑到硬件上限。放在这里（部署级）可覆盖每台机器用户级 Settings；
+  # 改后需重启客户端让 initwindow()->apply_vsync() 重落 SwapInterval(0)。
+  vsync: false
+
+ui:
+  # 画质只控制同屏特效密度（Graphics/EffectLayer.cpp:37-42），不再联动 VSync
+  # （UIOptionMenu.cpp:1560-1576 已解耦）。取 50 保留中等特效上限。
+  sysopt:
+    quality: 50
 
 data:
   # 生产：显式 img。开发可用 auto / wz / nx。

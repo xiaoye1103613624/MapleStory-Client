@@ -447,32 +447,48 @@ namespace ms
 		const int16_t login_height = ResolutionTiers::LOGIN_H;
 
 		// 旧配置没有 window.game_* 时，游戏档位回落到登录尺寸（零回归）。
-		// game_tier 合法时以档位表为准，避免配置里宽高与档位不一致；否则用显式宽高。
+		// 2026-12-17 档位表由 9 档重排为 13 档：旧 game_tier 序号已改变语义，
+		// 但 game_width/game_height 存的是用户真实像素选择。启动时若二者精确命中
+		// 某档却与 game_tier 指向的档不一致，以宽高为准重建 tier（兼容迁移）；
+		// 宽高不是精确档（旧版自定义尺寸）时才沿用 game_tier 或显式宽高。
 		const uint8_t game_tier = Setting<GameTier>::get().load();
 		int16_t game_width = 0;
 		int16_t game_height = 0;
+		int resolved_tier = static_cast<int>(game_tier);
 
-		if (!ResolutionTiers::dims_from_tier(static_cast<int>(game_tier), game_width, game_height))
+		game_width = static_cast<int16_t>(Setting<GameWidth>::get().load());
+		game_height = static_cast<int16_t>(Setting<GameHeight>::get().load());
+
+		const bool has_dims = rawsettings.count("window.game_width") > 0
+			&& rawsettings.count("window.game_height") > 0;
+		const bool dims_ok = has_dims && game_width >= 640 && game_height >= 480;
+		const int dims_tier = dims_ok
+			? ResolutionTiers::exact_tier_from_dims(game_width, game_height)
+			: -1;
+
+		if (dims_tier >= 0)
 		{
-			game_width = static_cast<int16_t>(Setting<GameWidth>::get().load());
-			game_height = static_cast<int16_t>(Setting<GameHeight>::get().load());
-
-			const bool has_dims = rawsettings.count("window.game_width") > 0
-				&& rawsettings.count("window.game_height") > 0;
-
-			if (!has_dims || game_width < 640 || game_height < 480)
-			{
-				game_width = login_width;
-				game_height = login_height;
-			}
+			// 宽高精确命中档位：以宽高为真值，顺带纠正/补写 game_tier。
+			resolved_tier = dims_tier;
 		}
+		else if (!ResolutionTiers::dims_from_tier(resolved_tier, game_width, game_height))
+		{
+			// 既非精确档、tier 又非法：回落到登录尺寸（零回归）。
+			game_width = login_width;
+			game_height = login_height;
+			resolved_tier = static_cast<int>(ResolutionTiers::TIER_NONE);
+		}
+
+		// 回写纠正后的 tier，保证 UI 下拉高亮与进图视口用同一档。
+		if (resolved_tier >= 0 && resolved_tier != static_cast<int>(game_tier))
+			Setting<GameTier>::get().save(static_cast<uint8_t>(resolved_tier));
 
 		// 回灌规整后的值，保证 UI 下拉、进图切换、写盘三处看到同一组数。
 		Setting<GameWidth>::get().save(static_cast<uint16_t>(game_width));
 		Setting<GameHeight>::get().save(static_cast<uint16_t>(game_height));
 		LOG(LOG_INFO, "[MR] login=" << login_width << "x" << login_height
 			<< " game=" << game_width << "x" << game_height
-			<< " tier=" << static_cast<int>(game_tier));
+			<< " tier=" << resolved_tier << " (raw=" << static_cast<int>(game_tier) << ")");
 		}
 
 	std::unordered_map<std::string, std::string> Configuration::parse_config_file(

@@ -111,52 +111,17 @@ namespace ms
 				type = static_cast<MapleComboBox::Type>(std::stoi(std::string(1, ctype)));
 		}
 
-		std::vector<std::string> resolutions =
-		{
-			"800 x 600 ( 4 : 3 )",
-			"1024 x 768 ( 4 : 3 )",
-			"1280 x 720 ( 16 : 9 )",
-			"1366 x 768 ( 16 : 9 )",
-			"1920 x 1080 ( 16 : 9 ) - Beta"
-		};
+		// 2026-12-17：档位单一真源改为 ResolutionTiers（与 SysOpt「窗口大小」下拉
+		// 同一张 13 档表），避免这里残留一份 6 项旧列表造成两套口径。
+		std::vector<std::string> resolutions;
+		resolutions.reserve(ResolutionTiers::TIER_COUNT);
+		for (int i = 0; i < ResolutionTiers::TIER_COUNT; i++)
+			resolutions.emplace_back(ResolutionTiers::LABELS[i]);
 
-		int16_t max_width = Configuration::get().get_max_width();
-		int16_t max_height = Configuration::get().get_max_height();
-
-		if (max_width >= 1920 && max_height >= 1200)
-			resolutions.emplace_back("1920 x 1200 ( 16 : 10 ) - Beta");
-
-		uint16_t default_option = 0;
 		int16_t screen_width = Constants::Constants::get().get_viewwidth();
 		int16_t screen_height = Constants::Constants::get().get_viewheight();
-
-		switch (screen_width)
-		{
-		case 800:
-			default_option = 0;
-			break;
-		case 1024:
-			default_option = 1;
-			break;
-		case 1280:
-			default_option = 2;
-			break;
-		case 1366:
-			default_option = 3;
-			break;
-		case 1920:
-			switch (screen_height)
-			{
-			case 1080:
-				default_option = 4;
-				break;
-			case 1200:
-				default_option = 5;
-				break;
-			}
-
-			break;
-		}
+		uint16_t default_option = static_cast<uint16_t>(
+			ResolutionTiers::tier_from_dims(screen_width, screen_height));
 
 		int64_t combobox_width = graphic["combo:resolution"]["boxWidth"].get_integer();
 		Point<int16_t> lt = Point<int16_t>(graphic["combo:resolution"]["lt"]);
@@ -206,42 +171,23 @@ namespace ms
 
 				uint16_t selected_value = it->second->get_selected();
 
-				int16_t width = Constants::Constants::get().get_viewwidth();
-				int16_t height = Constants::Constants::get().get_viewheight();
-
-				switch (selected_value)
+				// 2026-12-17：档位尺寸取 ResolutionTiers 单一真源（原为本地 switch）。
+				// 老壳保持原有「确定即实时切视口」行为；同时把档位写进 game_* 三键，
+				// 与 SysOpt / 进图 apply_game_viewsize 口径一致。window.width/height
+				// 仍是登录基准，不在此处改（与 SysOpt 落地口径相同）。
+				if (ResolutionTiers::valid(static_cast<int>(selected_value)))
 				{
-				case 0:
-					width = 800;
-					height = 600;
-					break;
-				case 1:
-					width = 1024;
-					height = 768;
-					break;
-				case 2:
-					width = 1280;
-					height = 720;
-					break;
-				case 3:
-					width = 1366;
-					height = 768;
-					break;
-				case 4:
-					width = 1920;
-					height = 1080;
-					break;
-				case 5:
-					width = 1920;
-					height = 1200;
-					break;
+					int16_t width = Constants::Constants::get().get_viewwidth();
+					int16_t height = Constants::Constants::get().get_viewheight();
+					ResolutionTiers::dims_from_tier(static_cast<int>(selected_value), width, height);
+
+					Setting<GameTier>::get().save(static_cast<uint8_t>(selected_value));
+					Setting<GameWidth>::get().save(static_cast<uint16_t>(width));
+					Setting<GameHeight>::get().save(static_cast<uint16_t>(height));
+
+					Constants::Constants::get().set_viewwidth(width);
+					Constants::Constants::get().set_viewheight(height);
 				}
-
-				Setting<Width>::get().save(width);
-				Setting<Height>::get().save(height);
-
-				Constants::Constants::get().set_viewwidth(width);
-				Constants::Constants::get().set_viewheight(height);
 			}
 			break;
 			case Buttons::TAB1:
@@ -653,7 +599,7 @@ namespace ms
 
 		// 多分辨率：全部放文件作用域，不给 UIOptionMenu.h 加数据成员
 		// （该类头被多个 TU 包含，加成员会踩增量构建旧 obj 坑、需整工程 Rebuild）。
-		uint8_t sysopt_res_tier = 5;
+		uint8_t sysopt_res_tier = 2;	// 新表 tier2 = 1280x720（HD）；构造期 load_values() 会按配置重设
 		bool sysopt_res_open = false;
 		// 插件 rs.cpp L2011-2025：OK 时立即落盘，窗口销毁后再切分辨率，
 		// 避免模态窗内 UIStatusBar 重建竞态。这里延迟到「下一帧 update」应用。
@@ -747,7 +693,7 @@ namespace ms
 				Point<int16_t>(COMBO_X, COMBO_Y_MOB - COMBO_H * (i + 1)),
 				Point<int16_t>(COMBO_TOTAL_W, COMBO_H));
 
-		// 多分辨率：第三个下拉盒体 (76,343,166,18) + 9 个向上展开的条目（本端盒体顶边取 343，对齐新底图）。
+		// 多分辨率：第三个下拉盒体 (76,343,200,18) + 13 个向上展开的条目（本端盒体顶边取 343，对齐新底图）。
 		sysopt_res_open = false;
 		buttons[RESOLUTION] = std::make_unique<AreaButton>(
 			Point<int16_t>(RES_COMBO_X, RES_COMBO_Y),
@@ -840,6 +786,9 @@ namespace ms
 		}
 	}
 
+	// 下拉文字垂直定位（定义见本文件 combo_text_y；先声明供 draw 使用）。
+	static int16_t combo_text_y(const Text& text, int16_t row_top, int16_t row_h);
+
 	void UISysOpt::draw(float inter) const
 	{
 		backgrnd.draw(position);
@@ -876,9 +825,14 @@ namespace ms
 		draw_resolution_combo();
 
 		// 语言标签 + 下拉盒体（CN / EN）。
-		Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			Locale::text("sysopt.label.language"))
-			.draw(position + Point<int16_t>(LANG_LABEL_X, LANG_Y + 2));
+		// 2026-12-14：整行左移，标签贴左列（与上方粉底行名同 x≈8），盒体左沿与
+		// 上方三个下拉（COMBO_X=68 / RES_COMBO_X=76）对齐；旧 LANG_X=170 使 CN
+		// 盒体 x=170..248 压在「确定」钮（OK_X=194）上，且整行偏右不成列。
+		// 标签垂直也走 y_for_ink_top（原 +2 基线会偏下），与 CN 文字同排居中。
+		Text lang_label(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			Locale::text("sysopt.label.language"));
+		lang_label.draw(position + Point<int16_t>(LANG_LABEL_X,
+			combo_text_y(lang_label, LANG_Y, COMBO_H)));
 		draw_meta_combo(LANG_X, LANG_Y, LANG_W,
 			Locale::text(std::string(LANGUAGE_KEY) + std::to_string(language)));
 
@@ -915,6 +869,19 @@ namespace ms
 		return "…";
 	}
 
+	// 下拉文字的统一定位口径（2026-12-14 四下拉通病修复）：
+	// Text::draw 的 y 是「基线」，墨迹顶 = y + ink_offset()（Text.h:152-170，
+	// GraphicsGL.cpp:1982 char_y = y + ay - bt），所以旧代码写死的 +2/+3 会把
+	// 整行字压到盒体/行带下沿甚至溢出到下一行（截图 20:07/20:08 实测墨迹
+	// 落在行底）。改为：先按本串字形实测墨迹高 ink_h = height()-ink_offset()，
+	// 再把墨迹带垂直居中于 row_top..row_top+row_h，最后 y_for_ink_top 反解绘制点。
+	// 字体/字号变化（宋体↔思源、A11↔A12）自动跟随，不再手抄像素常数。
+	static int16_t combo_text_y(const Text& text, int16_t row_top, int16_t row_h)
+	{
+		const int16_t ink_h = static_cast<int16_t>(text.height() - text.ink_offset());
+		return text.y_for_ink_top(static_cast<int16_t>(row_top + (row_h - ink_h) / 2));
+	}
+
 	void UISysOpt::draw_combo(int16_t y, const std::string& option) const
 	{
 		nl::node src = nl::nx::UI["Basic.img"]["ComboBox"]["normal"][0];
@@ -949,9 +916,12 @@ namespace ms
 
 		// 当前项文字限制在盒体内部（左内边距 6px，右预留箭头）；fit_combo_text
 		// 先把超长项裁剪加省略号，避免「MapleStory文件夹」溢出盒体或折行飘到中部。
-		Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
-			fit_combo_text(option, Text::Font::A12M, COMBO_W - 24), COMBO_W - 24, false)
-			.draw(Point<int16_t>(position.x() + COMBO_X + 6, position.y() + y + 2));
+		// 垂直：整条 Text 按墨迹带居中于 17px 白色盒体，笔迹顶不再压盒底。
+		const std::string label = fit_combo_text(option, Text::Font::A12M, COMBO_W - 24);
+		Text current(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
+			label, COMBO_W - 24, false);
+		current.draw(Point<int16_t>(position.x() + COMBO_X + 6,
+			position.y() + combo_text_y(current, y, COMBO_H)));
 	}
 
 	void UISysOpt::draw_combo_list(int16_t y, uint8_t count, const char* key_prefix, uint8_t selected) const
@@ -976,9 +946,12 @@ namespace ms
 
 		for (uint8_t i = 0; i < count; i++)
 		{
-			Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-				fit_combo_text(combo_item(key_prefix, i), Text::Font::A11M, COMBO_TOTAL_W - 24))
-				.draw(lt + Point<int16_t>(6, COMBO_H * i + 1));
+			Text row(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+				fit_combo_text(combo_item(key_prefix, i), Text::Font::A11M, COMBO_TOTAL_W - 24));
+			// 行带顶 = lt.y + i*COMBO_H；高亮块画在 lt+(1, 1+i*COMBO_H)、高 15px。
+			// 文字墨迹带按同一行带居中，保证高亮行 ↔ 当前项文字严丝合缝对齐。
+			row.draw(Point<int16_t>(lt.x() + 6,
+				combo_text_y(row, static_cast<int16_t>(lt.y() + COMBO_H * i), COMBO_H)));
 		}
 	}
 
@@ -1007,9 +980,12 @@ namespace ms
 		arrow.draw(lp);
 
 		// A11M（较小字号）+ 省略号裁剪，保证 CN/EN、083/192/095 不溢出盒体。
-		Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			fit_combo_text(current, Text::Font::A11M, w - 23), w - 23, false)
-			.draw(Point<int16_t>(position.x() + x + 5, position.y() + y + 2));
+		// 与 draw_combo 同口径：墨迹带垂直居中于 COMBO_H 白色盒体。
+		const std::string label = fit_combo_text(current, Text::Font::A11M, w - 23);
+		Text text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
+			label, w - 23, false);
+		text.draw(Point<int16_t>(position.x() + x + 5,
+			position.y() + combo_text_y(text, y, COMBO_H)));
 	}
 
 	// 通用下拉列表：向上展开（count 行，行顶 = y - count*COMBO_H），高亮当前行，
@@ -1035,9 +1011,10 @@ namespace ms
 		{
 			const std::string label = Locale::text(std::string(key_prefix) + std::to_string(i));
 			const Color::Name color = (i == disabled) ? Color::Name::GRAY : Color::Name::BLACK;
-			Text(Text::Font::A11M, Text::Alignment::LEFT, color,
-				fit_combo_text(label, Text::Font::A11M, total_w - 23))
-				.draw(lt + Point<int16_t>(5, COMBO_H * i + 2));
+			Text row(Text::Font::A11M, Text::Alignment::LEFT, color,
+				fit_combo_text(label, Text::Font::A11M, total_w - 23));
+			row.draw(Point<int16_t>(lt.x() + 5,
+				combo_text_y(row, static_cast<int16_t>(lt.y() + COMBO_H * i), COMBO_H)));
 		}
 	}
 
@@ -1101,13 +1078,15 @@ namespace ms
 
 		arrow.draw(lp);
 
-		Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
-			Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(sysopt_res_tier)),
-			RES_COMBO_W - 23, false)
-			.draw(position + Point<int16_t>(RES_COMBO_X + 6, RES_COMBO_Y + 3));
+		const std::string label = Locale::text(
+			std::string("sysopt.combo.resolution.") + std::to_string(sysopt_res_tier));
+		Text current(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
+			label, RES_COMBO_W - 23, false);
+		current.draw(position + Point<int16_t>(RES_COMBO_X + 6,
+			combo_text_y(current, RES_COMBO_Y, RES_COMBO_H)));
 	}
 
-	// 9 条档位向上展开（y=181..343），完整落在 299x396 底板内，不会盖住底部按钮。
+		// 13 条档位向上展开（y=109..343），完整落在 299x396 底板内，不会盖住底部按钮。
 	void UISysOpt::draw_resolution_list() const
 	{
 		const Point<int16_t> lt(position.x() + RES_COMBO_X, position.y() + RES_LIST_Y);
@@ -1129,9 +1108,11 @@ namespace ms
 
 		for (uint8_t i = 0; i < RES_COUNT; i++)
 		{
-			Text(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
-				fit_combo_text(Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(i)), Text::Font::A12M, RES_COMBO_W - 24))
-				.draw(lt + Point<int16_t>(6, static_cast<int16_t>(RES_COMBO_H * i + 3)));
+			Text row(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK,
+				fit_combo_text(Locale::text(std::string("sysopt.combo.resolution.") + std::to_string(i)),
+					Text::Font::A12M, RES_COMBO_W - 24));
+			row.draw(Point<int16_t>(lt.x() + 6,
+				combo_text_y(row, static_cast<int16_t>(lt.y() + RES_COMBO_H * i), RES_COMBO_H)));
 		}
 	}
 
@@ -1363,6 +1344,10 @@ namespace ms
 		case Buttons::RES_OPT6:
 		case Buttons::RES_OPT7:
 		case Buttons::RES_OPT8:
+		case Buttons::RES_OPT9:
+		case Buttons::RES_OPT10:
+		case Buttons::RES_OPT11:
+		case Buttons::RES_OPT12:
 			sysopt_res_tier = static_cast<uint8_t>(buttonid - Buttons::RES_OPT0);
 			sysopt_res_open = false;
 			set_res_rows(false);
@@ -1525,26 +1510,20 @@ namespace ms
 		////////////////////////////////////////////////////////////////////////////////
 		// 画质调整（B4-2）
 		//
-		// 原生滑条两端是「普通(快) / 好(慢)」，即低档换帧数、高档换观感。这一档接两处：
-		//   特效密度 —— Graphics/EffectLayer.cpp 每次 add 现读 ui.sysopt.quality，无需回灌；
-		//   VSync    —— 过半即开，写进 window.vsync 并立刻落 SDL_GL_SetSwapInterval。
-		// window.vsync 从此是这一档的镜像：它原本只有配置文件一个入口，没有别的写方，
-		// 接上之后仍然只有一处真值来源（画质滑条），不存在双写打架。
+		// 原生滑条两端是「普通(快) / 好(慢)」，即低档换帧数、高档换观感。本档只管一处：
+		//   特效密度 —— Graphics/EffectLayer.cpp 每次 add 现读 ui.sysopt.quality，无需回灌。
 		//
-		// 「过半开 VSync」这条阈值没有原生依据（原生具体在哪一档开没取证），
-		// 是按用户决策「画质接 VSync + 特效密度」落的第一版。
+		// 2026-12-16 解耦：旧实现「画质过半即开 VSync」（:1572）没有原生依据，且造成
+		// 「画质拉满=VSync 强制开=帧率被锁在显示器刷新率」——用户把画质当帧率旋钮用时会
+		// 适得其反（高刷屏上锁 60、60Hz 屏上更难跑满）。VSync 的唯一真值来源改回
+		// window.vsync（配置键 / xy-config.yaml 部署级覆盖），设置窗不再写它。
+		// 这样「画质」只影响特效密度，「帧率上限」只由 window.vsync 与显示器刷新率决定。
 		////////////////////////////////////////////////////////////////////////////////
-		const bool vsync = sliders[SL_QUALITY].get_value() >= 50;
-
-		Setting<VSync>::get().save(vsync);
-		Window::get().apply_vsync();
-
 		Configuration::get().save();
 
 		LOG(LOG_INFO, "UISysOpt: saved bgm=" << static_cast<int>(sliders[SL_BGM].get_value())
 			<< " sfx=" << static_cast<int>(sliders[SL_SFX].get_value())
-			<< " quality=" << static_cast<int>(sliders[SL_QUALITY].get_value())
-			<< " vsync=" << vsync);
+			<< " quality=" << static_cast<int>(sliders[SL_QUALITY].get_value()));
 	}
 
 	void UISysOpt::send_key(int32_t keycode, bool pressed, bool escape)
@@ -1568,8 +1547,122 @@ namespace ms
 
 	Cursor::State UISysOpt::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
-		Cursor::State dstate = UIDragElement::send_cursor(clicked, cursorpos);
+		// 2026-12-15 下拉列表点击穿透修复：
+		// UIDragElement::send_cursor 内部会调用 UIElement::send_cursor 按 std::map 的
+		// button id 顺序派发；底层控件 id 更小（SKILL_EFFECTS=2 勾@(64,251) 压在怪情列表内、
+		// MOB_INFO=5 盒@(68,278) 压在分辨率列表内、各滑条 row_y 也被列表覆盖），
+		// click_consumed 让它们先吃掉点击，展开的列表项（id>=11）永远轮不到 →
+		// 用户所见「点到下拉框后面的控件、选不了」。
+		// 修法：列表展开期间进入「模态」——必须在调用基类派发之前拦截，
+		// 临时停用不属于本列表的按钮，只让本列表条目参与派发；滑条也一并屏蔽。
+		const uint16_t open = sysopt_res_open ? static_cast<uint16_t>(RESOLUTION)
+			: lang_open ? static_cast<uint16_t>(LANGUAGE)
+			: sysopt_open ? static_cast<uint16_t>(sysopt_open)
+			: 0;
 
+		if (open)
+		{
+			// 展开列表矩形（相对窗体局部坐标），与 draw_*_list 的 lt 几何同源。
+			const Rectangle<int16_t> rect = [&]() -> Rectangle<int16_t> {
+				switch (open)
+				{
+				case SCREENSHOT_PATH:
+					return Rectangle<int16_t>(Point<int16_t>(COMBO_X, COMBO_Y_PATH - COMBO_H * SCREENSHOT_PATH_COUNT),
+						Point<int16_t>(COMBO_X + COMBO_TOTAL_W, COMBO_Y_PATH));
+				case MOB_INFO:
+					return Rectangle<int16_t>(Point<int16_t>(COMBO_X, COMBO_Y_MOB - COMBO_H * MOB_INFO_COUNT),
+						Point<int16_t>(COMBO_X + COMBO_TOTAL_W, COMBO_Y_MOB));
+				case RESOLUTION:
+					return Rectangle<int16_t>(Point<int16_t>(RES_COMBO_X, RES_LIST_Y),
+						Point<int16_t>(RES_COMBO_X + RES_COMBO_W, RES_LIST_Y + RES_COUNT * RES_COMBO_H));
+				case LANGUAGE:
+					return Rectangle<int16_t>(Point<int16_t>(LANG_X, LANG_Y - COMBO_H * LANG_COUNT),
+						Point<int16_t>(LANG_X + LANG_W + 18, LANG_Y));
+				default:
+					return Rectangle<int16_t>();
+				}
+			}();
+			const Point<int16_t> local(cursorpos.x() - position.x(), cursorpos.y() - position.y());
+			const bool in_list = rect.contains(local);
+
+			// 列表条目的 button id 区间：命中区内只保留这些按钮可点。
+			uint16_t opt_begin = 0, opt_end = 0;
+			switch (open)
+			{
+			case Buttons::SCREENSHOT_PATH: opt_begin = PATH_OPT0; opt_end = PATH_OPT0 + SCREENSHOT_PATH_COUNT; break;
+			case Buttons::MOB_INFO:        opt_begin = MOB_OPT0;  opt_end = MOB_OPT0  + MOB_INFO_COUNT; break;
+			case Buttons::RESOLUTION:      opt_begin = RES_OPT0;  opt_end = RES_OPT0  + RES_COUNT; break;
+			case Buttons::LANGUAGE:        opt_begin = LANG_OPT0; opt_end = LANG_OPT0 + LANG_COUNT; break;
+			}
+
+			if (in_list)
+			{
+				// 临时停用非列表按钮，杜绝底层勾选/盒体/确定取消抢点击（含基类派发）。
+				// 只记录「被我们停用的非列表按钮」；列表条目按钮的 active 由 button_pressed
+				// 里的 set_combo_rows/set_res_rows/set_meta_rows 决定（点中即收起→置灰），
+				// 不能按保存值还原，否则列表关了条目却仍可点。
+				std::vector<std::pair<Button*, bool>> saved;
+				saved.reserve(buttons.size());
+				for (auto& btit : buttons)
+				{
+					Button* btn = btit.second.get();
+					if (!btn) continue;
+					const bool is_opt = btit.first >= opt_begin && btit.first < opt_end;
+					if (is_opt) continue;
+					if (btn->is_active())
+					{
+						saved.emplace_back(btn, true);
+						btn->set_active(false);
+					}
+				}
+				Cursor::State ret = UIDragElement::send_cursor(clicked, cursorpos);
+				for (auto& s : saved) s.first->set_active(s.second);
+				return ret;
+			}
+
+			// 点列表之外：屏蔽「被列表遮住的底层控件」（勾选/滑条已由按钮 active 控制，
+			// 但勾选框/确定/取消/其它下拉盒体要区别对待）——
+			// 保留 4 个下拉盒体按钮 active，让「点另一个下拉直接切换」「点本盒体收起」
+			// 仍走原生 button_pressed；其余按钮（勾选/确定/取消/列表条目）全部临时停用，
+			// 保证这次点击不会落到列表背后被遮住的控件上。
+			const auto is_toggle = [](uint16_t id) {
+				return id == SCREENSHOT_PATH || id == MOB_INFO || id == RESOLUTION || id == LANGUAGE;
+			};
+			std::vector<std::pair<Button*, bool>> saved;
+			saved.reserve(buttons.size());
+			for (auto& btit : buttons)
+			{
+				Button* btn = btit.second.get();
+				if (!btn || is_toggle(btit.first)) continue;
+				if (btn->is_active())
+				{
+					saved.emplace_back(btn, true);
+					btn->set_active(false);
+				}
+			}
+			Cursor::State ret = UIDragElement::send_cursor(clicked, cursorpos);
+			for (auto& s : saved) s.first->set_active(s.second);
+
+			// 若点的是「非下拉盒体」的空白处，则本次没有任何 toggle 响应 → open 不变 →
+			// 主动收起当前列表；若已切到别的下拉或本盒体已收起（open 变化），不重复处理。
+			const uint16_t after = sysopt_res_open ? static_cast<uint16_t>(RESOLUTION)
+				: lang_open ? static_cast<uint16_t>(LANGUAGE)
+				: sysopt_open ? static_cast<uint16_t>(sysopt_open)
+				: 0;
+			if (clicked && after == open)
+			{
+				if (open == Buttons::RESOLUTION) { sysopt_res_open = false; set_res_rows(false); }
+				else if (open == Buttons::LANGUAGE) { lang_open = false; set_meta_rows(false, false); }
+				else { sysopt_open = 0; set_combo_rows(false, false); }
+			}
+			// 清掉列表条目残留 hover，避免下次展开第一下点空。
+			for (uint16_t id = opt_begin; id < opt_end; id++)
+				if (auto it = buttons.find(id); it != buttons.end() && it->second)
+					it->second->set_state(Button::State::NORMAL);
+			return ret;
+		}
+
+		Cursor::State dstate = UIDragElement::send_cursor(clicked, cursorpos);
 		if (dragged)
 			return dstate;
 

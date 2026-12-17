@@ -1,9 +1,13 @@
 //////////////////////////////////////////////////////////////////////////////////
 //	ResolutionTiers — 多分辨率档位服务（头文件内实现）
 //
-//	档位表与顺序直接对齐已落地的插件实现
-//	E:/project/BeiDou-ijl15/ezorsia/compat/rs/rs.cpp::rs_tier_dims（L49-63），
-//	反查规则对齐 rs_tier_from_dims（L65-76）。全头文件 inline 实现是为了不新增
+//	档位表与顺序以用户 2026-12-17 确认的 13 档列表为准（见 SysOpt 下拉截图）：
+//	SVGA/XGA/HD/Steam Deck/WXGA/HD+/FHD/WUXGA/UW-FHD/1440p/WQXGA/UW-QHD/4K。
+//	前 9 档中的 800x600/1024x768/1366x768/1600x900/1920x1080/1280x720/2560x1440
+//	与插件 rs.cpp::rs_tier_dims 同源；1440x900/1680x1050 按新表移除，另补 6 档。
+//	注意：档位顺序变更后，旧 config.ini 的 window.game_tier 数值会按新表重新解释
+//	（如旧 tier=5 的 1280x720 现在是 tier=2）；game_width/game_height 同时存储，
+//	需要保留旧配置语义时应手工改回对应档位。全头文件 inline 实现是为了不新增
 //	.cpp、不改 MapleStory.vcxproj（该工程文件有并发改动史，R28-B4 已明确回避）。
 //
 //	语义：window.width/height 是登录态基准（恒 1280×720）；进入游戏后按
@@ -35,29 +39,36 @@ namespace ms
 		inline constexpr int16_t CASHSHOP_W = 800;
 		inline constexpr int16_t CASHSHOP_H = 600;
 
-		inline constexpr int TIER_COUNT = 9;
+		inline constexpr int TIER_COUNT = 13;
 		// 255 = 未显式选档（使用 window.game_width/game_height，兼容旧配置）。
 		inline constexpr uint8_t TIER_NONE = 255;
 
-		// 顺序与 rs_tier_dims 完全一致；tier 5 = 1280×720 恰好等于登录尺寸，
+		// 顺序见文件头 13 档表；tier 2 = 1280×720 恰好等于登录尺寸，
 		// 不能因为「与登录同宽高」就误判成登录态（rs.cpp L1505-1509 的黑屏坑）。
 		inline constexpr Tier TIERS[TIER_COUNT] =
 		{
-			{ 800, 600 },
-			{ 1024, 768 },
-			{ 1366, 768 },
-			{ 1600, 900 },
-			{ 1920, 1080 },
-			{ 1280, 720 },
-			{ 1440, 900 },
-			{ 1680, 1050 },
-			{ 2560, 1440 }
+			{ 800, 600 },		// 0  SVGA
+			{ 1024, 768 },		// 1  XGA
+			{ 1280, 720 },		// 2  HD（== 登录尺寸，非登录态判定依据）
+			{ 1280, 800 },		// 3  Steam Deck
+			{ 1366, 768 },		// 4  WXGA
+			{ 1600, 900 },		// 5  HD+
+			{ 1920, 1080 },		// 6  FHD
+			{ 1920, 1200 },		// 7  WUXGA
+			{ 2560, 1080 },		// 8  UW-FHD
+			{ 2560, 1440 },		// 9  1440p
+			{ 2560, 1600 },		// 10 WQXGA
+			{ 3440, 1440 },		// 11 UW-QHD
+			{ 3840, 2160 }		// 12 4K
 		};
 
 		inline constexpr const char* LABELS[TIER_COUNT] =
 		{
-			"800 x 600", "1024 x 768", "1366 x 768", "1600 x 900", "1920 x 1080",
-			"1280 x 720", "1440 x 900", "1680 x 1050", "2560 x 1440"
+			"800 x 600 (SVGA)", "1024 x 768 (XGA)", "1280 x 720 (HD)",
+			"1280 x 800 (Steam Deck)", "1366 x 768 (WXGA)", "1600 x 900 (HD+)",
+			"1920 x 1080 (FHD)", "1920 x 1200 (WUXGA)", "2560 x 1080 (UW-FHD)",
+			"2560 x 1440 (1440p)", "2560 x 1600 (WQXGA)", "3440 x 1440 (UW-QHD)",
+			"3840 x 2160 (4K)"
 		};
 
 		inline bool valid(int tier)
@@ -75,8 +86,10 @@ namespace ms
 			return true;
 		}
 
-		// 精确匹配优先；无精确档位时按插件阈值反查最接近的一档（用于下拉显示，
+		// 精确匹配优先；无精确档位时按面积最接近的一档反查（用于下拉显示，
 		// 不用于决定实际视口 —— 实际视口只认档位表或显式 game_width/height）。
+		// 旧版按宽高阈值硬编码 9 档；新表存在「同宽不同高」档（1280x720/1280x800、
+		// 1920x1080/1920x1200、2560x1080/1440/1600），阈值无法区分，故改面积最近。
 		inline int tier_from_dims(int16_t width, int16_t height)
 		{
 			for (int i = 0; i < TIER_COUNT; ++i)
@@ -85,20 +98,45 @@ namespace ms
 					return i;
 			}
 
-			if (width >= 2500 && height >= 1400) return 8;
-			if (width >= 1900 && height >= 1000) return 4;
-			if (width >= 1680 && height >= 1000) return 7;
-			if (width >= 1600 && height >= 880) return 3;
-			if (width >= 1440 && height >= 880) return 6;
-			if (width >= 1360 && height >= 700) return 2;
-			if (width >= 1280 && height >= 700) return 5;
-			if (width >= 1000 && height >= 700) return 1;
-			return 0;
+			const int64_t area = static_cast<int64_t>(width) * height;
+			int best = 0;
+			int64_t best_diff = -1;
+
+			for (int i = 0; i < TIER_COUNT; ++i)
+			{
+				const int64_t tier_area = static_cast<int64_t>(TIERS[i].width) * TIERS[i].height;
+				int64_t diff = tier_area - area;
+
+				if (diff < 0)
+					diff = -diff;
+
+				if (best_diff < 0 || diff < best_diff)
+				{
+					best_diff = diff;
+					best = i;
+				}
+			}
+
+			return best;
 		}
 
 		inline const char* label(int tier)
 		{
 			return valid(tier) ? LABELS[tier] : "";
+		}
+
+		// 精确档位反查：只有宽高与某档逐像素相等时才返回序号，否则 -1。
+		// 与 tier_from_dims（含「最近档」回退）区分，专供配置兼容判定使用：
+		// 配置里 game_width/game_height 存的是用户真实选择，重排档位后不能被序号覆盖。
+		inline int exact_tier_from_dims(int16_t width, int16_t height)
+		{
+			for (int i = 0; i < TIER_COUNT; ++i)
+			{
+				if (TIERS[i].width == width && TIERS[i].height == height)
+					return i;
+			}
+
+			return -1;
 		}
 
 		// 档位大于桌面时回落到「不超过桌面的最大可用档」；若连 800×600 都放不下返回 -1。
