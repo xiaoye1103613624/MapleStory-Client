@@ -68,10 +68,15 @@ namespace ms
 		// 旧实现把 1x1 锚点当 Texture 后在 draw() 里 continue 跳过 → 6 槽无底框。
 		// 修复：1x1 锚点按 _inlink（img 内相对路径，用 nl::nx::UI.resolve 以 '/'
 		// 分段，[] 不拆斜杠——见 UIShop.cpp:75/UISkillBook.cpp:295）取真画布绘制。
-		// 坐标系：cells/图标/命中框统一以【锚点 origin】为基准（源码历史行为，
-		// 文档 RESEARCH-PLAN :9 的 1200=(87,6)…1206=(46,170) 即由此算出），
-		// 因此 resolved 槽在 draw() 期补偿「真画布 origin - 锚点 origin」差值，
-		// 否则 1201（锚点 origin=-137，画布 origin=-178，X 差 41px）底框会与图标错位。
+		// 2026-12-13 坐标系重构（orange-wz live 实测 7 槽 origin 全量对死）：
+		// 引擎事实：Texture::draw 视觉左上 = draw_pos - origin（DrawArgument.h:134）。
+		// 槽位画布应画在锚点 so 指定的板内位置，即视觉左上 = position - so。
+		// 令 draw_pos = position + cells[i]，则 cells[i] = co - so：
+		//   视觉左上 = position + (co - so) - co = position - so ✓
+		// 旧实现 cells[i]=shell_o-so（历史"87,6 局部格点"）又在 draw 期加
+		// compensation=co-so，再被引擎减 co，三重 origin 混算 → 槽位飞出板外
+		// （1206 落点 y=384 > 板高 256，散落草地）。
+		// 实测验算：1200 co-so=(0,0)、1201=(-41,0)、1206=(0,0)，全落回板内。
 		int resolved_count = 0;
 		int fallback_count = 0;
 
@@ -88,14 +93,9 @@ namespace ms
 				static_cast<int16_t>(origin_n.y()));
 			anchor_origin[i] = so;
 
-			// 槽位相对色板 TL = overlay_off + (android 局部格点) —— 保持历史公式零回归。
-			cells[i] = Point<int16_t>(
-				static_cast<int16_t>(overlay_off.x() - so.x() + bg_o.x()),
-				static_cast<int16_t>(overlay_off.y() - so.y() + bg_o.y())
-			);
-
 			resolved_frame[i] = false;
 			const Point<int16_t> dim = slot_frames[i].get_dimensions();
+			Point<int16_t> canvas_o = so;	// 默认：1×1 锚点自身 origin（resolve 失败/1206 都用 so）
 
 			// 仅 1x1 锚点需要 resolve；>1x1（1206 真画布）保持 slot_frames 原样。
 			if (dim.x() <= 1 && dim.y() <= 1)
@@ -113,6 +113,7 @@ namespace ms
 					if (frame.is_valid() && frame.get_dimensions().x() > 1)
 					{
 						slot_frames[i] = frame;
+						canvas_o = frame.get_origin();
 						resolved_frame[i] = true;
 						++resolved_count;
 					}
@@ -127,6 +128,18 @@ namespace ms
 					++fallback_count;
 				}
 			}
+
+			// cells[i] = co - so + SLOT_OFFSET：贴图 draw_pos 相对面板原点的偏移。
+			// 2026-12-13 真机微调：整体装备格上移一格(39)、左移半格(20)。
+			cells[i] = Point<int16_t>(
+				static_cast<int16_t>(canvas_o.x() - so.x() + SLOT_OFFSET_X),
+				static_cast<int16_t>(canvas_o.y() - so.y() + SLOT_OFFSET_Y)
+			);
+			// 图标/命中格 = 底图 draw_pos + 凹槽局部偏移(4,15)，落进 32x32 凹槽。
+			icon_cells[i] = Point<int16_t>(
+				static_cast<int16_t>(cells[i].x() + ICON_INSET_X),
+				static_cast<int16_t>(cells[i].y() + ICON_INSET_Y)
+			);
 		}
 
 		// 上线级可观测日志：一次性汇总 7 槽的 resolve 结果，便于线上排障资源缺失。
@@ -134,10 +147,15 @@ namespace ms
 			<< resolved_count << " fallback=" << fallback_count
 			<< " (1200..1205 = 1x1 inlink anchors, 1206 = native canvas)");
 
-		// 心脏：色板底栏左侧空格（Addon 分流；192 主栏 35 水印贴近机器人区）。
+		// 心脏（167xxxx）：收敛为第 2 个真实槽，放机器人本体槽正下方一格高。
+		// 原实现把它丢在色板底栏左侧 (12, h-47)，与只剩2格的布局不符。
 		cells[HEART_INDEX] = Point<int16_t>(
-			12,
-			static_cast<int16_t>(dimension.y() - CELL_H - 8)
+			static_cast<int16_t>(cells[0].x()),
+			static_cast<int16_t>(cells[0].y() + CELL_H)
+		);
+		icon_cells[HEART_INDEX] = Point<int16_t>(
+			static_cast<int16_t>(cells[HEART_INDEX].x() + ICON_INSET_X),
+			static_cast<int16_t>(cells[HEART_INDEX].y() + ICON_INSET_Y)
 		);
 
 		load_icons();
@@ -147,25 +165,14 @@ namespace ms
 	{
 		draw_sprites(alpha);
 
-		// 官方形态底框渲染：
-		//  - resolved 槽（1200..1205 由 _inlink 取到真 40x39 画布）：按锚点 origin
-		//    定位并补偿真画布 origin 差（1201 X 差 41px），底框与图标严格对齐。
-		//  - 1206 原生真画布：origin 与锚点一致，补偿为 0，走同一路径零回归。
-		//  - 资源缺失兜底：1x1 锚点无法 resolve 时画 40x39 灰框占位，不崩、可见空态。
+		// 官方形态底框渲染（2026-12-13 坐标重构）：
+		//  - cells[i] = co - so 已在构造期算定；draw 直接 position+cells[i]，
+		//    引擎内部减 co ⇒ 视觉左上 = position - so，恰落板内锚点位置。
+		//  - 不再有 draw 期 compensation（旧三重 origin 混算已删除）。
+		//  - 空槽底图本身就是灰底（原生语义，见 Equip/Equip/Slots/1「帽子」画布），
+		//    有装备时由下方 icons 叠图标 —— 无需另造"不可用置灰"判据。
 		for (size_t i = 0; i < ANDROID_COUNT; ++i)
 		{
-			if (resolved_frame[i])
-			{
-				const Point<int16_t> canvas_o = slot_frames[i].get_origin();
-				const Point<int16_t> compensation = Point<int16_t>(
-					static_cast<int16_t>(canvas_o.x() - anchor_origin[i].x()),
-					static_cast<int16_t>(canvas_o.y() - anchor_origin[i].y())
-				);
-				slot_frames[i].draw(DrawArgument(
-					position + cells[i] + compensation, alpha * fade_alpha()));
-				continue;
-			}
-
 			if (!slot_frames[i].is_valid())
 				continue;
 
@@ -173,13 +180,14 @@ namespace ms
 
 			if (dim.x() <= 1 && dim.y() <= 1)
 			{
-				// 灰框兜底：ColorBox 无 origin 减除，左上角直接 = 锚点格点。
+				// 资源缺失兜底：ColorBox 无 origin 减除，直接画在板内锚点格点 position - so。
 				ColorBox fallback(CELL_W, CELL_H, Color::Name::GRAY, 0.35f * alpha * fade_alpha());
-				fallback.draw(DrawArgument(position + cells[i]));
+				fallback.draw(DrawArgument(
+					position - anchor_origin[i] + Point<int16_t>(SLOT_OFFSET_X, SLOT_OFFSET_Y)));
 				continue;
 			}
 
-			// 未 resolve 的原生 >1x1 画布（正常仅 1206 走此路）：保留绘制。
+			// resolved 画布 / 1206 原生真画布：统一 position+cells[i]。
 			slot_frames[i].draw(DrawArgument(position + cells[i], alpha * fade_alpha()));
 		}
 
@@ -188,7 +196,8 @@ namespace ms
 			if (!icons[i])
 				continue;
 
-			icons[i]->set_cell(cells[i]);
+			// 图标落进 40x39 底图的 32x32 凹槽（ICON_INSET），不是画布左上角。
+			icons[i]->set_cell(icon_cells[i]);
 			icons[i]->draw_at(position);
 		}
 
@@ -256,8 +265,10 @@ namespace ms
 	{
 		for (size_t i = 0; i < SLOT_COUNT; ++i)
 		{
-			Point<int16_t> lt = position + cells[i];
-			Rectangle<int16_t> rect(lt, lt + Point<int16_t>(CELL_W, CELL_H));
+			// 命中与图标同源：以 32x32 凹槽格位为准（与 Icon::draw_at 一致），
+			// 不再用 40x39 画布 draw_pos（那会让命中区偏离图标一截）。
+			Point<int16_t> lt = position + icon_cells[i];
+			Rectangle<int16_t> rect(lt, lt + Point<int16_t>(Icon::cell_width, Icon::cell_height));
 
 			if (rect.contains(cursorpos))
 				return SLOTS[i];
