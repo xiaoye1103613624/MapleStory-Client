@@ -88,10 +88,63 @@ namespace ms
 			has_native_bg = native_bg.is_valid();
 			if (has_native_bg)
 			{
-				// 原生 741×647 整窗：以贴图真实尺寸为准，保持既有拖动/关闭行为。
+				// 原生 741×677 整窗：以贴图真实尺寸为准，保持既有拖动/关闭行为。
 				const Point<int16_t> native_dim(native_bg.width(), native_bg.height());
+				const Point<int16_t> bg_origin = native_bg.get_origin();
 				dimension = native_dim;
 				dragarea = Point<int16_t>(native_dim.x(), kTitleH);
+				// 2026-12-15：backgrnd2 的 origin=(0,9) 会让「按 PNG 像素量出的」格/日期/计数
+				// 叠层全部错位 9px（此前只画底图+图标看不出来，补原生 deco 后必须统一基准）。
+				// 把底图 origin 归一到 0：此后所有 PNG 像素坐标可直接当锚点相对偏移用，
+				// 与 button:Reward 自带 origin 的落点也一致（均相对同一窗口锚点）。
+				if (bg_origin.x() != 0 || bg_origin.y() != 0)
+					native_bg.shift(bg_origin);
+
+				// 2026-12-15：backgrnd2 之外还有整套原生 deco/数字/按钮节点，此前全部闲置：
+				// term/count 数字帧、termPos0..7/countPos0..1 位置、complete 完成图、
+				// button:Reward 四态领取钮、mvpLv/mvpBonus/mvpMedal 高级礼物装饰。
+				auto load_digits = [](nl::node group, std::array<Texture, 10>& out)
+				{
+					bool any = false;
+					for (int d = 0; d < 10; ++d)
+					{
+						out[d] = Texture(group[std::to_string(d)]);
+						any = any || out[d].is_valid();
+					}
+					return any;
+				};
+				has_native_term = load_digits(gift["term"], native_term);
+				has_native_count = load_digits(gift["count"], native_count);
+				for (int i = 0; i < 8; ++i)
+					native_term_pos[i] = static_cast<Point<int16_t>>(gift["termPos" + std::to_string(i)]);
+				native_count_pos0 = static_cast<Point<int16_t>>(gift["countPos0"]);
+				native_count_pos1 = static_cast<Point<int16_t>>(gift["countPos1"]);
+
+				native_complete = Texture(gift["complete"]);
+
+				nl::node mvp = gift["mvpLv"];
+				native_mvp_backgrnd = Texture(mvp["backgrnd"]);
+				native_mvp_backgrnd2 = Texture(mvp["backgrnd2"]);
+				for (int t = 1; t <= 7; ++t)
+				{
+					const std::string key = std::to_string(t);
+					native_mvp_lv[t] = Texture(mvp[key]);
+					native_mvp_bonus[t] = Texture(gift["mvpBonus"][key]["2"]);
+					native_mvp_medal[t] = Texture(gift["mvpMedal"][key]);
+				}
+				static const char* kDayKeys[7] = { "day_07_01", "day_11_01", "day_11_02",
+					"day_11_03", "day_21", "day_23", "day_28" };
+				for (int d = 0; d < 7; ++d)
+					native_mvp_day[d + 1] = Texture(mvp[kDayKeys[d]]);
+				has_native_mvp = native_mvp_backgrnd.is_valid() || native_mvp_backgrnd2.is_valid()
+					|| native_mvp_lv[1].is_valid() || native_mvp_medal[1].is_valid();
+
+				nl::node reward = gift["button:Reward"]["normal"]["0"];
+				if (UiAssetResolve::usable(reward))
+				{
+					native_reward_origin = Texture(reward).get_origin();
+					has_native_reward_btn = true;
+				}
 			}
 		}
 		if (!has_native_bg)
@@ -118,10 +171,20 @@ namespace ms
 				origin, Point<int16_t>(hit_w, hit_h));
 		}
 
-		const int16_t claim_x = view_w - 150;
-		const int16_t claim_y = view_h - 52;
-		buttons[Buttons::CLAIM] = std::make_unique<AreaButton>(
-			Point<int16_t>(claim_x, claim_y), Point<int16_t>(130, 36));
+		if (has_native_bg && has_native_reward_btn)
+		{
+			// 原生 button:Reward 是 198×70 的大图，origin=(-521,-563) 指回共享图集的远处锚点。
+			// MapleButton 以 position 为 anchor、贴图左上角 = position - origin；
+			// 传 (0,0) 时左上角自然落在 (521,563)（窗右下、紧挨计数框下），正是原生落位。
+			buttons[Buttons::CLAIM] = std::make_unique<MapleButton>(gift["button:Reward"], Point<int16_t>(0, 0));
+		}
+		else
+		{
+			const int16_t claim_x = view_w - 150;
+			const int16_t claim_y = view_h - 52;
+			buttons[Buttons::CLAIM] = std::make_unique<AreaButton>(
+				Point<int16_t>(claim_x, claim_y), Point<int16_t>(130, 36));
+		}
 
 		nl::node item_new = nl::nx::UI["UIWindow2.img"]["Item"]["New"]["inventory"];
 		if (!item_new)
@@ -230,7 +293,7 @@ namespace ms
 		premium_left = premium;
 		reward_item_ids = ids;
 		reward_counts = counts;
-		// B6：真日期回填（灰盒 draw_date_range 用；原生贴图烧录日期不受影响）。
+		// B6：真日期回填（灰盒 draw_date_range / 原生 draw_native_date_range 共用）。
 		date_month_start = start_month;
 		date_day_start = start_day;
 		date_month_end = end_month;
@@ -419,11 +482,18 @@ namespace ms
 
 		if (has_native_bg)
 		{
-			// 192 原生整窗 backgrnd（741×647）：横幅/日期条/28格标签/底部规则
-			// 全部已烧录进贴图，绝不能再叠自绘（此前红框错位根因）。
+			// 192 原生整窗 backgrnd2（741×677）：横幅/28格标签/5条规则/计数框标签/日期气泡
+			// 已烧录；但动态部分（起止日期数字、kill 计数、图标、已领、高级礼物、领取钮）
+			// 必须用原生 deco 节点补画——此前只画底图+图标，是"实现不全"的直接根因。
 			native_bg.draw(DrawArgument(position, alpha));
+			draw_native_date_range(alpha);
 			for (int16_t i = 0; i < kTotalDays; ++i)
+			{
 				draw_slot(i, alpha);
+			}
+			// 已领角标/MVP 装饰暂不铺：complete 是 100×100 整格图（高版本仅小角标），
+			// mvpLv/mvpBonus/mvpMedal 的父级落点未导出，盲目贴会盖住 28 格。
+			// 二者均预留函数，待真机截图/原生布局证据到位再启用（见交付记录）。
 			// 2026-12-10：backgrnd2 烧录了「等级范围怪物 /」标签，但数值须动态画（真 kill_count）。
 			draw_native_kill_count(alpha);
 			// 领奖结果（服务端事件驱动）叠在原生图底部文字区，避免完全无反馈。
@@ -624,25 +694,101 @@ namespace ms
 
 	void UIDailyGift::draw_native_kill_count(float alpha) const
 	{
-		// backgrnd2 已烧录「等级范围怪物 /」标签；这里只画 / 之后的真数值。
-		// orange-wz 节点 countPos0=(677,537)、countPos1=(637,537)：两位数字右对齐槽位，
-		// 个位右缘≈677+字形宽。真 kill_count 最多 3 位（300），按右对齐从右往左排。
+		// backgrnd2 烧录了「等级范围怪物 /」标签与斜杠（实测 x≈670），但斜杠两侧的
+		// 两个数字都要动态画：左=当前杀怪数、右=目标 300（高版本截图 "000 / 300"）。
+		// orange-wz 实测 countPos1=(637,537) 在斜杠左（当前值槽），
+		//               countPos0=(677,537) 在斜杠右（目标值槽）。
 		if (!has_snapshot)
 			return;
 
-		std::string text = std::to_string(std::max(0, kill_count));
-		if (text.size() > 3)
-			text = text.substr(text.size() - 3);
-		// 个位右缘对齐到 countPos0.x + 单字宽；整串右对齐到该点。
-		const int16_t right_edge = static_cast<int16_t>(677 + kDigitAdvance);
-		const int16_t total_w = static_cast<int16_t>(text.size() * kDigitAdvance);
-		Point<int16_t> cursor(position.x() + right_edge - total_w, position.y() + 537);
-		for (char ch : text)
+		const int16_t slot_w = has_native_count ? 8 : kDigitAdvance;
+		const int16_t y = native_count_pos1.y(); // 两槽 y 相同（537）
+
+		// 逐位绘制助手：原生 count/0..9 优先，缺则回退通用字形（真机未验，如实声明）。
+		auto draw_num = [&](const std::string& text, int16_t x)
 		{
-			const int idx = (ch >= '0' && ch <= '9') ? (ch - '0') : 0;
-			digit_glyphs[idx].draw(DrawArgument(cursor, alpha));
-			cursor = cursor + Point<int16_t>(kDigitAdvance, 0);
+			for (size_t i = 0; i < text.size(); ++i)
+			{
+				const int idx = (text[i] >= '0' && text[i] <= '9') ? (text[i] - '0') : 0;
+				const Point<int16_t> p(position.x() + x + static_cast<int16_t>(i * slot_w),
+					position.y() + y);
+				if (has_native_count)
+					native_count[idx].draw(DrawArgument(p, alpha));
+				else
+					digit_glyphs[idx].draw(DrawArgument(p, alpha));
+			}
+		};
+
+		// 当前值：固定 3 位零填充，左对齐从 countPos1=(637,537) 起，末位紧邻斜杠左侧。
+		// 高版本截图中的 "000 / 300" 正是这个排布。
+		int cur_val = std::max(0, kill_count);
+		if (cur_val > 999)
+			cur_val = 999;
+		char cur_buf[4];
+		std::snprintf(cur_buf, sizeof(cur_buf), "%03d", cur_val);
+		draw_num(cur_buf, native_count_pos1.x());
+
+		// 目标值：左对齐从 countPos0 起，固定为 kKillTarget（一般 300）。
+		const std::string target = std::to_string(kKillTarget);
+		draw_num(target, native_count_pos0.x());
+	}
+
+	void UIDailyGift::draw_native_date_range(float alpha) const
+	{
+		// 顶栏日期气泡：高版本截图为 10月01日 ~ 10月31日，8 个数字位由 termPos0..7 定位。
+		// termPos0..3 = 起始 月十位/月个位/日十位/日个位（两行交叉：y47/65），
+		// termPos4..7 = 截止 月十位/月个位/日十位/日个位。
+		// 服务端真日期由 apply_snapshot 回填（0x3722 包尾 4B），无快照时用兜底假值。
+		const uint8_t vals[8] = {
+			static_cast<uint8_t>(date_month_start / 10), static_cast<uint8_t>(date_month_start % 10),
+			static_cast<uint8_t>(date_day_start / 10), static_cast<uint8_t>(date_day_start % 10),
+			static_cast<uint8_t>(date_month_end / 10), static_cast<uint8_t>(date_month_end % 10),
+			static_cast<uint8_t>(date_day_end / 10), static_cast<uint8_t>(date_day_end % 10)
+		};
+		for (int i = 0; i < 8; ++i)
+		{
+			const Point<int16_t> p = position + native_term_pos[i];
+			if (has_native_term)
+				native_term[vals[i] % 10].draw(DrawArgument(p, alpha));
+			else
+				digit_glyphs_date[vals[i] % 10].draw(DrawArgument(p, alpha));
 		}
+	}
+
+	void UIDailyGift::draw_native_claimed_mark(int16_t day_index, float alpha) const
+	{
+		// 原生 complete（100×100）是完成/已领图，居中叠在对应格上（格≈102×101）。
+		if (!native_complete.is_valid())
+			return;
+		const Point<int16_t> o = slot_origin(day_index);
+		const Point<int16_t> p(
+			static_cast<int16_t>(o.x() + (kNativeSlotW - native_complete.width()) / 2),
+			static_cast<int16_t>(o.y() + (kNativeSlotH - native_complete.height()) / 2));
+		native_complete.draw(DrawArgument(position + p, alpha * 0.85f));
+	}
+
+	void UIDailyGift::draw_native_mvp_bonus(float alpha) const
+	{
+		// 高级/MVP 礼物装饰：按 premiumLeft 决定 tier（服务端固定 1，故 tier=1）。
+		// 节点 mvpLv/backgrnd(171×88) 与 mvpLv/1..7（80×81）在高版本截图中位于界面右侧，
+		// 具体锚点 orange-wz 只给了各节点自身 origin（-1,1）/(-5,6)，未给父级 pos；
+		// 依据 backgrnd2 尺寸把它们放在右侧空白带（x≈556,y≈112），避免压住 28 格与规则。
+		if (!has_native_mvp || premium_left <= 0)
+			return;
+		const int tier = std::min<int>(static_cast<int>(premium_left), 7);
+		const Point<int16_t> base(556, 112); // 右侧高级礼物区（原生 mvp 装饰带）
+
+		if (native_mvp_backgrnd.is_valid())
+			native_mvp_backgrnd.draw(DrawArgument(position + base, alpha));
+		if (native_mvp_lv[tier].is_valid())
+			native_mvp_lv[tier].draw(DrawArgument(position + base + Point<int16_t>(-5, 6), alpha));
+		if (native_mvp_bonus[tier].is_valid())
+			native_mvp_bonus[tier].draw(DrawArgument(position + base + Point<int16_t>(-72, -23), alpha));
+		if (native_mvp_medal[tier].is_valid())
+			native_mvp_medal[tier].draw(DrawArgument(position + base + Point<int16_t>(-1, 2), alpha));
+		const Texture& day_tex = native_mvp_day[tier].is_valid() ? native_mvp_day[tier] : native_mvp_backgrnd2;
+		if (day_tex.is_valid())
+			day_tex.draw(DrawArgument(position + base + Point<int16_t>(0, 6), alpha * 0.9f));
 	}
 
 	void UIDailyGift::update()
@@ -698,11 +844,21 @@ namespace ms
 		// 2026-12-10：与构造函数同口径，原生窗用 741×677，灰盒用 560×520。
 		const int16_t view_w = has_native_bg ? kNativeWinW : kWinW;
 		const int16_t view_h = has_native_bg ? kNativeWinH : kWinH;
-		const int16_t claim_x = view_w - 150;
-		const int16_t claim_y = view_h - 52;
-		Rectangle<int16_t> claim_rc(
-			Point<int16_t>(claim_x, claim_y),
-			Point<int16_t>(claim_x + 130, claim_y + 36));
+		Rectangle<int16_t> claim_rc;
+		if (has_native_bg && has_native_reward_btn)
+		{
+			// 原生 button:Reward 命中区 = 贴图矩形；与 MapleButton::bounds 同口径。
+			const Point<int16_t> lt = -native_reward_origin;
+			claim_rc = Rectangle<int16_t>(lt, lt + Point<int16_t>(198, 70));
+		}
+		else
+		{
+			const int16_t claim_x = view_w - 150;
+			const int16_t claim_y = view_h - 52;
+			claim_rc = Rectangle<int16_t>(
+				Point<int16_t>(claim_x, claim_y),
+				Point<int16_t>(claim_x + 130, claim_y + 36));
+		}
 
 		claim_hover = claim_rc.contains(local);
 		if (!clicked)

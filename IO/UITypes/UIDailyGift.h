@@ -63,7 +63,7 @@ namespace ms
 		// --- 协议入口 ---
 		// 0x3722/respType=0：配置快照。数组定长 28（与协议 int[28] 对齐）。
 		// B6：服务端在快照包尾追加 4×byte 真日期（起月/起日/止月/止日），放在 counts 之后；
-		// 未收到快照前保留构造函数中的假日期 10/1/10/31。
+		// 未收到快照前保留构造函数的兜底假日期 10/1/10/31，收到后原生/灰盒日期条都会刷新。
 		void apply_snapshot(int8_t current_day, int32_t claimed_mask,
 			int8_t level_min, int8_t quest_done, int32_t kill_count, int8_t premium_left,
 			const std::array<int32_t, kTotalDays>& reward_item_ids,
@@ -108,6 +108,13 @@ namespace ms
 		// 原生 backgrnd2 模式：在烧录的「等级范围怪物 /」框内右对齐画真 kill_count。
 		// 位置来自 orange-wz 节点 countPos0=(677,537)/countPos1=(637,537)。
 		void draw_native_kill_count(float alpha) const;
+		// 原生 term/0..9 + termPos0..7 画活动起止月日（MM/DD ~ MM/DD），替代灰盒 draw_date_range。
+		void draw_native_date_range(float alpha) const;
+		// 原生 complete（100×100）已完成标记——预留：整格图会盖满格，待真机证据确定小角标裁法后启用。
+		void draw_native_claimed_mark(int16_t day_index, float alpha) const;
+		// 原生 mvpLv/day_* + mvpBonus + mvpMedal 高级礼物装饰——预留：orange-wz 未导出父级落点，
+		// 盲放会压住 28 格，待真机截图定位后启用。
+		void draw_native_mvp_bonus(float alpha) const;
 		// 用 0-9 字形数组从左到右拼数字；返回绘制后光标 x 偏移
 		int16_t draw_digits(int32_t value, Point<int16_t> origin, float alpha, bool zero_pad2, bool date_style = false) const;
 		void draw_day_label(int16_t day_1based, Point<int16_t> slot_abs, float alpha) const;
@@ -137,6 +144,9 @@ namespace ms
 		static constexpr int16_t kNativeSlotStepY = 103;
 		static constexpr int16_t kNativeSlotW = 102;
 		static constexpr int16_t kNativeSlotH = 101;
+		// 原生 backgrnd2 origin=(0,9)：Texture 按 pos-origin 贴，而 slot/term/count 几何
+		// 均按 PNG 顶边量，故所有原生叠层须 +9 才与烧录图对齐（日/计数/格/装饰同基准）。
+		static constexpr int16_t kNativeOriginY = 9;
 		static constexpr int16_t kDigitAdvance = 10;
 
 		static constexpr int16_t kHighlightDays[5] = { 9, 12, 17, 24, 26 };
@@ -201,6 +211,24 @@ namespace ms
 		// 192 原生资源根（window4("dailyGift")，节点名小写）；无则走灰框。
 		bool has_native_bg = false;
 		Texture native_bg;
+		// backgrnd2 之外真正被高版本使用的原生细分节点（orange-wz 实测存在，之前全部闲置）。
+		std::array<Texture, 10> native_term{};       // term/0..9  日期数字（日期条）
+		std::array<Texture, 10> native_count{};      // count/0..9 计数数字（等级范围怪物）
+		std::array<Point<int16_t>, 8> native_term_pos{};
+		Point<int16_t> native_count_pos0;
+		Point<int16_t> native_count_pos1;
+		Texture native_complete;                    // 已领完成图 100×100
+		Texture native_mvp_backgrnd;                // mvpLv/backgrnd   171×88
+		Texture native_mvp_backgrnd2;               // mvpLv/backgrnd2  172×304
+		std::array<Texture, 8> native_mvp_lv{};      // mvpLv/1..7     高级礼物格图
+		std::array<Texture, 8> native_mvp_bonus{};   // mvpBonus/t/2   额外奖励条
+		std::array<Texture, 8> native_mvp_medal{};   // mvpMedal/1..7  勋章
+		std::array<Texture, 8> native_mvp_day{};     // day_21/23/28/11/07 特化（1..7）
+		bool has_native_term = false;
+		bool has_native_count = false;
+		bool has_native_mvp = false;
+		bool has_native_reward_btn = false;
+		Point<int16_t> native_reward_origin;        // button:Reward/normal/0 origin
 
 		Animation newitem_flash;
 		bool has_newitem_flash;
