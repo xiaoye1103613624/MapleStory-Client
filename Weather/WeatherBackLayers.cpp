@@ -23,7 +23,10 @@ namespace ms
 	namespace weather
 	{
 		// alpha 驱动源
-		enum { K_NIGHT, K_DUST, K_RAINBOW, K_CLOUD, K_SNOW, K_RAIN, K_FOG, K_CELESTIAL, K_AURORA, K_TORNADO };
+		// 2026-12-20 接入 EL_* 现象：K_HAZE(霾) / K_ICE(结冰冷色) / K_SAND(扬沙) 由
+		// 0x3742 元素强度驱动，复用已有 bank（nightDesert 云/沙、bm 光带）做语义染色层。
+		enum { K_NIGHT, K_DUST, K_RAINBOW, K_CLOUD, K_SNOW, K_RAIN, K_FOG, K_CELESTIAL, K_AURORA, K_TORNADO,
+			K_HAZE, K_ICE, K_SAND };
 
 		// {bank, no, ani, x, y, rx, ry, type, cx, cy, kind, cover, cond_cold, cond_band}
 		// cover=true：单层拉伸铺满视口（仅夜空渐变）；其余素材 false 走动态平铺/滚动。
@@ -65,6 +68,10 @@ namespace ms
 			// 沙暴天空 nightDesert back/19 ×2 行相接（bundle g_aDust，type1 H tile）
 			{ "nightDesert", 19, false, 0, -260, -6, -12, 1, 0, 0, K_DUST, false, -1, -1, -1.0f, -1.0f },
 			{ "nightDesert", 19, false, 0, 90, -6, -12, 1, 0, 0, K_DUST, false, -1, -1, -1.0f, -1.0f },
+			// 2026-12-20 EL_* 现象：霾/扬沙复用沙云层（低 alpha 横向滚动），结冰复用青光带。
+			{ "nightDesert", 19, false, 0, -180, -3, -8, 1, 0, 0, K_HAZE, false, -1, -1, -1.0f, -1.0f },
+			{ "nightDesert", 19, false, 0, -60, -5, -10, 1, 0, 0, K_SAND, false, -1, -1, -1.0f, -1.0f },
+			{ "bm3_1", 6, false, 0, -200, -1, 0, 4, 0, 0, K_ICE, false, -1, -1, -1.0f, -1.0f },
 		};
 
 		// 前景类（bundle front=1；画在角色之后）
@@ -220,7 +227,9 @@ namespace ms
 			const float night_sky = night < 0.6f ? 0.0f : (night - 0.6f) / 0.4f;
 			const float targets[] = {
 				night_sky,                                               // K_NIGHT（封面渐变层，浅夜不铺）
-				sky == Sky::SANDSTORM ? 1.0f : 0.0f,                     // K_DUST
+				// 2026-12-20：沙尘暴不再满 alpha 硬盖（两行沙幕会与云/天空形成硬边分层），
+				// 降到 0.62 让底图透出来，配合滚动更像"沙尘弥漫"而非贴一张纸。
+				sky == Sky::SANDSTORM ? 0.62f : 0.0f,                    // K_DUST
 				st.rainbow_secs_left() > 0 ? 0.75f : 0.0f,               // K_RAINBOW
 				prof.cloud,                                              // K_CLOUD
 				sky == Sky::SNOW ? 1.0f : 0.0f,                          // K_SNOW
@@ -231,7 +240,12 @@ namespace ms
 					: (st.element(Element::EL_FOG) / 3.0f)),
 				1.0f,                                                    // K_CELESTIAL（条件在 drive 判定）
 				st.element(Element::EL_AURORA) / 3.0f,                   // K_AURORA
-				st.element(Element::EL_TORNADO) / 3.0f                   // K_TORNADO
+				st.element(Element::EL_TORNADO) / 3.0f,                  // K_TORNADO
+				// 2026-12-20 EL_* 现象接入：霾/结冰/扬沙强度驱动（0..3 → 0..1）。
+				st.element(Element::EL_HAZE) / 3.0f,                     // K_HAZE
+				st.element(Element::EL_ICE) / 3.0f,                      // K_ICE
+				(sky == Sky::SANDSTORM ? 0.62f : 0.0f) > st.element(Element::EL_SAND) / 3.0f
+					? (sky == Sky::SANDSTORM ? 0.62f : 0.0f) : st.element(Element::EL_SAND) / 3.0f // K_SAND
 			};
 			// 2026-11-23 V2 P2：服务端 flags 的时段档/冷热季（决策1按季节切换天体）。
 			const uint8_t band = time_band(st.flags());
@@ -249,7 +263,10 @@ namespace ms
 						const bool band_ok = (l.cond_band < 0) || (l.cond_band == static_cast<int8_t>(band));
 						const bool nmin_ok = l.night_min < 0.0f || night >= l.night_min;
 						const bool nmax_ok = l.night_max < 0.0f || night <= l.night_max;
-						target = (cold_ok && band_ok && nmin_ok && nmax_ok) ? 1.0f : 0.0f;
+						// 2026-12-20：非晴空不显示太阳/月亮/光柱（雷暴/阴/雨/雪/沙尘暴天没有太阳）。
+						// 保留 CLEAR 的日月；LEAVES/BLOSSOM 是晴间落叶，允许弱显示。
+						const bool sky_ok = (sky == Sky::CLEAR || sky == Sky::LEAVES || sky == Sky::BLOSSOM);
+						target = (cold_ok && band_ok && nmin_ok && nmax_ok && sky_ok) ? 1.0f : 0.0f;
 						}
 					l.current = snap ? target : step_toward(l.current, target, step);
 					// HMOVE/VMOVE 滚动照 083（hspeed=rx/16 每逻辑帧）

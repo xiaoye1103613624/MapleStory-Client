@@ -21,6 +21,8 @@
 
 namespace ms
 {
+	class FootholdTree;   // 2026-12-22 粒子落地查询（避免 weather 命名空间内误解析）
+
 	namespace weather
 	{
 		// 单独加载 Data/Effect 下的某个 img（Effect 根只绑了 17 项，Weather* 系列
@@ -48,7 +50,8 @@ namespace ms
 			void draw_lightning() const;
 			// 自绘天气粒子（雨丝/雪花）：GraphicsGL 直接画，不依赖 WZ canvas。
 			// 在角色之后、夜色蒙版之前调用；密度/alpha 由 sky 与 profile 驱动。
-			void draw_particles(double viewx, double viewy) const;
+			// 2026-12-22：fht 非空时粒子落到可站立 foothold 表面即消失/截断（不再穿平台）。
+			void draw_particles(double viewx, double viewy, const FootholdTree* fht) const;
 			// 月光光晕：须在 draw_sky 之后、tilesobjs 之前调用，才能被建筑遮挡。
 			// 强度随 night_level 从淡到亮再到暗。路灯光晕不走这里（见 WeatherLamps）。
 			void draw_moon_glow() const;
@@ -71,6 +74,10 @@ namespace ms
 			// draw() 用 lerp(1, night_mul_*, night_level_) 压暗场景，天亮时因子为 1 不改画面。
 			float night_mul_r_ = 0x4A / 255.0f, night_mul_g_ = 0x5A / 255.0f, night_mul_b_ = 0x8C / 255.0f;
 			float lightning_ = 0.0f;     // 风暴闪电全屏脉冲 0..1（bundle WeatherFx::TickLightning）
+			// 2026-12-22：粒子/闪电的本地动画时钟。此前直接读 State::sky_elapsed_ms()，
+			// 该值由 0x373D 重同步覆盖——受伤/重同步时包内 elapsed 固定会把相位钉住，
+			// 表现为"角色受伤天气粒子静止"。本地时钟只由 update 累加，永不被网络包重置。
+			uint32_t particle_clock_ms_ = 0;
 			// 2026-12-18 分叉闪电几何为 .cpp 内文件静态缓存（全客户端由 skyToken 同步），
 			// 不占 Fx 实例、不随换线残留；draw_lightning 按窗口重建。
 		};

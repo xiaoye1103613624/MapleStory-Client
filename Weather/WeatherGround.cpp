@@ -36,17 +36,17 @@ namespace ms
 	namespace weather
 	{
 		// ==== 可调常量（bundle 锚定 + 原生近似集中处） ====
-		static const int ACCUM_MAX = 120;       // 视口多平台覆盖（原 70 偏紧）
-		static const int ACCUM_RISE_MS = 90000; // 参考 :57
+		static const int ACCUM_MAX = 160;       // 2026-12-20 视口多平台覆盖（原 120 偏稀）
+		static const int ACCUM_RISE_MS = 45000; // 2026-12-20 参考 :57 的 90s 减半：45s 铺满
 		static const int ACCUM_MELT_MS = 25000; // 参考 :58
-		static const float ACCUM_PLACE_PER_S = 14.0f; // 参考 :70
+		static const float ACCUM_PLACE_PER_S = 28.0f; // 2026-12-20 参考 :70 翻倍：可见堆积
 		static const int ACCUM_SURFACE_DROP = 5;      // 参考 :69
 
-		static const int PUDDLE_MAX = 26;       // 参考 weatherpuddle.cpp:42
+		static const int PUDDLE_MAX = 40;       // 2026-12-20 参考 weatherpuddle.cpp:42 的 26 提高
 		static const int PUDDLE_TIERS = 3;      // bundle :39/%d/%d 三级
-		static const int PUDDLE_RISE_MS = 75000;  // 参考 :43
+		static const int PUDDLE_RISE_MS = 40000;  // 2026-12-20 参考 :43 的 75s 减半：40s 铺满
 		static const int PUDDLE_DRY_MS = 40000;   // 参考 :44
-		static const float PUDDLE_PLACE_PER_S = 3.0f; // 参考 :62
+		static const float PUDDLE_PLACE_PER_S = 6.0f; // 2026-12-20 参考 :62 翻倍
 
 		static const int SPLASH_MAX = 40;            // 参考 weathersplash.cpp:29
 		static const float SPLASH_PER_SEC = 22.4f;   // 参考 :34
@@ -153,15 +153,34 @@ namespace ms
 			return sky == Sky::RAIN || sky == Sky::STORM;
 		}
 
+		// 2026-12-18：现实化强度档（0轻/1中/2强，0x3741 下发）对地面层的作用系数。
+		// 此前积雪/积水用固定速率，小雨=暴雨、小雪=暴雪；接入 Config::intensity 后
+		// 强档更快堆积、铺得更满、水坑升到更高 tier，轻档则稀疏缓慢。
+		static float ground_intensity_scale(Sky sky)
+		{
+			const uint8_t lvl = Config::get().intensity(sky);
+			// 强档要能在一次短时暴雨（~20-30s）内看到水坑/积雪成形，
+			// 故强档给 3x；轻档半速。中档维持参考端 1x 节奏。
+			float scale = lvl == 0 ? 0.50f : (lvl == 2 ? 3.00f : 1.0f);
+			// 2026-12-20：EL_SNOW_COVER 积雪现象强度再加成（服务端按季节/节气推导），
+			// 管理界面改这个 EL_* 也能立刻影响积雪速度。
+			const State& st = State::get();
+			if (st.has_state() && is_accum_sky(sky))
+				scale *= 1.0f + 0.5f * (st.element(EL_SNOW_COVER) / 3.0f);
+			return scale;
+		}
+
 		void Ground::step_accum(uint16_t timestep, Sky sky)
 		{
 			const bool growing = is_accum_sky(sky);
+			const float iscale = ground_intensity_scale(sky);
 			if (growing && accum_kind_ != sky && accum_level_ <= 0.0f)
 				accum_kind_ = sky; // 换材质时旧堆积已化尽，直接切换
 
 			if (growing && (accum_kind_ == sky || accum_level_ <= 0.0f))
 			{
-				accum_level_ += static_cast<float>(timestep) / ACCUM_RISE_MS;
+				// 强度越高积雪越快（强档约 56s 铺满，轻档约 164s）。
+				accum_level_ += static_cast<float>(timestep) * iscale / ACCUM_RISE_MS;
 				if (accum_level_ > 1.0f) accum_level_ = 1.0f;
 			}
 			else
@@ -170,10 +189,12 @@ namespace ms
 				if (accum_level_ < 0.0f) accum_level_ = 0.0f;
 			}
 
-			const int target = static_cast<int>(accum_level_ * ACCUM_MAX);
+			// 轻档最多铺 60% 槽位，强档可铺满（强度也决定覆盖面积，不只是速度）。
+			const int level_cap = iscale < 1.0f ? static_cast<int>(ACCUM_MAX * 0.60f) : ACCUM_MAX;
+			const int target = static_cast<int>(accum_level_ * level_cap);
 			if (!accum_nodes_.empty() && static_cast<int>(accum_patches_.size()) < target)
 			{
-				accum_carry_ += ACCUM_PLACE_PER_S * (static_cast<float>(timestep) / 1000.0f);
+				accum_carry_ += ACCUM_PLACE_PER_S * iscale * (static_cast<float>(timestep) / 1000.0f);
 				int want = static_cast<int>(accum_carry_);
 				accum_carry_ -= static_cast<float>(want);
 				// 只累计待放置数：真实落点要读 foothold 表面，统一在 draw()（有 fht）里做。
@@ -191,9 +212,11 @@ namespace ms
 		void Ground::step_puddle(uint16_t timestep, Sky sky)
 		{
 			const bool wet = is_wet_sky(sky);
+			const float iscale = ground_intensity_scale(sky);
 			if (wet)
 			{
-				puddle_level_ += static_cast<float>(timestep) / PUDDLE_RISE_MS;
+				// 强档积水更快（约 47s），轻档更慢（约 136s）。
+				puddle_level_ += static_cast<float>(timestep) * iscale / PUDDLE_RISE_MS;
 				if (puddle_level_ > 1.0f) puddle_level_ = 1.0f;
 			}
 			else
@@ -202,10 +225,12 @@ namespace ms
 				if (puddle_level_ < 0.0f) puddle_level_ = 0.0f;
 			}
 
-			const int target = static_cast<int>(puddle_level_ * PUDDLE_MAX);
+			// 轻档水坑数减半、且最多升到 tier 1；强档可铺满并升到 tier 2。
+			const int level_cap = iscale < 1.0f ? static_cast<int>(PUDDLE_MAX * 0.5f) : PUDDLE_MAX;
+			const int target = static_cast<int>(puddle_level_ * level_cap);
 			if (!puddle_nodes_.empty() && static_cast<int>(puddles_.size()) < target)
 			{
-				puddle_carry_ += PUDDLE_PLACE_PER_S * (static_cast<float>(timestep) / 1000.0f);
+				puddle_carry_ += PUDDLE_PLACE_PER_S * iscale * (static_cast<float>(timestep) / 1000.0f);
 				int want = static_cast<int>(puddle_carry_);
 				puddle_carry_ -= static_cast<float>(want);
 				puddle_pending_ += want;   // 落点同样在 draw 里按 foothold + 坡度/间距规则求
@@ -215,7 +240,10 @@ namespace ms
 				puddles_.resize(target);
 			}
 			// 越下越宽：随等级把已有水坑 promote 到更高 tier（bundle :710-745）。
-			const int want_tier = static_cast<int>(puddle_level_ * PUDDLE_TIERS);
+			// 强度档限制 tier 上限：小雨只有小水坑，暴雨才出现最大水坑。
+			const int tier_cap = iscale < 1.0f ? 1 : (iscale > 1.0f ? PUDDLE_TIERS - 1 : PUDDLE_TIERS - 1);
+			int want_tier = static_cast<int>(puddle_level_ * PUDDLE_TIERS);
+			if (want_tier > tier_cap) want_tier = tier_cap;
 			for (Patch& p : puddles_)
 			{
 				if (p.tier < want_tier && puddle_nodes_.size() > static_cast<size_t>(want_tier))
@@ -436,7 +464,11 @@ namespace ms
 
 					--puddle_pending_;
 					Patch p;
+					// 与 step_puddle 同口径：强度档限制水坑 tier 上限（轻档仅小水坑）。
+					const float iscale = ground_intensity_scale(loaded_sky_);
+					const int tier_cap = iscale < 1.0f ? 1 : PUDDLE_TIERS - 1;
 					int tier = static_cast<int>(puddle_level_ * PUDDLE_TIERS);
+					if (tier > tier_cap) tier = tier_cap;
 					if (tier >= PUDDLE_TIERS) tier = PUDDLE_TIERS - 1;
 					if (tier < 0) tier = 0;
 					p.tier = static_cast<uint8_t>(tier);

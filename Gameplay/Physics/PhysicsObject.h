@@ -212,6 +212,12 @@ namespace ms
 		double hacc = 0.0;
 		double vacc = 0.0;
 
+		// 2026-12-18 天气对玩家移动的逐对象修正（默认中性，仅 Player::update 设置；
+		// 怪物/NPC/宠物不设置 → 不受影响）。每帧由 Player 重算，不跨帧残留。
+		// slip: 0..1 雪地打滑（越大惯性越强、摩擦越小）；headwind: -1..1 迎风减速方向/强度。
+		double weather_slip = 0.0;
+		double weather_headwind = 0.0;
+
 		bool is_flag_set(Flag f)
 		{
 			return (flags & f) != 0;

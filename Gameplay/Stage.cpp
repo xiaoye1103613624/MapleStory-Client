@@ -29,6 +29,7 @@
 #include "../Weather/WeatherLamps.h"
 #include "../Weather/WeatherGround.h"
 #include "../Weather/WeatherWind.h"
+#include "../Weather/WeatherOverlays.h"
 #include "../Weather/WeatherSway.h"
 
 #include "../IO/UI.h"
@@ -170,6 +171,7 @@ namespace ms
 			weather::Lamps::get().clear();
 			weather::Ground::get().clear();
 			weather::Wind::get().clear();
+			weather::Overlays::get().clear();
 			weather::Sway::get().clear();
 		}
 	}
@@ -281,6 +283,8 @@ namespace ms
 		// 白天 scene_tint()=白，push/pop 零影响；仅夜间压暗。
 		if (night_active) gl.push_tint(fg_tint);
 		weather::BackLayers::get().draw_sky(viewx, viewy, alpha);     // 注入夜空/月/云/星/彩虹：夜间压暗
+		// 2026-12-18 G3暗云/G5晴暖光柱：天空氛围层（地图背景之前，被山树盖住）。
+		weather::Overlays::get().draw_sky(viewx, viewy);
 		if (night_active) gl.pop_tint();
 		// 天体光晕与日/月盘同深度：山树/建筑之后会被挡住，不再盖在屋顶上。
 		// 光晕走独立加色批次（不受 tint），强度单独收敛治过曝（见 WeatherFx.cpp）。
@@ -343,8 +347,11 @@ namespace ms
 
 		// 天气前景素材（雨/雾/雪近）：自绘，严格在角色之后、夜色蒙版之前；不动原生背景。
 		weather::BackLayers::get().draw_front(viewx, viewy, alpha);
+		// 2026-12-18 氛围层：真实半透明雨幕/雪幕/雾（G1/G2/G4），整屏 cover。
+		weather::Overlays::get().draw_front(viewx, viewy);
 		// 自绘雨雪/花瓣/沙尘粒子（A 方案：GraphicsGL 直接画，真机可见）。
-		weather::Fx::get().draw_particles(viewx, viewy);
+		// 2026-12-22：传 viewpos(int)+fht，粒子落到可站立平台表面即消失（与 Ground 同口径）。
+		weather::Fx::get().draw_particles(viewpos.x(), viewpos.y(), &physics.get_fht());
 
 		// 天气地面层（水坑/积雪/溅射）：角色之后、夜色光照之前。
 		weather::Ground::get().draw(viewpos, player.get_position(), &physics.get_fht());
@@ -600,6 +607,7 @@ namespace ms
 		weather::Ground::get().update_ambient();
 		// 2026-12-18 阵风缓变：先推进风，再让草木/粒子读当帧风力。
 		weather::Wind::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
+		weather::Overlays::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 		weather::Sway::get().update(static_cast<uint16_t>(Constants::TIMESTEP));
 	}
 

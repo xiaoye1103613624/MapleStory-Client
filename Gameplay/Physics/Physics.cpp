@@ -103,7 +103,16 @@ namespace ms
 				else if (slopef < -0.5)
 					slopef = -0.5;
 
-				phobj.hacc -= (FRICTION + SLOPEFACTOR * (1.0 + slopef * -inertia)) * inertia;
+				// 2026-12-18 天气物理：雪地打滑——摩擦随积雪厚度降低（越滑越难停），
+				// 但保留一个下限避免完全失控。仅对玩家（weather_slip>0）生效。
+				const double slip = phobj.weather_slip;
+				const double friction = FRICTION * (1.0 - 0.72 * slip);
+				phobj.hacc -= (friction + SLOPEFACTOR * (1.0 + slopef * -inertia)) * inertia;
+
+				// 迎风减速：与运动方向相反的恒定阻力；逆风行进更费力，顺风略助推。
+				// headwind>0 表示风从右往左吹（阻碍向右运动），故取 -wind 加到 hacc。
+				if (phobj.weather_headwind != 0.0)
+					phobj.hacc -= phobj.weather_headwind * 0.035;
 			}
 		}
 		else if (phobj.is_flag_not_set(PhysicsObject::Flag::NOGRAVITY))

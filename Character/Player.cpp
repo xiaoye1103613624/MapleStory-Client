@@ -41,6 +41,10 @@
 #include "../Configuration.h"
 #include "../Constants.h"
 #include "../MapleStory.h"
+// 2026-12-18 天气物理联动：雪地打滑 / 迎风减速（仅玩家）
+#include "../Weather/WeatherState.h"
+#include "../Weather/WeatherGround.h"
+#include "../Weather/WeatherWind.h"
 
 #include <algorithm>
 #include <vector>

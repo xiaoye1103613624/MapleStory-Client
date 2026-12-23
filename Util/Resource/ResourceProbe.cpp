@@ -42,8 +42,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <string>
+#include <vector>
 
 // [DBG-AV] 临时诊断：捕获访问违规/栈溢出，记录故障地址与调用栈（含符号），
 // 用于定位 img 解析期的越界写入。联调通过后与本文件其它 [DBG-*] 一并清理。
@@ -548,6 +550,52 @@ namespace ms
 				nl::node fw0 = fx ? fx["event_fireworks"]["0"]["0"] : nl::node();
 				report.line(std::string("event_fireworks        : exists=") + (fx && fx["event_fireworks"] ? "yes" : "no"));
 				probe_tex("event_fireworks/0/0 (DXT5)", fw0);
+			}
+
+			// 2026-12-18 天气氛围层独立加载检查：这三张 img 不在 Effect 合并根里，
+			// 由 WeatherOverlays 用 open_single 单独加载。逐文件校验帧数/画布，
+			// 作为短启验收证据（真机 --resource-probe 输出可直接核对）。
+			{
+				const char* ovnames[] = { "WeatherOverlaySnow.img", "WeatherOverlayRain.img", "WeatherOverlayFog.img",
+					"WeatherStormCloud.img", "WeatherSunGlow.img" };
+				const std::string& ovbase = ms::res::ResourceService::get().base();
+				for (const char* ovn : ovnames)
+				{
+					std::string ovpath = ovbase + "/Effect/" + ovn;
+					std::ifstream ovin(ovpath, std::ios::binary);
+					if (!ovin)
+					{
+						report.line(std::string("[weather-overlay] ") + ovn + " : FILE MISSING (" + ovpath + ")");
+						continue;
+					}
+					std::vector<char> ovbuf((std::istreambuf_iterator<char>(ovin)),
+						std::istreambuf_iterator<char>());
+					const size_t ovbytes = ovbuf.size();
+					try
+					{
+						nl::img_file ovf;
+						ovf.open_single(std::move(ovbuf));
+						nl::node ovroot = ovf.root();
+						nl::node seq = ovroot["0"];
+						int frames = 0;
+						if (seq)
+							for (auto fr : seq)
+								if (fr.data_type() == nl::node::type::bitmap)
+									++frames;
+						// 前 3 张是 32 帧动画，后 2 张（G3暗云/G5暖光）是单帧。
+						const int expect = (std::string(ovn) == "WeatherStormCloud.img"
+							|| std::string(ovn) == "WeatherSunGlow.img") ? 1 : 32;
+						std::ostringstream os;
+						os << "[weather-overlay] " << ovn << " : bytes=" << ovbytes
+							<< " frames=" << frames << " (expect " << expect << ")"
+							<< (frames == expect ? " OK" : " MISMATCH");
+						report.line(os.str());
+					}
+					catch (const std::exception& ovex)
+					{
+						report.line(std::string("[weather-overlay] ") + ovn + " : PARSE FAIL " + ovex.what());
+					}
+				}
 			}
 
 

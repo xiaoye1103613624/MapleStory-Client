@@ -65,7 +65,9 @@ namespace ms
 				return;
 			}
 			const Sky sky = st.sky();
-			if (!sky_blows(sky))
+			// 2026-12-20：EL_WIND（大风现象强度）可在晴天也起风（原先只按 sky 门禁）。
+			const uint8_t el_wind = st.element(EL_WIND);
+			if (!sky_blows(sky) && el_wind == 0)
 			{
 				have_ = false;
 				wind_base_ = 0;
@@ -73,7 +75,9 @@ namespace ms
 				sky_ = sky;
 				return;
 			}
-			const uint32_t tok = st.sky_token() ^ (static_cast<uint32_t>(sky) * 0x9E3779B9u);
+			// 现象强度也进 token 派生：EL_WIND 变化会重滚风力（否则同 sky 下改强度不生效）。
+			const uint32_t tok = st.sky_token() ^ (static_cast<uint32_t>(sky) * 0x9E3779B9u)
+				^ (static_cast<uint32_t>(el_wind) * 0x85EBCA6Bu);
 			if (have_ && token_ == tok && sky_ == sky)
 				return;
 
@@ -96,6 +100,13 @@ namespace ms
 			{
 				wind_base_ = static_cast<int>(u % static_cast<uint32_t>(2 * kWindGustMax + 1)) - kWindGustMax;
 			}
+			// EL_WIND 1..3 直接放大风力（善天也能有大风），上限 3 倍。
+			if (el_wind > 0)
+			{
+				const float boost = 1.0f + 0.7f * static_cast<float>(el_wind);
+				wind_base_ = static_cast<int>(wind_base_ * boost);
+				if (wind_base_ == 0) wind_base_ = (u & 1u) ? static_cast<int>(100 * boost) : static_cast<int>(-100 * boost);
+			}
 			token_ = tok;
 			sky_ = sky;
 			have_ = true;
@@ -113,11 +124,13 @@ namespace ms
 				return;
 			}
 			// 真实阵风 = 基准风向 + 低频起伏（两个不同周期正弦叠加，避免机械重复）。
-			// 起伏幅度随基准风力增大：微风几乎恒定，狂风明显忽强忽弱。
+			// 2026-12-20：再叠一个 ~90s 的极慢翻转（幅度 0.55）：真实风向会缓慢换向，
+			// 不会永远"往左减速往右加速"。翻转幅度 <1 保证主体风向仍在，只是周期性减弱/短时反向。
 			const float mag = static_cast<float>(std::abs(wind_base_));
 			const float swell = std::sin(phase_ms_ / 2300.0f) * 0.28f
 				+ std::sin(phase_ms_ / 900.0f + 1.7f) * 0.12f;
-			const float target = static_cast<float>(wind_base_) * (1.0f + swell);
+			const float reversal = std::sin(phase_ms_ / 90000.0f + 0.7f) * 0.55f;
+			const float target = static_cast<float>(wind_base_) * (1.0f + swell + reversal);
 			// 缓变趋近，避免抖动；-300..300 → 每帧最多追 6。
 			const float diff = target - static_cast<float>(wind_now_);
 			const float step = 6.0f * static_cast<float>(timestep) / 8.0f;
