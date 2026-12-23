@@ -51,6 +51,10 @@ namespace ms
 		bool female;
 		std::vector<int64_t> petids;
 		EnumMap<MapleStat::Id, int32_t> stats;
+		// Evan/龙神 逐职业 SP 表：key = 0 基技能书槽位（wire 序号 - 1），value = 剩余点。
+		// s9 PacketCreator.addRemainingSkillInfo(:156-172) 写 1+2*count 字节；
+		// 非 Evan 职业此表为空，SP 仍在 stats[SP] 单槽。
+		std::map<int32_t, int32_t> sp_slots;
 		int64_t exp;
 		int32_t mapid;
 		uint8_t portal;

@@ -57,6 +57,46 @@ namespace ms
 			auto it = buttons.find(id);
 			return (it != buttons.end()) ? it->second.get() : nullptr;
 		}
+
+		// 龙神(2001/2200-2218)与双刀(430-434)的技能分布在多个 img 号段：
+		// get_subjob() 的泛化公式只命中其中一个，而且常命中空壳号段（例如
+		// 2218 四转 tab → 2218.img 空壳、2210 二转 tab → 2210.img 空壳），
+		// 导致 2211/2214/2217 这些真正有数据的号段在技能书里看不到。
+		// 按 Job.cpp:42-65 的转职层级，把该页应显示的号段全部列出；调用方
+		// 逐段并入技能列表并按 skill_id 去重。非这两族返回空，零回归。
+		void family_extra_subjobs(uint16_t jobid, Job::Level lv, uint16_t primary, std::vector<uint16_t>& out)
+		{
+			std::vector<uint16_t> all;
+
+			if (jobid == 2001 || (jobid >= 2200 && jobid <= 2218))
+			{
+				switch (lv)
+				{
+					case Job::Level::BEGINNER: all = { 2001 }; break;
+					case Job::Level::FIRST:    all = { 2200 }; break;
+					case Job::Level::SECOND:   all = { 2210, 2211, 2212 }; break;
+					case Job::Level::THIRD:    all = { 2213, 2214, 2215 }; break;
+					case Job::Level::FOURTH:   all = { 2216, 2217, 2218 }; break;
+					default: break;
+				}
+			}
+			else if (jobid >= 430 && jobid <= 434)
+			{
+				switch (lv)
+				{
+					case Job::Level::BEGINNER: all = { 0 }; break;
+					case Job::Level::FIRST:    all = { 430 }; break;
+					case Job::Level::SECOND:   all = { 431, 432 }; break;
+					case Job::Level::THIRD:    all = { 433 }; break;
+					case Job::Level::FOURTH:   all = { 434 }; break;
+					default: break;
+				}
+			}
+
+			for (uint16_t s : all)
+				if (s != primary)
+					out.push_back(s);
+		}
 	}
 
 	UISkillBook::SkillIcon::SkillIcon(int32_t id) : skill_id(id) {}
@@ -457,6 +497,10 @@ namespace ms
 	void UISkillBook::draw(float alpha) const
 	{
 		UIElement::draw_sprites(alpha);
+
+		// 龙神专属龙/蛋层：原生 CUISkillEx::OnCreate 在 backgrnd 之后、技能格之前加载龙层，
+		// 属面板背景装饰，故在技能行/按钮之前绘制（末尾再画会盖住技能）。
+		draw_evan_panel(alpha);
 
 		if (classic)
 		{
@@ -1090,9 +1134,88 @@ namespace ms
 		slider.setrows(static_cast<int16_t>(keep), rows, static_cast<int16_t>(skillcount));
 	}
 
+	// 龙神专属技能面板（据 MapleStoryT IDB 13340 `CUISkillEx::OnCreate @0x15e4510` 逐字复刻索引规则）：
+	//   Dragon/%d 的 %d = get_job_level(job)，龙神走 get_evan_job_level(0x4bba50)：
+	//     2200/2210→1, 2211/2212/2213→2, 2214/2215/2216→3, 2217/2218→4。
+	//     资源 Dragon/4/0 是 UOL(../3/0) 别名，故 1..4 都有帧（原生用 1..4）。
+	//   egg/%d 的 %d：任务 22130 完成→3；否则 22011/22007 分支→2/1（OnCreate 反编译 L1121-1157/汇编 15e5a81-15e5aec）。
+	//   动画循环 = 原生 Animate(GA_REPEAT)，本端 Animation::update() 默认循环。
+	// 本端适配（非逐字节，如实标注）：龙/蛋锚点原生取 backgrnd 层的 Getlt()，本端以窗口 position 为锚，
+	//   逐帧 origin（如 Dragon 首帧 -118/-79）由 DrawArgument 自动应用，效果等价但非同一套坐标系。
+	void UISkillBook::load_evan_panel()
+	{
+		has_evan_panel = false;
+#ifdef USE_NX
+		const uint16_t jobid = job.get_id();
+		if (jobid != 2001 && !(jobid >= 2200 && jobid <= 2218))
+			return;
+
+		nl::node skillEx = UiAssetResolve::window("SkillEx");
+		if (!UiAssetResolve::usable(skillEx))
+			return;
+
+		int dragon_idx = 0;
+		switch (jobid)
+		{
+			case 2200: case 2210: dragon_idx = 1; break;
+			case 2211: case 2212: case 2213: dragon_idx = 2; break;
+			case 2214: case 2215: case 2216: dragon_idx = 3; break;
+			case 2217: case 2218: dragon_idx = 4; break;
+			default: break; // 2001 初心：原生 job==2001 不走 Dragon 分支
+		}
+
+		int egg_idx = 0;
+		const auto& quests = Stage::get().get_player().get_quests();
+		if (quests.is_completed(22130))
+			egg_idx = 3;
+		else if (quests.is_completed(22011))
+			egg_idx = 2;
+		else if (quests.is_completed(22007))
+			egg_idx = 1;
+
+		bool loaded = false;
+		if (dragon_idx > 0)
+		{
+			nl::node node = skillEx["Dragon"][std::to_string(dragon_idx)];
+			if (UiAssetResolve::usable(node))
+			{
+				evan_dragon = Animation(node);
+				loaded = true;
+				LOG(LOG_INFO, "UISkillBook: Evan dragon job=" << jobid << " idx=" << dragon_idx
+					<< " frames=" << evan_dragon.get_frame_count());
+			}
+		}
+		if (egg_idx > 0)
+		{
+			nl::node node = skillEx["egg"][std::to_string(egg_idx)];
+			if (UiAssetResolve::usable(node))
+			{
+				evan_egg = Animation(node);
+				loaded = true;
+				LOG(LOG_INFO, "UISkillBook: Evan egg idx=" << egg_idx
+					<< " frames=" << evan_egg.get_frame_count());
+			}
+		}
+		has_evan_panel = loaded;
+#endif
+	}
+
+	void UISkillBook::draw_evan_panel(float alpha) const
+	{
+#ifdef USE_NX
+		if (!has_evan_panel)
+			return;
+		// 原生在 backgrnd 之后按 z 叠加龙层；帧 origin 自带负偏移，DrawArgument 自动应用。
+		DrawArgument args(position);
+		evan_dragon.draw(args, alpha);
+		evan_egg.draw(args, alpha);
+#endif
+	}
+
 	void UISkillBook::change_job(uint16_t id)
 	{
 		job.change_job(id);
+		load_evan_panel();
 
 		Job::Level level = job.get_level();
 
@@ -1118,7 +1241,15 @@ namespace ms
 		Job::Level joblevel = joblevel_by_tab(tab);
 		uint16_t level = stats.get_stat(MapleStat::Id::LEVEL);
 
-		if (joblevel == Job::Level::BEGINNER)
+		if (Job::has_sp_table(job.get_id()))
+		{
+			// Evan/龙神：2001 初心技能走槽 0（s9 getSkillBook(2001)=0），
+			// 点数来自服务端 SP 表，不用冒险家新手的等级推算。
+			beginner_sp = stats.get_sp_slot(0);
+			sp = beginner_sp;
+			splabel.change_text(std::to_string(beginner_sp));
+		}
+		else if (joblevel == Job::Level::BEGINNER)
 		{
 			int16_t remaining_beginner_sp = 0;
 
@@ -1140,7 +1271,40 @@ namespace ms
 		}
 		else
 		{
-			sp = stats.get_stat(MapleStat::Id::SP);
+			if (Job::has_sp_table(job.get_id()))
+			{
+				// 本页显示槽：优先取本页已学技能所属槽的点数和；若无技能则按 tab 层级
+				// 对应的职业页（一/二/三/四转分别 2200/2211/2214/2217）取槽。
+				int32_t shown = 0;
+				bool found = false;
+				for (auto& s : skills)
+				{
+					const int32_t slot = skill_sp_slot(s.get_id());
+					if (slot > 0)
+					{
+						shown += stats.get_sp_slot(slot);
+						found = true;
+					}
+				}
+				if (!found)
+				{
+					uint16_t tier = 0;
+					switch (joblevel)
+					{
+						case Job::Level::FIRST:  tier = 2200; break;
+						case Job::Level::SECOND: tier = 2211; break;
+						case Job::Level::THIRD:  tier = 2214; break;
+						case Job::Level::FOURTH: tier = 2217; break;
+						default: break;
+					}
+					shown = tier ? stats.get_sp_slot(skill_sp_slot(static_cast<int32_t>(tier) * 10000)) : 0;
+				}
+				sp = static_cast<int16_t>(shown);
+			}
+			else
+			{
+				sp = stats.get_stat(MapleStat::Id::SP);
+			}
 			splabel.change_text(std::to_string(sp));
 		}
 
@@ -1218,6 +1382,35 @@ namespace ms
 
 				skills.emplace_back(skill_id, level, classic);
 				skillcount++;
+			}
+
+			// 龙神/双刀：把本页对应家族的其它号段也并入（含真正的转职技能
+			// 2211/2214/2217 与双刀 431/432），按 id 去重，避免主 subid
+			// 指向空壳号段时整页空白。其它职业 family_extra_subjobs 返回空。
+			std::vector<uint16_t> extra_subjobs;
+			family_extra_subjobs(job.get_id(), joblevel, subid, extra_subjobs);
+			for (uint16_t sub : extra_subjobs)
+			{
+				for (int32_t skill_id : JobData::get(sub).get_skills())
+				{
+					bool dup = false;
+					for (auto& s : skills) if (s.get_id() == skill_id) { dup = true; break; }
+					if (dup)
+						continue;
+					int32_t level = skillbook.get_level(skill_id);
+					int32_t masterlevel = skillbook.get_masterlevel(skill_id);
+					bool invisible = SkillData::get(skill_id).is_invisible();
+					const bool reincarn = (skill_id % 10000 == 1021);
+					if (reincarn)
+					{
+						if (level <= 0)
+							continue;
+					}
+					else if (invisible && masterlevel == 0)
+						continue;
+					skills.emplace_back(skill_id, level, classic);
+					skillcount++;
+				}
 			}
 
 			// 2026-12-12：轮回技能（尾号1021）只挂在 000.img（冒险家/新手页 tab=0），
@@ -1340,14 +1533,33 @@ namespace ms
 		UI::get().clear_tooltip(Tooltip::Parent::SKILLBOOK);
 	}
 
+	int32_t UISkillBook::skill_sp_slot(int32_t skill_id) const
+	{
+		// 对齐 s9 GameConstants.getSkillBook(job):2210..2218→1..9，其余→0。
+		const int32_t prefix = skill_id / 10000;
+		return (prefix >= 2210 && prefix <= 2218) ? (prefix - 2209) : 0;
+	}
+
+	int32_t UISkillBook::current_sp_for_skill(int32_t skill_id) const
+	{
+		if (Job::has_sp_table(job.get_id()))
+			return stats.get_sp_slot(skill_sp_slot(skill_id));
+		return sp;
+	}
+
 	bool UISkillBook::can_raise(int32_t skill_id) const
 	{
 		Job::Level joblevel = joblevel_by_tab(tab);
 
-		if (joblevel == Job::Level::BEGINNER && beginner_sp <= 0)
+		// Evan/龙神按该技能所属职业页的 SP 槽判定（含 2001 初心槽 0）；其余职业沿用单槽 sp。
+		if (Job::has_sp_table(job.get_id()))
+		{
+			if (current_sp_for_skill(skill_id) <= 0)
+				return false;
+		}
+		else if (joblevel == Job::Level::BEGINNER && beginner_sp <= 0)
 			return false;
-
-		if (tab + Buttons::BT_TAB0 != Buttons::BT_TAB0 && sp <= 0)
+		else if (sp <= 0)
 			return false;
 
 		int32_t level = skillbook.get_level(skill_id);
@@ -1443,6 +1655,11 @@ namespace ms
 	{
 		UIElement::update();
 		update_sp_hold();
+		if (has_evan_panel)
+		{
+			evan_dragon.update();
+			evan_egg.update();
+		}
 	}
 
 	void UISkillBook::update_sp_hold()

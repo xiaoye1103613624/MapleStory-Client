@@ -19,7 +19,10 @@
 
 #include "Helpers/LoginParser.h"
 
+#include "../../Character/Job.h"
 #include "../../Gameplay/Stage.h"
+
+#include <map>
 #include "../../IO/UI.h"
 
 #include "../KeyMapTranslate.h"
@@ -203,6 +206,29 @@ namespace ms
 			// 注：PET(0x180008) 不照此处理——服务端 petStatUpdate 自注释是「结构未还原、
 			// 实际什么都不做」的占位包（PacketCreator.java:4573），没有可信布局可依。
 			recv.skip(4);
+			break;
+		case MapleStat::Id::SP:
+			if (Job::has_sp_table(player.get_stats().get_stat(MapleStat::Id::JOB)))
+			{
+				// s9 updatePlayerStats 对 AVAILABLESP 走 hasSPTable 分支
+				// （PacketCreator.java:1417-1419 addRemainingSkillInfo）：
+				// writeByte(count) + count×(writeByte(slot+1) + writeByte(points))。
+				// 旧 default read_short 只读 2B 会把后续 stat 整体错位，这里按表消费并落库。
+				std::map<int32_t, int32_t> slots = player.get_stats().get_sp_slots();
+				const uint8_t count = recv.read_byte();
+				for (uint8_t i = 0; i < count; i++)
+				{
+					const uint8_t slot = recv.read_byte();
+					const uint8_t points = recv.read_byte();
+					slots[static_cast<int32_t>(slot) - 1] = points;
+				}
+				player.get_stats().set_sp_slots(slots);
+			}
+			else
+			{
+				player.get_stats().set_stat(stat, recv.read_short());
+			}
+			recalculate = true;
 			break;
 		case MapleStat::Id::STR:
 		case MapleStat::Id::DEX:

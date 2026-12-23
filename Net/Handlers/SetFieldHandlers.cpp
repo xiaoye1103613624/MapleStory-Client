@@ -389,6 +389,10 @@ namespace ms
 		for (MapleStat::Id id : synced_stats)
 			playerstats.set_stat(id, fieldstats.stats[id]);
 
+		// Evan/龙神：把逐职业 SP 表同步进玩家（parse_stats 已从 wire 落库）。
+		// 单槽 SP 对 Evan 恒 0，真正的剩余点在 sp_slots，技能窗按当前页取对应槽。
+		playerstats.set_sp_slots(fieldstats.sp_slots);
+
 		playerstats.set_exp(fieldstats.exp);
 
 		recv.read_byte(); // 'buddycap'

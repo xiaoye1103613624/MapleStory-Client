@@ -39,6 +39,13 @@ namespace ms
 			SIXTH    // 2026-11-30 VI 转（6转）——HEXA技能页签
 		};
 
+		// 是否走「逐职业 SP 表」：对齐 s9 GameConstants.hasSPTable(Job)
+		// （EVAN 2001 + EVAN1..EVAN10 = 2200/2210..2218）。
+		static bool has_sp_table(uint16_t jobid)
+		{
+			return jobid == 2001 || jobid == 2200 || (jobid >= 2210 && jobid <= 2218);
+		}
+
 		static Level get_next_level(Level level)
 		{
 			switch (level)

@@ -25,6 +25,7 @@
 
 #include "../../Character/CharStats.h"
 #include "../../Character/SkillBook.h"
+#include "../../Graphics/Animation.h"
 #include "../../Graphics/Text.h"
 
 #include <array>
@@ -125,6 +126,10 @@ namespace ms
 		void clear_tooltip();
 
 		bool can_raise(int32_t skill_id) const;
+		// 该技能消耗哪个 SP 池：对齐 s9 GameConstants.getSkillBook(skill/10000)。
+		// Evan 221x→对应槽(1..9)，其余→0（普通单槽）；非 Evan 恒走 stats[SP]。
+		int32_t skill_sp_slot(int32_t skill_id) const;
+		int32_t current_sp_for_skill(int32_t skill_id) const;
 		void send_spup(uint16_t row);
 		void spend_sp(int32_t skill_id);
 		// 「+」长按 2s 后连升：按下帧记录 row/时刻，per-frame 只认物理按住态，
@@ -132,6 +137,9 @@ namespace ms
 		void update_sp_hold();
 
 		Job::Level joblevel_by_tab(uint16_t tab) const;
+		// 龙神专属龙/蛋层：据 MapleStoryT(IDB 13340) CUISkillEx::OnCreate @0x15e4510 复刻。
+		void load_evan_panel();
+		void draw_evan_panel(float alpha) const;
 		const UISkillBook::SkillDisplayMeta* skill_by_position(Point<int16_t> cursorpos) const;
 
 		// 2026-12-01 tab 条左右滑动（修复 tab5/6 画在窗口外点不到 + 7 组页签放不下）：
@@ -255,6 +263,11 @@ namespace ms
 		Job job;
 		int16_t sp;
 		int16_t beginner_sp;
+
+		// 龙神专属技能面板层（原生 CUISkillEx::OnCreate）：Dragon 按 job_level，egg 按任务。
+		bool has_evan_panel = false;
+		Animation evan_dragon;
+		Animation evan_egg;
 
 		uint16_t tab;
 		uint16_t skillcount;

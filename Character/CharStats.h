@@ -22,6 +22,8 @@
 #include "../Net/Login.h"
 #include "../Template/Rectangle.h"
 
+#include <map>
+
 namespace ms
 {
 	class CharStats
@@ -55,6 +57,10 @@ namespace ms
 
 		bool is_damage_buffed() const;
 		int32_t get_stat(MapleStat::Id stat) const;
+		// Evan/龙神 多 SP 槽：按 0 基技能书槽位取剩余点；非 Evan 恒 0。
+		int32_t get_sp_slot(int32_t slot) const;
+		void set_sp_slots(const std::map<int32_t, int32_t>& slots);
+		const std::map<int32_t, int32_t>& get_sp_slots() const;
 		int32_t get_total(EquipStat::Id stat) const;
 		int32_t get_buffdelta(EquipStat::Id stat) const;
 		Rectangle<int16_t> get_range() const;
@@ -105,6 +111,7 @@ namespace ms
 		std::pair<int32_t, int8_t> rank;
 		std::pair<int32_t, int8_t> jobrank;
 		EnumMap<MapleStat::Id, int32_t> basestats;
+		std::map<int32_t, int32_t> sp_slots; // Evan 逐职业 SP 表（0 基槽位）
 		EnumMap<EquipStat::Id, int32_t> totalstats;
 		EnumMap<EquipStat::Id, int32_t> buffdeltas;
 		EnumMap<EquipStat::Id, float> percentages;

@@ -194,10 +194,15 @@ namespace ms
 
 			for (uint8_t i = 0; i < sp_entries; i++)
 			{
-				recv.read_byte(); // 职业序号（i + 1）
-				recv.read_byte(); // 该职业剩余 SP
+				const uint8_t slot = recv.read_byte(); // 职业序号（wire = 槽位 + 1）
+				const uint8_t points = recv.read_byte(); // 该职业剩余 SP
+				// 落库到 0 基槽位，供技能窗按当前职业页取点。
+				// 参考口径：s9 GameConstants.getSkillBook(2210..2218)=1..9，
+				// PacketCreator.addRemainingSkillInfo:168 写 slot+1，故此处减 1 还原。
+				statsentry.sp_slots[static_cast<int32_t>(slot) - 1] = points;
 			}
 
+			// 单一 SP 槽置 0：多槽语义完整落在 sp_slots。技能窗对 Evan 走 sp_slots 分支。
 			statsentry.stats[MapleStat::Id::SP] = 0;
 		}
 		else

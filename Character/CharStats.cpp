@@ -22,11 +22,27 @@
 
 namespace ms
 {
-	CharStats::CharStats(const StatsEntry& s) : name(s.name), petids(s.petids), exp(s.exp), mapid(s.mapid), portal(s.portal), rank(s.rank), jobrank(s.jobrank), basestats(s.stats), female(s.female)
+	CharStats::CharStats(const StatsEntry& s) : name(s.name), petids(s.petids), exp(s.exp), mapid(s.mapid), portal(s.portal), rank(s.rank), jobrank(s.jobrank), basestats(s.stats), sp_slots(s.sp_slots), female(s.female)
 	{
 		job = basestats[MapleStat::Id::JOB];
 
 		init_totalstats();
+	}
+
+	int32_t CharStats::get_sp_slot(int32_t slot) const
+	{
+		auto it = sp_slots.find(slot);
+		return it == sp_slots.end() ? 0 : it->second;
+	}
+
+	void CharStats::set_sp_slots(const std::map<int32_t, int32_t>& slots)
+	{
+		sp_slots = slots;
+	}
+
+	const std::map<int32_t, int32_t>& CharStats::get_sp_slots() const
+	{
+		return sp_slots;
 	}
 
 	CharStats::CharStats() {}
