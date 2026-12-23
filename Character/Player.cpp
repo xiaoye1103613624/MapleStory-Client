@@ -112,19 +112,36 @@ namespace ms
 				const Equip& equip = *oequip;
 
 				uint8_t sf = equip.get_starforce();
-
-				if (sf == 0)
-					continue;
-
 				if (sf > 25)
 					sf = 25;
 
-				stats.add_value(EquipStat::Id::STR, sf);
-				stats.add_value(EquipStat::Id::DEX, sf);
-				stats.add_value(EquipStat::Id::INT, sf);
-				stats.add_value(EquipStat::Id::LUK, sf);
-				stats.add_value(EquipStat::Id::WATK, sf);
-				stats.add_value(EquipStat::Id::MAGIC, sf);
+				// [2026-12-15] 涅槃火焰 19 维权衡：此前只进 Equip/tooltip、从不计入 CharStats，
+				// 导致玩家面板伤害不含火焰加成（与服务端权威伤害脱节）。本轮补齐可映射维度。
+				// 单位：固定值维度直接加；百分比维度（boss/ignore/total）火焰点是整数(如 30=30%)，
+				// CharStats 内部是小数比例(0.3)，故 /100。allStat 加四维。
+				// 放在循环内、与星力同件处理（原 sf==0 continue 会漏掉无星但有火的正装）。
+				if (equip.get_flame_marker() != 0)
+				{
+					const int16_t all = equip.get_nallstat();
+					stats.add_value(EquipStat::Id::STR, equip.get_nstr() + all);
+					stats.add_value(EquipStat::Id::DEX, equip.get_ndex() + all);
+					stats.add_value(EquipStat::Id::INT, equip.get_nint() + all);
+					stats.add_value(EquipStat::Id::LUK, equip.get_nluk() + all);
+					stats.add_value(EquipStat::Id::HP, equip.get_nhp());
+					stats.add_value(EquipStat::Id::MP, equip.get_nmp());
+					stats.add_value(EquipStat::Id::WATK, equip.get_nwatk());
+					stats.add_value(EquipStat::Id::MAGIC, equip.get_nmatk());
+					stats.add_value(EquipStat::Id::WDEF, equip.get_nwdef());
+					stats.add_value(EquipStat::Id::MDEF, equip.get_nmdef());
+					stats.add_value(EquipStat::Id::ACC, equip.get_nacc());
+					stats.add_value(EquipStat::Id::AVOID, equip.get_navoid());
+					stats.add_value(EquipStat::Id::HANDS, equip.get_nhands());
+					stats.add_value(EquipStat::Id::SPEED, equip.get_nspeed());
+					stats.add_value(EquipStat::Id::JUMP, equip.get_njump());
+					stats.add_bossdmg(equip.get_nbossDamage() / 100.0f);
+					stats.add_ignoredef(equip.get_nignorePDR() / 100.0f);
+					stats.add_damagepercent(equip.get_ntotalDamage() / 100.0f);
+				}
 			}
 		}
 
