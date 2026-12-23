@@ -328,6 +328,12 @@ namespace ms
 
 	void Animation::draw(const DrawArgument& args, float alpha) const
 	{
+		// [2026-12-15 闪退修复] 空帧 Animation（WZ 节点缺失/0帧）不得进入绘制：
+		// 否则下方 frames[interframe] 越界 → Texture 野指针 → 0xc0000005。
+		// 正常动画 frames 非空，行为完全不变（零回归）。
+		if (frames.empty() || frame.get(alpha) < 0 || static_cast<size_t>(frame.get(alpha)) >= frames.size())
+			return;
+
 		int16_t interframe = frame.get(alpha);
 		float interopc = opacity.get(alpha) / 255;
 		float interscale = xyscale.get(alpha) / 100;
@@ -353,6 +359,12 @@ namespace ms
 
 	bool Animation::update(uint16_t timestep, bool loop)
 	{
+		// [2026-12-15 闪退修复] 0帧动画/帧下标越界无内容可推进，直接判完成。
+		// 黑暗之矛(400011004)真机闪退 = Animation::update+0x44 (Animation.cpp:362)
+		// 访问空帧动画的野指针；此处提前返回可根止该崩溃，正常动画零回归。
+		if (frames.empty() || frame.get() < 0 || static_cast<size_t>(frame.get()) >= frames.size())
+			return true;
+
 		// oneshot 冻结哨兵：settled 或 0xFFFF 已到达 → 不再推进。
 		if (settled || delay == 0xFFFF)
 			return true;
@@ -612,6 +624,14 @@ namespace ms
 
 	const Frame& Animation::get_frame() const
 	{
+		// [2026-12-15 闪退修复] 边界守卫：frame 下标越界/空帧时返回静态安全帧
+		// （delay=1 非零避免 opcstep 除零，opacities/scales=0 无视觉变化），
+		// 取代 frames[frame.get()] 的未定义行为。get_dimensions_at/get_origin_at
+		// 等按索引只读接口已有各自边界处理，不受影响。
+		static const Frame safe_empty_frame = Frame();
+		int16_t idx = frame.get();
+		if (frames.empty() || idx < 0 || static_cast<size_t>(idx) >= frames.size())
+			return safe_empty_frame;
 		return frames[frame.get()];
 	}
 

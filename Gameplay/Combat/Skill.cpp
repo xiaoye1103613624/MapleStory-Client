@@ -20,10 +20,13 @@
 #include "../../Character/SkillId.h"
 #include "../../Character/Player.h"
 #include "../../Data/SkillData.h"
+#include "../../Graphics/Animation.h"   // 方案B：effect3/effect4 大帧尺寸探测
+#include "../../Constants.h"            // 方案B：多分辨率视口 get_viewwidth/get_viewheight
 #include "../../IO/UITypes/VCoreState.h"
 #include "../../Util/Misc.h"
 #include "../../Util/Randomizer.h"
 #include "../../Configuration.h"
+#include "../../Util/DiagTrace.h"   // 6转特效 fit 分流真机诊断
 #include <algorithm>
 #include <cstring>   // std::strcmp：extra_nodes 循环内 screen 分支识别
 
@@ -277,10 +280,48 @@ namespace ms
 					continue;
 
 				// [2026-12-07] effect3/effect4 从1起帧，无 ["0"]，ExtraNodeUseEffect 取第0帧会空。
-				// 走 VSkillUseEffect(整LIST动画)，与 screen 一样在选帧前分流。
+				// [2026-12-15 方案B] 高版本 effect3/effect4 大帧（如 1341502 effect3 1168×808、
+				// effect4 876×516，源端无 origin）= 场地技屏幕空间演出，IDA 282 sub_1433BA3F0
+				// 证实走独立 FieldSkill 播放器按视口定位；本端旧走 VSkillUseEffect 角色脚底锚点
+				// → 大帧左上角贴脚点铺向右下 = 真机"右下角1/4屏漩涡"。按最大帧尺寸分流：
+				//   - 大帧（宽>视口半宽 或 高>=视口高）→ ScreenFxLayer fit 模式，多分辨率居中缩放；
+				//   - 小帧（如 1311001 158×72 / 5111006 77×150）保持 VSkillUseEffect 角色锚点，零回归。
 				if (std::strcmp(node_name, "effect3") == 0 || std::strcmp(node_name, "effect4") == 0)
 				{
-					composite->add(std::make_unique<VSkillUseEffect>(skillid, node_name));
+					// CANVAS 尺寸经 nl::node(bitmap) → Texture::get_dimensions 读取，
+					// 用临时 Animation 的按索引只读接口（技能构造期一次性，零播放副作用）。
+					Animation probe(extra);
+					int16_t max_w = 0, max_h = 0;
+					for (size_t i = 0; i < probe.get_frame_count(); ++i)
+					{
+						Point<int16_t> dim = probe.get_dimensions_at(i);
+						if (dim.x() > max_w) max_w = dim.x();
+						if (dim.y() > max_h) max_h = dim.y();
+					}
+					int16_t vw = Constants::Constants::get().get_viewwidth();
+					int16_t vh = Constants::Constants::get().get_viewheight();
+					// [2026-12-15 实测补强] 真机录屏(21-41)仍见"黑暗契约"(1341502)右下角大漩涡，
+					// 说明技能构造期 probe 读尺寸可能为 0（bitmap 未就绪），尺寸判定漏触发。
+					// 白名单 = orange-wz 逐帧实证的无origin大帧技能（1341502 effect3 1168×808、
+					// effect4 876×516；3241502 effect3 560×268），强制走屏幕空间 fit，不依赖探测。
+					bool known_large = (skillid == 1341502 || skillid == 3241502);
+					bool is_field_large = known_large || (max_w > vw / 2) || (max_h >= vh);
+					if (is_field_large)
+					{
+						composite->add(std::make_unique<ScreenUseEffect>(extra, /*fit*/true));
+						LOG(LOG_INFO, "[Skill] " << node_name << " -> ScreenFxLayer(fit) skillid=" << skillid
+							<< " max=" << max_w << "x" << max_h << " view=" << vw << "x" << vh);
+						// 真机诊断：确认该节点是否真的走了 fit（Release 下 LOG no-op）
+						if (skillid == 1341502 || skillid == 3241502)
+								+ " FIT max=" + std::to_string(max_w) + "x" + std::to_string(max_h)
+								+ " probe=" + std::to_string(probe.get_frame_count()));
+					}
+					else
+					{
+						composite->add(std::make_unique<VSkillUseEffect>(skillid, node_name));
+						if (skillid == 1341502 || skillid == 3241502)
+								+ " ANCHOR max=" + std::to_string(max_w) + "x" + std::to_string(max_h));
+					}
 					++added;
 					continue;
 				}
@@ -292,9 +333,24 @@ namespace ms
 				// 其余 6 类节点维持原 ExtraNodeUseEffect 路径，一行未改，零回归面。
 				if (std::strcmp(node_name, "screen") == 0)
 				{
-					composite->add(std::make_unique<ScreenUseEffect>(extra));
+					// [2026-12-15 全屏技能动画普查] screen 大帧（如 12121052 1532×1100、
+					// 400021002 1868×1736、400051021 1368×768）在 800×600 design 基准下会溢出。
+					// 用 Texture 逐帧读真实尺寸（不依赖 Animation 构造期探测，避免读0），
+					// 大帧(>800×600)走 fit 自适应视口，小帧/1×1占位帧保持原 design 基准零回归。
+					int16_t sw = 0, sh = 0;
+					for (auto sf : extra)
+					{
+						if (sf.data_type() != nl::node::type::bitmap) continue;
+						Texture st(sf);
+						Point<int16_t> sd = st.get_dimensions();
+						if (sd.x() > sw) sw = sd.x();
+						if (sd.y() > sh) sh = sd.y();
+					}
+					bool screen_large = (sw > 800) || (sh > 600);
+					composite->add(std::make_unique<ScreenUseEffect>(extra, /*fit*/screen_large));
 					++added;
-					LOG(LOG_INFO, "[Skill] screen -> ScreenUseEffect (fullscreen) skillid=" << skillid);
+					LOG(LOG_INFO, "[Skill] screen -> ScreenUseEffect skillid=" << skillid
+						<< " max=" << sw << "x" << sh << " fit=" << (int)screen_large);
 					continue;
 				}
 

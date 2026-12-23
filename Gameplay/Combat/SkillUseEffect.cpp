@@ -42,7 +42,8 @@ namespace ms
 	// screen 全屏演出触发类（PLAN §5.4）：构造期只缓存节点，apply 期查画面开关
 	// 后交 ScreenFxLayer。构造函数不动 Animation（避免技能对象构造期重解码大图），
 	// 真正 plays 发生在 apply（施放瞬间），与原生 useeffect 时机一致。
-	ScreenUseEffect::ScreenUseEffect(nl::node src) : screen_node(src) {}
+	ScreenUseEffect::ScreenUseEffect(nl::node src, bool fit_to_viewport)
+		: screen_node(src), fit(fit_to_viewport) {}
 
 	void ScreenUseEffect::apply(Char&) const
 	{
@@ -51,8 +52,8 @@ namespace ms
 		if (!Setting<SysOptSkillEffects>::get().load())
 			return;
 
-		LOG(LOG_INFO, "[ScreenUseEffect] apply: dispatch full screen clip");
-		ScreenFxLayer::get().play(screen_node);
+		LOG(LOG_INFO, "[ScreenUseEffect] apply: dispatch full screen clip fit=" << (int)fit);
+		ScreenFxLayer::get().play(screen_node, fit);
 	}
 
 	void CompositeUseEffect::add(std::unique_ptr<SkillUseEffect> e)

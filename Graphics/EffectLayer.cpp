@@ -42,18 +42,6 @@ namespace ms
 		}
 	}
 
-	size_t EffectLayer::count() const
-	{
-		size_t total = 0;
-
-		for (const auto& layer : effects)
-			total += layer.second.size();
-		total += falls.size();
-		total += offsets.size();
-
-		return total;
-	}
-
 	void EffectLayer::drawbelow(Point<int16_t> position, float alpha) const
 	{
 		for (auto iter = effects.begin(); iter != effects.upper_bound(-1); ++iter)
@@ -83,19 +71,28 @@ namespace ms
 		for (auto& effectlist : effects)
 		{
 			effectlist.second.remove_if(
-				[](Effect& effect)
+				[this](Effect& effect)
 				{
-					return effect.update();
+					if (!effect.update())
+						return false;
+					--cached_count;
+					return true;
 				}
 			);
 		}
-		falls.remove_if([movement](FallEffect& fall)
+		falls.remove_if([this, movement](FallEffect& fall)
 		{
-			return fall.update(movement);
+			if (!fall.update(movement))
+				return false;
+			--cached_count;
+			return true;
 		});
-		offsets.remove_if([](OffsetEffect& off)
+		offsets.remove_if([this](OffsetEffect& off)
 		{
-			return off.update();
+			if (!off.update())
+				return false;
+			--cached_count;
+			return true;
 		});
 	}
 
@@ -105,6 +102,7 @@ namespace ms
 			return;
 
 		effects[z].emplace_back(animation, args, speed, delay_ms);
+		++cached_count;
 	}
 
 	void EffectLayer::add_fall(const Animation& animation, Point<int16_t> start_offset,
@@ -117,6 +115,7 @@ namespace ms
 			duration_ms = 1;
 		falls.emplace_back(animation, start_offset, fall_delta, delay_ms,
 			duration_ms, flip, z, follow, false, angle);
+		++cached_count;
 	}
 
 	void EffectLayer::add_particle(const Animation& animation, Point<int16_t> start_offset,
@@ -130,6 +129,7 @@ namespace ms
 		// 粒子 = mirror 的 FallEffect（MinMS EffectLayer.cpp:131-151，delay=0）。
 		falls.emplace_back(animation, start_offset, fall_delta, 0,
 			life_ms, flip, z, follow, true, angle);
+		++cached_count;
 	}
 
 	void EffectLayer::add_offset(const Animation& animation, Point<int16_t> offset,
@@ -138,6 +138,7 @@ namespace ms
 		if (count() >= effect_cap())
 			return;
 		offsets.emplace_back(animation, offset, delay_ms, flip);
+		++cached_count;
 	}
 
 	void EffectLayer::add(const Animation& animation, const DrawArgument& args, int8_t z)

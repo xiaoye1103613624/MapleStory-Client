@@ -192,10 +192,11 @@ namespace ms
 	class ScreenUseEffect : public SkillUseEffect
 	{
 	public:
-		ScreenUseEffect(nl::node screen_node);
+		ScreenUseEffect(nl::node screen_node, bool fit_to_viewport = false);
 		void apply(Char& target) const override;
 	private:
 		nl::node screen_node;
+		bool fit;  // 大帧自适应视口（多分辨率全屏），见 ScreenFxLayer::play
 	};
 
 	// 一次施放需要同时播多个额外节点（如 14121004 的 prepare+keydown+tile）。

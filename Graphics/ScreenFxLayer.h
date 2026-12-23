@@ -52,7 +52,10 @@ namespace ms
 	public:
 		// 从 screen LIST 节点构造整段 Animation（48 帧，含 1×1 透明占位帧，不过滤）。
 		// 节点为空/非法时入队 no-op；并发上限 MAX_CLIPS 个，超出丢弃新增，老 clip 播完不打断。
-		void play(nl::node screen_node);
+		// fit_to_viewport=true（高版本大帧如 1341502 effect3 1168×808）：按该段最大帧尺寸
+		// 自适应缩放到视口，保证任意分辨率下整段演出居中且不溢出（多分辨率全屏技能）。
+		// 默认 false = 旧 design 800×600 等比基准（400011027 等既有 screen，零回归）。
+		void play(nl::node screen_node, bool fit_to_viewport = false);
 
 		// 逐帧推进（TIMESTEP 粒度），播完自动移除（仿 EffectLayer.cpp:81-100）。
 		void update();
@@ -71,6 +74,19 @@ namespace ms
 		{
 			Animation animation;
 			int8_t z = 0;
+			bool fit = false;            // 大帧自适应视口（多分辨率全屏）
+			int16_t max_w = 0;           // 段内最大帧宽（fit 模式下算 scale 用）
+			int16_t max_h = 0;           // 段内最大帧高
+			// [2026-12-15 右下角根因] 部分高版本大帧(如1341502 effect3)无 origin(0,0)，
+			// DrawArgument(get_rectangle)=pos-origin 会把帧左上角放视口中心→向右下铺满。
+			// 对这类帧补偿 (max_w/2,max_h/2)，使帧中心对齐视口中心；有 origin 的帧保持 0。
+			// [2026-12-15 中心点修正] 首有效帧的 origin/dim：draw 时按
+			// pos = origin - dim/2 + viewport/(2*scale) 精确定位帧中心到视口中心。
+			// 有origin帧(如400011027 origin=342)与无origin帧(1341502 effect3)统一适用。
+			Point<int16_t> ref_origin;
+			int16_t ref_w = 0;
+			int16_t ref_h = 0;
+			bool ref_set = false;
 		};
 
 		// 并发上限：PLAN §5.6 建议 ≤4，独立于 EffectLayer::effect_cap()（不被画质滑条误杀）。

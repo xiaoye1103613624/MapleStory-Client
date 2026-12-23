@@ -178,6 +178,9 @@ namespace ms
 		std::list<OffsetEffect> offsets;
 
 		// 同屏已排队特效的总条数（各 z 层相加），供「画质调整」的密度上限判断。
-		size_t count() const;
+		// 2026-12-16：增量维护，add 时 ++、update 删除时 --，把每次 add 的
+		// O(总条数) 全表重扫降为 O(1)——同屏特效爆发时消除 O(K×N) 尖峰。
+		size_t cached_count = 0;
+		size_t count() const { return cached_count; }
 	};
 }

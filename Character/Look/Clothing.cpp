@@ -219,10 +219,14 @@ namespace ms
 				if (z == Clothing::Layer::CHARACTER_START && parent == "navel")
 					shift = drawinfo.get_body_position(stance, frame) - parentpos;
 
-				auto& tex = stances[stance][z].emplace(frame, partnode)->second;
-				// ColorPrism: register this frame's bitmap -> itemId so draw-time tint routing
-				// can find this character's HSL without baking colour into the shared Clothing.
-				TintContext::get().register_bitmap(tex.get_bitmap_id(), itemid);
+					auto& tex = stances[stance][z].emplace(frame, partnode)->second;
+					// ColorPrism: register this frame's bitmap -> tintKey. `effect*` children are
+					// the item's independent effect layer (key itemId + 10M); every other part is
+					// the item body (key itemId). Drawn bitmap ids are unique so the two layers
+					// never collide even on the shared Clothing cache.
+					const int32_t tint_key = (part.rfind("effect", 0) == 0)
+						? itemid + 10000000 : itemid;
+					TintContext::get().register_bitmap(tex.get_bitmap_id(), tint_key);
 				tex.shift(shift);
 				}
 			}
