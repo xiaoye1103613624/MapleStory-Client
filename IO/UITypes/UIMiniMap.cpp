@@ -24,6 +24,7 @@
 
 #include "../UI.h"
 #include "../KeyAction.h"   // M 键循环：KeyAction::Id::MINIMAP 由 UIStateGame 转发进来
+#include "../../Net/Packets/MessagingPackets.h"   // r766: MiniMap S/T 取 WorldMap 选中 mapid 传送
 
 #include "../Components/AreaButton.h"
 #include "../Components/MapleButton.h"
