@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <mutex>
 #include <unordered_map>
 
@@ -34,6 +35,22 @@ namespace ms
 				return hue == o.hue && chroma == o.chroma && bright == o.bright;
 			}
 		};
+
+		// Wire float/slider -> signed TintCache::HSL, shared by the 0x184 receiver and UIColorPrism.
+		// `hue` is degrees in [-180,180] from the float wire; negative means absolute -(deg+1).
+		static HSL from_wire(float hue, float sat, float light)
+		{
+			HSL hsl;
+			const int32_t deg = static_cast<int32_t>(std::lround(hue));
+			hsl.hue = static_cast<int16_t>(deg < -359 ? -360 : (deg > 359 ? 359 : deg));
+			auto to100 = [](float v) -> int8_t {
+				int r = static_cast<int>(std::lround(v * 100.0f));
+				return static_cast<int8_t>(r < -100 ? -100 : (r > 100 ? 100 : r));
+			};
+			hsl.chroma = to100(sat);
+			hsl.bright = to100(light);
+			return hsl;
+		}
 
 		static TintCache& get();
 

@@ -3690,38 +3690,26 @@ namespace ms
 		entries.reserve(static_cast<size_t>(count));
 		for (int32_t i = 0; i < count; ++i)
 		{
-			if (recv.available() < 4 + 4 + 4 + 4) break;  // itemId + 3× float bits
+			if (recv.available() < 4 * 4) break;  // tintKey + signed int hue/chroma/bright
 			UIColorPrism::DyeEntry e;
 			e.item_id = recv.read_int();
-			const int32_t hb = recv.read_int();
-			const int32_t sb = recv.read_int();
-			const int32_t lb = recv.read_int();
-			std::memcpy(&e.hue, &hb, sizeof(e.hue));
-			std::memcpy(&e.sat, &sb, sizeof(e.sat));
-			std::memcpy(&e.light, &lb, sizeof(e.light));
+			e.hue = recv.read_int();
+			e.chroma = recv.read_int();
+			e.bright = recv.read_int();
 			entries.push_back(e);
 		}
 		// 尾段保护：包体读净，避免残留字节污染下一包（正常路径已读空）。
 		while (recv.available()) recv.skip_byte();
 
-		// 协议浮点 → 既有渲染引擎 TintCache::HSL，让预览/地图立即显示染色。
-		// hue 折进 [0,360) 走「正旋转」语义（TintCache 负值代表绝对色相，不适用本包）。
+		// 协议浮点 → 有符号 TintCache::HSL（正旋转 / 负绝对 -1 序列化），
+		// key 即 tintKey：itemId / itemId+10M / 1,2,3 / skillId+30M。
 		const int32_t own_oid = Stage::get().get_player().get_oid();
 		std::unordered_map<int32_t, TintCache::HSL> hsl_map;
 		for (const auto& e : entries)
-		{
-			TintCache::HSL hsl;
-			int32_t deg = static_cast<int32_t>(std::lround(e.hue)) % 360;
-			if (deg < 0) deg += 360;
-			hsl.hue = static_cast<int16_t>(deg);
-			auto to100 = [](float v) -> int8_t {
-				int r = static_cast<int>(std::lround(v * 100.0f));
-				return static_cast<int8_t>(r < -100 ? -100 : (r > 100 ? 100 : r));
-			};
-			hsl.chroma = to100(e.sat);
-			hsl.bright = to100(e.light);
-			hsl_map.emplace(e.item_id, hsl);
-		}
+			hsl_map.emplace(e.item_id, TintCache::HSL{
+				static_cast<int16_t>(e.hue),
+				static_cast<int8_t>(e.chroma),
+				static_cast<int8_t>(e.bright) });
 
 		if (resp == 1)
 		{
