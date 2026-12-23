@@ -379,24 +379,40 @@ namespace ms
 			return real_id;
 		};
 
+		// 2026-12-13：六戒按 wire 槽号落位。RING1..6 非连续(12/13/15/16/52/53)，
+		// 用 is_ring 白名单，不用连续区间（否则误伤 PENDANT/MEDAL/BELT 17..51）。
+		const EquipSlot::Id eslot = EquipSlot::by_id(slot);
+		const bool is_ring = EquipSlot::is_ring(eslot);
+
 		if (!pet_bp && slot > 0 && slot < 100)
 		{
 			if (int32_t cash_itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot + 100))
 			{
 				const int32_t visual = visual_item_id(static_cast<int16_t>(slot + 100), cash_itemid);
 				// 2026-12-06: cash戒指按slot落位（与普通戒指对称），避免多枚塌进RING1。
-				const EquipSlot::Id eslot = EquipSlot::by_id(slot);
-				if (eslot >= EquipSlot::Id::RING1 && eslot <= EquipSlot::Id::RING4)
+				if (is_ring)
 					look.add_equip_at(visual, eslot);
 				else
 					look.add_equip(visual);
+				// 2026-12-13：名片戒穿/卸动态刷新名牌。
+				refresh_ring_name_tag();
 				return;
 			}
 		}
 		if (int32_t itemid = inventory.get_item_id(InventoryType::Id::EQUIPPED, slot))
-			look.add_equip(visual_item_id(slot, itemid));
+		{
+			// 2026-12-13 #2：普通戒指也按 wire 槽号落位，与 cash 分支对齐
+			// （旧 walk add_equip → EquipData 把所有 Ri 映射 RING1，多戒互相覆盖）。
+			if (is_ring)
+				look.add_equip_at(visual_item_id(slot, itemid), eslot);
+			else
+				look.add_equip(visual_item_id(slot, itemid));
+		}
 		else
-			look.remove_equip(EquipSlot::by_id(slot));
+			look.remove_equip(eslot);
+
+		// 2026-12-13：任何装备变动后按当前戒指槽重算名牌样式。
+		refresh_ring_name_tag();
 	}
 
 	void Player::use_item(int32_t itemid)
