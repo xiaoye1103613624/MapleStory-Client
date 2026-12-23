@@ -43,17 +43,20 @@ namespace ms
 			const EquipSlot::Id slot = EquipSlot::from_wire_bodypart(static_cast<int16_t>(masked.first));
 			if (slot == EquipSlot::Id::NONE) continue;
 			// 2026-12-06: cash多戒指也按wire槽号落位（与普通戒指对称），避免塌进RING1。
-			if (slot >= EquipSlot::Id::RING1 && slot <= EquipSlot::Id::RING4)
+			// 2026-12-13: 扩至 RING5/6，用 is_ring 白名单（枚举非连续）。
+			if (EquipSlot::is_ring(slot))
 				add_equip_at(masked.second, slot);
 			else
 				add_equip(masked.second);
 		}
-		// 2026-12-06：按wire槽号落位，多戒指各归RING1..4，
+		// 2026-12-06：按wire槽号落位，多戒指各归其位，
 		// 不再全部塌进RING1互相覆盖（char_ring_style需遍历多戒位）。
+		// 2026-12-13: RING5/6 也落各自槽，属性本来就走 EQUIPPED map 不受影响，
+		// 外观容器归位后 char_ring_style 遍历 6 槽才完整。
 		for (auto& equip : entry.equips)
 		{
 			const EquipSlot::Id slot = EquipSlot::from_wire_bodypart(static_cast<int16_t>(equip.first));
-			if (slot >= EquipSlot::Id::RING1 && slot <= EquipSlot::Id::RING4)
+			if (EquipSlot::is_ring(slot))
 				add_equip_at(equip.second, slot);
 			else
 				add_equip(equip.second);

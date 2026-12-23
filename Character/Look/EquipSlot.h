@@ -128,6 +128,15 @@ namespace ms
 
 		Id by_id(size_t id);
 
+		// 2026-12-13 六戒白名单：RING1..6 的枚举值不连续（12/13/15/16/52/53），
+		// 不能用 `slot >= RING1 && slot <= RING6` 判断——那会把 PENDANT/MEDAL/
+		// BELT/PENDANT2(17..51) 误当戒指。所有戒指落位/放行统一走此函数。
+		constexpr bool is_ring(Id slot)
+		{
+			return slot == Id::RING1 || slot == Id::RING2 || slot == Id::RING3
+				|| slot == Id::RING4 || slot == Id::RING5 || slot == Id::RING6;
+		}
+
 		// 逻辑槽位 → wire BodyPart 绝对值（穿戴包发送 -value）。
 		// 枚举值与 wire 对齐后这是恒等映射；保留函数的意义是：
 		//   1) 让 NONE / BOOK / TOP_DEFAULT / BOTTOM_DEFAULT 显式返回 0（不上线）；

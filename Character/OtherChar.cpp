@@ -98,6 +98,9 @@ namespace ms
 	{
 		look = newlook;
 
+		// 2026-12-13：旁观者换装后同步重算名片戒名牌（与玩家自己 change_equip 同款）。
+		refresh_ring_name_tag();
+
 		uint8_t laststate = lastmove.newstate;
 		set_state(laststate);
 	}
