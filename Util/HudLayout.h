@@ -115,6 +115,16 @@ namespace ms
 			return HUD_DESIGN_W;
 		}
 
+		// 快捷键窗相对底栏的 y 偏移（2026-12-15 用户裁决）。
+		// 规则：默认贴底放信息栏右侧（083 原生，-8）；只有当该档 QS 面板在右侧
+		// 放不下（窄屏降级 QS08，会挤进 800 网格压住功能钮）时，才上移到信息栏
+		// 上方接壤（面板高 80，position.y=VHEIGHT-71 → y=-80 时底边贴信息栏上沿）。
+		// is_qs_wide 既决定面板宽度选型，也决定右侧是否放得下，判定同源。
+		inline int16_t qs_y_in_group(int16_t view_w, bool slots32)
+		{
+			return is_qs_wide(view_w, slots32) ? -8 : -80;
+		}
+
 		// 按钮簇绝对 x = hud_center_x + qs 左缘 - group_gap（与 StatusBar / 气球同源）。
 		inline int16_t classic_group_x(int16_t view_w, bool slots32)
 		{

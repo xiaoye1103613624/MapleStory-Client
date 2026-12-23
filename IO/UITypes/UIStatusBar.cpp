@@ -285,7 +285,7 @@ namespace ms
 
 		quickslot_pos = Point<int16_t>(
 			HudLayout::qs_x_in_group(VWIDTH, slots32),
-			-8);
+			HudLayout::qs_y_in_group(VWIDTH, slots32));
 		const int16_t group_x = static_cast<int16_t>(
 			quickslot_pos.x() - HudLayout::qs_group_gap(VWIDTH));
 
@@ -2297,10 +2297,12 @@ namespace ms
 		classic_content_w = content_w;
 		classic_content_cx = hud_cx;
 
-		// QS 组内 x：宽屏 = 800（或紧视口 vw-qs_w）；窄屏 = grid-qs08。y=-8 见历史截图取证。
+		// QS 组内 x：宽屏 = 800（或紧视口 vw-qs_w）；窄屏 = grid-qs08。
+		// y 2026-12-15 改 HudLayout::qs_y_in_group：宽屏 QS26/32 右侧放得下 → 贴底(-8)，
+		// 窄屏降级 QS08 右侧放不下 → 上移到信息栏上方(-80)，避免压住功能钮。
 		quickslot_pos = Point<int16_t>(
 			HudLayout::qs_x_in_group(VWIDTH, slots32),
-			-8
+			HudLayout::qs_y_in_group(VWIDTH, slots32)
 		);
 		const int16_t group_x = static_cast<int16_t>(
 			quickslot_pos.x() - HudLayout::qs_group_gap(VWIDTH));
