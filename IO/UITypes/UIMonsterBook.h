@@ -91,6 +91,11 @@ namespace ms
 		// card_suffix(cardid%10000) → Mob.img / MonsterBook.img 的 mobId；0=未命中
 		static int32_t mob_id_for_card(int16_t card_suffix);
 		static std::string mob_name_of(int32_t mob_id);
+		// 2026-12-22：083 sub_865782 铁证——类别>1 显示 MOBINFO 真值 HP/MP("HP : %s")，
+		// 类别<=1 才回落 "???"。本端协议无 HP/MP 字段，改从本地 Mob/<id>.img/info 静态读
+		// maxHP/maxMP/level（Mob.cpp:43/52 同数据源）。返回 false=无数据，调用方回落 ???。
+		struct MobBookStats { int32_t level = 0; int32_t maxhp = 0; int32_t maxmp = 0; };
+		static MobBookStats mob_book_stats(int32_t mob_id);
 		// P3：Angel LoadCard @0x6848a6 — category=(itemId-2380000)/1000 ≡ card_suffix/1000，钳到 0..8。
 		static int16_t note_category_of(int16_t card_suffix);
 
@@ -133,6 +138,8 @@ namespace ms
 		static constexpr int16_t NOTE_COUNT = 9;
 		static constexpr int16_t INFOTAB_COUNT = 4;
 
+		// 2026-12-22 蓝军 B0-2：ORG_X 已吸收进 position（ctor center_if_position_unset 之后
+		// position.shift(ORG_X, ORG_Y)），故 org==position，所有 083 立即数直接相对 backgrnd。
 		// 2026-12-14：右键封面菜单（ContextMenu）三切片 + 两按钮，按 WZ 拼板。
 		// 尺寸取 orange-wz 实测：t 80x19 / c 77x13 / s 77x7；按钮 4 态。
 		// ⚠️坐标非 IDA 铁证：怪物手册专用 BtRegister/BtRelease 字符串在 Angel/BeiDou
@@ -177,15 +184,22 @@ namespace ms
 		int16_t selected_card_id = 0;
 		int16_t active_note = -1;				// 便签筛选（-1 = 全部）
 		int16_t active_infotab = 0;
+		// 2026-12-23 按 083 sub_866C2C(+910/+909) + sub_865782(20px 行距) + sub_863C49(case2/3)
+		// 实现右页内容列表全量与游标翻页。旧实现硬截 4/3 条且无翻页，属未实现。
+		std::vector<std::string> right_list;	// 当前 tab2(掉落)/tab3(地图) 的条目文本行
+		int32_t right_list_offset = 0;			// 条目游标（对应 083 *(this+365)）
+		static constexpr int32_t RIGHT_LIST_ROWS = 10;	// 右页内容区可见行数（20px 行距 × 10 = 200px）
+		static constexpr int32_t MAX_REWARD_LINES = 80;	// sub_866C2C v123==80 break
+		static constexpr int32_t MAX_MAP_LINES = 20;	// sub_866C2C while(v122<20)
 		// 2026-12-14：删除 note_checked 死代码（原 UpdateCheckList 有卡标记：恒赋值 true、
 		// 全代码无读取点）。原生"无卡签禁用/有新卡亮"(sub_95FDB4+UpdateCheckList@0x867BE6)
 		// 依赖新卡未读表 ZMap，本端协议无该数据通道，显式预留；按钮恒可点、selected 态由
 		// draw 覆盖帧表达。new_n/new_s 素材保留待真机/新卡通道就绪再接。
 
-		Text header;			// 原生控件 2005 (49,30) 120x15
 		// 2026-12-01：原生控件2005实为 CCtrlEdit 搜索框(IDA 0x8629cc)，不是静态Text。
 		Textfield search_field;
-		Text info_line[6];
+		// 2026-12-22 蓝军 A3：info_line[0]=怪名、[1]=HP、[2]=MP，[3..5] 从未读写，缩为 3。
+		Text info_line[3];
 		// 基本情报页数值列：infoPage.png 已印死 5 个原生标签，数值按 Angel
 		// DrawTextA nTop=5/56/89/108/146（canvas 相对，右对齐 nLeft=140-w）
 		// 填在标签右侧同一行。独立 RIGHT 对齐 Text，避免与卡片页 info_line 混用。

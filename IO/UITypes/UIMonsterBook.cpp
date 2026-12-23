@@ -96,6 +96,30 @@ namespace ms
 		return {};
 	}
 
+	UIMonsterBook::MobBookStats UIMonsterBook::mob_book_stats(int32_t mob_id)
+	{
+		MobBookStats st;
+#ifdef USE_NX
+		if (mob_id <= 0)
+			return st;
+		const std::string strid = ms::string_format::extend_id(mob_id, 7);
+		nl::node info = ms::entity::node("Mob", strid + ".img")["info"];
+		if (info)
+		{
+			// 与 Mob.cpp:43/52 同数据源：info/level、info/maxHP；maxMP 部分版本缺失→0。
+			st.level = static_cast<int32_t>(info["level"].get_integer());
+			st.maxhp = static_cast<int32_t>(info["maxHP"].get_integer());
+			st.maxmp = static_cast<int32_t>(info["maxMP"].get_integer());
+			if (st.level < 0) st.level = 0;
+			if (st.maxhp < 0) st.maxhp = 0;
+			if (st.maxmp < 0) st.maxmp = 0;
+		}
+#else
+		(void)mob_id;
+#endif
+		return st;
+	}
+
 	// 布局基点：backgrnd(475x349) 在窗内的落点。原生帧里 LeftTab 探出底图
 	// 左沿 7px、RightTab 探出右沿 ~27px（怪物手册.png 模板匹配 rel=(-7,131+) /
 	// (450,30+)），故窗原点给底图留 (10,0) 左边距、窗宽 516。
@@ -103,10 +127,11 @@ namespace ms
 	static constexpr int16_t ORG_Y = 0;
 
 	UIMonsterBook::UIMonsterBook() :
-		header(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, ""),
-		// 2026-12-01：搜索框（原生 CCtrlEdit @49,30 120x15，加 ORG_X 偏移）。
+		// 2026-12-22 蓝军 B0-1/B0-2 收口：083 全部立即数相对 backgrnd 原点
+		// （r27-oracle MonsterBook.json 全部 agree≈1.0）。本端把 ORG_X 吸收进
+		// position 后，搜索框/按钮/页签/覆盖帧统一用 083 立即数，不再各自 +ORG_X。
 		search_field(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK,
-			Rectangle<int16_t>(49 + 10, 30, 49 + 10 + 120, 30 + 16), 24),
+			Rectangle<int16_t>(49, 30, 49 + 120, 30 + 16), 24),
 		page_label(Text::Font::A11M, Text::Alignment::CENTER, Color::Name::BLACK, ""),
 		status_line(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::EMPEROR, ""),
 		// 2026-12-13：右页 tab 内容，maxwidth=196 自动换行（对齐原生 220px 故事板）
@@ -120,7 +145,7 @@ namespace ms
 		// 放大镜钮（中心 y≈槽中央）不在一条水平线——真机反馈"搜索框与右边组件不齐"。
 		search_field.center_text_vertically(16);
 
-		for (uint8_t i = 0; i < 6; ++i)
+		for (uint8_t i = 0; i < 3; ++i)
 			info_line[i] = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, "");
 
 		// 基本情报页数值列：RIGHT 对齐，填在 infoPage 印死标签右侧。
@@ -154,14 +179,14 @@ namespace ms
 				cell_icon.push_back(Texture(root["icon"][i]));	// 卡片占位 22x27
 		}
 
-		// 按钮：id 沿用 Angel sub_86256D 立即数；搜索/翻页落左页（卡片格下方）。
-		const Point<int16_t> BtClose_pos(429, 8);
-		const Point<int16_t> BtSearch_pos(175, 29);
-		const Point<int16_t> arrow_prev_card(48, 285);
-		const Point<int16_t> arrow_next_card(185, 285);
+		// 按钮：id 沿用 Angel sub_86256D 立即数（相对底图），全部加 ORG_X 统一坐标系。
+		const Point<int16_t> BtClose_pos(ORG_X + 429, 8);
+		const Point<int16_t> BtSearch_pos(ORG_X + 175, 29);
+		const Point<int16_t> arrow_prev_card(ORG_X + 48, 285);
+		const Point<int16_t> arrow_next_card(ORG_X + 185, 285);
 		// 右页翻页箭头（Angel 仍建；卡片页主翻页用左组）
-		const Point<int16_t> arrow_prev_page(270, 285);
-		const Point<int16_t> arrow_next_page(407, 285);
+		const Point<int16_t> arrow_prev_page(ORG_X + 270, 285);
+		const Point<int16_t> arrow_next_page(ORG_X + 407, 285);
 
 		if (UiAssetResolve::usable(root["BtClose"]))
 			try_maple_btn(buttons, Buttons::BtClose, root["BtClose"], BtClose_pos, "mb BtClose");
@@ -179,7 +204,7 @@ namespace ms
 		// （对齐 RightTab 范式；MapleButton 状态机无 selected 态）。
 		for (int16_t i = 0; i < NOTE_COUNT; ++i)
 		{
-			const Point<int16_t> p(-7, 131 + 20 * i);	// d2_tab_anchor SAD=0.0
+			const Point<int16_t> p(ORG_X - 7, 131 + 20 * i);	// d2_tab_anchor SAD=0.0 + ORG_X
 			if (try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtNote0 + i),
 				root["LeftTab"][i], p, "mb LeftTab"))
 			{
@@ -222,7 +247,7 @@ namespace ms
 		for (int16_t i = 0; i < INFOTAB_COUNT; ++i)
 		{
 			try_maple_btn(buttons, static_cast<uint16_t>(Buttons::BtInfoTab0 + i),
-				root["RightTab"][i], Point<int16_t>(450, 30 + 39 * i), "mb RightTab");
+				root["RightTab"][i], Point<int16_t>(ORG_X + 450, 30 + 39 * i), "mb RightTab");
 			// 2026-12-12：selected 激活帧（66×39）MapleButton 状态机用不到，独立加载，
 			// 由 draw 按 active_infotab 覆盖绘制在当前签上（对齐原生选中的更宽粉色页签）。
 			if (UiAssetResolve::usable(root["RightTab"][i]["selected"]["0"]))
@@ -236,6 +261,9 @@ namespace ms
 		// 写入 Setting<PosMONSTERBOOK>，再次打开时 center_if_position_unset 不再干预。
 		center_if_position_unset(dimension);
 
+		// 2026-12-22 蓝军 B0-2 收口：position 是 UIDragElement 持久化坐标，禁止 shift
+		// （否则每次重开累积 +ORG_X）。改为统一以 org=position+(ORG_X,ORG_Y) 为底图原点，
+		// 所有 083 立即数控件（搜索框/按钮/页签/覆盖帧/菜单）一律加 ORG_X，与底图同系。
 		load_cards();
 		sync_infotab_indicators();	// 右标签初始激活态（默认 tab 0 = 基本情报）
 		// 2026-12-01 修正：原生首页是"汇总信息页"（无选中卡），不自动选中任何卡。
@@ -384,22 +412,33 @@ namespace ms
 				if (it != buttons.end() && it->second)
 					it->second->set_state(st);
 			};
-			// 2026-12-12：按修正后的 id 语义分别判定 enable。
-			// id2001/2002(BtPrevCard/BtNextCard)=翻页 → 看 card_page 边界；
-			// id2003/2004(BtPrevPage/BtNextPage)=选卡 → 看 selected_index 边界（对齐原生 +365）。
+			// 2026-12-23 按 083 sub_863C49：id2001/2002 看 card_page(+364)；
+			// id2003/2004 在 tab2(掉落,+910)/tab3(地图,+909) 下按 right_list 长度
+			// 驱动条目游标(right_list_offset)，其余 tab 按 selected_index(+365) 选卡。
 			set_arrow(Buttons::BtPrevCard, card_page <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
 			set_arrow(Buttons::BtNextCard, card_page >= pc - 1 ? Button::State::DISABLED : Button::State::NORMAL);
-			set_arrow(Buttons::BtPrevPage, selected_index <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
-			set_arrow(Buttons::BtNextPage,
-				selected_index < 0 || selected_index >= static_cast<int32_t>(cards.size()) - 1
-					? Button::State::DISABLED : Button::State::NORMAL);
+			const bool list_mode = (active_infotab == 2 || active_infotab == 3);
+			if (list_mode)
+			{
+				set_arrow(Buttons::BtPrevPage,
+					right_list_offset <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
+				set_arrow(Buttons::BtNextPage,
+					right_list_offset + RIGHT_LIST_ROWS >= static_cast<int32_t>(right_list.size())
+						? Button::State::DISABLED : Button::State::NORMAL);
+			}
+			else
+			{
+				set_arrow(Buttons::BtPrevPage, selected_index <= 0 ? Button::State::DISABLED : Button::State::NORMAL);
+				set_arrow(Buttons::BtNextPage,
+					selected_index < 0 || selected_index >= static_cast<int32_t>(cards.size()) - 1
+						? Button::State::DISABLED : Button::State::NORMAL);
+			}
 		}
 
 		const MonsterBook& mb = Stage::get().get_player().get_monsterbook();
 
-		header.change_text(Locale::format("monsterbook.label_cards", std::to_string(cards.size())));
-
-		for (int i = 0; i < 6; ++i)
+		// 2026-12-22 蓝军 A7：删除 header（只赋值从不 draw，每次 refresh_info 重建 layout）。
+		for (int i = 0; i < 3; ++i)
 		{
 			info_line[i].change_text("");
 			// 从卡片页切回基本情报页时复位配色（卡片页会把 1/2 行染成 HP/MP 色）。
@@ -421,8 +460,10 @@ namespace ms
 				if (c.level >= 2) ++special;
 			}
 
-			// 手册等级：复刻服务端 MonsterBook.calculateLevel 的 collectionExp 公式，
-			// 只是本地现算（手册包不含 bookLevel；读服务端 charInfo 会动公共协议）。
+			// 手册等级：2026-12-23 已与服务端 BeiDou-Server_s9/.../MonsterBook.java:98-113
+			// calculateLevel() 逐字核对一致（collectionExp=normalCard+specialCard,
+			// level=0, expToNextlevel=1; do{level++; expToNextlevel+=level*10;}while(exp>=next)）。
+			// 本地现算（手册包不含 bookLevel；读服务端 charInfo 会动公共协议）。
 			int32_t level = 0;
 			int32_t exp_to_next = 1;
 			do {
@@ -439,6 +480,14 @@ namespace ms
 			stats_value[4].change_text(mb.get_cover() > 0
 				? std::to_string(mb.get_cover() % 10000) : std::string("-"));
 			page_label.change_text(std::to_string(card_page + 1) + "/" + std::to_string(page_count()));
+			// 2026-12-22 蓝军 A4：无选中卡（汇总/统计页）禁用右四签，对齐 083 sub_863C49
+			// 与视频 31.0s 全灰态。
+			for (int16_t i = 0; i < INFOTAB_COUNT; ++i)
+			{
+				auto it = buttons.find(static_cast<uint16_t>(Buttons::BtInfoTab0 + i));
+				if (it != buttons.end() && it->second)
+					it->second->set_state(Button::State::DISABLED);
+			}
 			return;
 		}
 
@@ -448,14 +497,22 @@ namespace ms
 		const int32_t mobid = c.mob_id > 0 ? c.mob_id : mob_id_for_card(c.id);
 		const std::string mname = mob_name_of(mobid);
 
-		// 右页：怪名 + HP/MP。原生卡片页（怪物手册2.png）无论是否收集都固定显示
-		// HP/MP ???（HP 玫红 PINK、MP 蓝 BLUE），本端无 Mob 数值源，恒 ??? 对齐原生。
+		// 右页：怪名 + HP/MP。
+		// 2026-12-22：083 sub_865782 铁证——"HP : %s"/"MP : %s" 从 MOBINFO +906/+907
+		// 显示真值，仅类别<=1 回落 "???"；视频也显示真实 HP/MP。本端从本地
+		// Mob/<id>.img/info 读 maxHP/maxMP/level（协议无该字段），有值显真值、无值回落 ???。
+		// 同时把 Lv 作为 tab_content（tab1 怪物情报）首行（083 类别统计项之一，视频 Episode 页 Lv. : N）。
 		info_line[0].change_text(!mname.empty()
 			? mname
 			: Locale::format("monsterbook.stub_mob", std::to_string(c.id)));
-		info_line[1].change_text("HP : ???");
+		const MobBookStats mst = mob_book_stats(mobid);
+		info_line[1].change_text(mst.maxhp > 0
+			? std::string("HP : ") + std::to_string(mst.maxhp)
+			: std::string("HP : ???"));
 		info_line[1].change_color(Color::Name::PINK);
-		info_line[2].change_text("MP : ???");
+		info_line[2].change_text(mst.maxmp > 0
+			? std::string("MP : ") + std::to_string(mst.maxmp)
+			: std::string("MP : ???"));
 		info_line[2].change_color(Color::Name::BLUE);
 
 #ifdef USE_NX
@@ -473,52 +530,85 @@ namespace ms
 		if (active_infotab == 1 && mbnode)
 		{
 			// tab1「怪物情报」= MOBINFO 故事文本（原生 220px 宽多行，本端 tab_content maxwidth=196 自动换行）。
+			// 2026-12-22：083 LoadMobInfo 的 +908 容器是三行彩色文本 + 描述框（字符串ID 960/961/5624），
+			// 视频 Episode 页显示 Lv./Form/Special Trait。本端协议无这些字段，仅本地 Mob.img/info
+			// 能读到 level；有值时把 Lv 作为首行，其余高版本字段不做想象补齐。
 			nl::node ep = mbnode["episode"];
-			tab_content.change_text(ep ? ep.get_string() : Locale::text("monsterbook.tab_empty"));
+			std::string story = ep ? ep.get_string() : Locale::text("monsterbook.tab_empty");
+			if (mst.level > 0)
+				story = std::string("Lv : ") + std::to_string(mst.level) + "\n" + story;
+			tab_content.change_text(story);
 		}
-		else if (active_infotab == 2 && mbnode)
+		else if (active_infotab == 2 || active_infotab == 3)
 		{
-			std::string drops;
-			int shown = 0;
-			for (const nl::node& r : mbnode["reward"])
+			// 2026-12-23 按 083 sub_866C2C(+910 掉落最多80 / +909 地图最多20)
+			// + sub_865782(20px 行距文本列表) + sub_863C49(case2/3 容器长度控右箭头)
+			// 实现全量列表 + 右页箭头游标翻页，取代旧版硬截 4/3 条。
+			right_list.clear();
+			if (mbnode)
 			{
-				if (shown >= 4) break;
-				if (!drops.empty()) drops += "\n";   // 换行分条，对齐原生逐行列表
-				const int32_t itemid = static_cast<int32_t>(r.get_integer());
-				std::string in = ItemData::get(itemid).get_name();
-				drops += in.empty() ? std::to_string(itemid) : in;
-				++shown;
+				if (active_infotab == 2)
+				{
+					// 083 sub_866C2C v115[3] 循环：道具名(1729) + 掉率(1730)，去重后最多80条。
+					for (const nl::node& r : mbnode["reward"])
+					{
+						if (static_cast<int32_t>(right_list.size()) >= MAX_REWARD_LINES) break;
+						const int32_t itemid = static_cast<int32_t>(r.get_integer());
+						std::string in = ItemData::get(itemid).get_name();
+						right_list.push_back(in.empty() ? std::to_string(itemid) : in);
+					}
+				}
+				else
+				{
+					// 083 sub_866C2C v115[4] 循环：GetMapString，最多20条。
+					for (const nl::node& m : mbnode["map"])
+					{
+						if (static_cast<int32_t>(right_list.size()) >= MAX_MAP_LINES) break;
+						const int32_t mapid = static_cast<int32_t>(m.get_integer());
+						std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
+						right_list.push_back(mn.empty() ? std::to_string(mapid) : mn);
+					}
+				}
 			}
-			tab_content.change_text(drops.empty()
-				? Locale::text("monsterbook.tab_empty")
-				: Locale::format("monsterbook.rewards", drops));
-		}
-		else if (active_infotab == 3 && mbnode)
-		{
-			// tab3「出没地区」= 地图名列表（原生 GetMapString）。
-			std::string maps;
-			int shown = 0;
-			for (const nl::node& m : mbnode["map"])
+			// 游标钳制（对齐 sub_863C49 *(this+365) < count-1 的边界语义）
+			if (right_list_offset < 0) right_list_offset = 0;
+			const int32_t max_off = std::max<int32_t>(0,
+				static_cast<int32_t>(right_list.size()) - RIGHT_LIST_ROWS);
+			if (right_list_offset > max_off) right_list_offset = max_off;
+
+			std::string page_text;
+			for (int32_t i = right_list_offset;
+				i < right_list_offset + RIGHT_LIST_ROWS && i < static_cast<int32_t>(right_list.size()); ++i)
 			{
-				if (shown >= 3) break;
-				if (!maps.empty()) maps += "\n";
-				const int32_t mapid = static_cast<int32_t>(m.get_integer());
-				std::string mn = NxHelper::Map::get_map_info_by_id(mapid).name;
-				maps += mn.empty() ? std::to_string(mapid) : mn;
-				++shown;
+				if (!page_text.empty()) page_text += "\n";
+				page_text += right_list[static_cast<size_t>(i)];
 			}
-			tab_content.change_text(maps.empty()
+			tab_content.change_text(page_text.empty()
 				? Locale::text("monsterbook.tab_empty")
-				: Locale::format("monsterbook.maps", maps));
+				: page_text);
 		}
 		else
 		{
+			right_list.clear();
+			right_list_offset = 0;
 			// tab0「基本情报」= 立绘 + HP/MP 概要，故事文本在 tab1，此处内容区留空。
 			tab_content.change_text("");
 		}
 #endif
 
 		page_label.change_text(std::to_string(card_page + 1) + "/" + std::to_string(page_count()));
+
+		// 2026-12-22 蓝军 A4：083 sub_863C49 vtbl+28 set_enable、视频 31.0s 无选中卡时
+		// 四签全灰禁用。无选中卡时禁用四签（Button::is_active 会拒绝 DISABLED 点击）；
+		// 有选中卡/筛选时恢复 NORMAL。selected 激活帧仍由 draw 按 active_infotab 覆盖。
+		const bool can_select = (selected_index >= 0
+			&& selected_index < static_cast<int32_t>(cards.size()));
+		for (int16_t i = 0; i < INFOTAB_COUNT; ++i)
+		{
+			auto it = buttons.find(static_cast<uint16_t>(Buttons::BtInfoTab0 + i));
+			if (it != buttons.end() && it->second)
+				it->second->set_state(can_select ? Button::State::NORMAL : Button::State::DISABLED);
+		}
 	}
 
 	void UIMonsterBook::select_card_by_index(int32_t index)
@@ -529,65 +619,68 @@ namespace ms
 		selected_index = index;
 		selected_card_id = cards[static_cast<size_t>(index)].id;
 		card_page = index / CARDS_PER_PAGE;
+		right_list_offset = 0;	// 换卡重置右页列表游标（对齐 083 LoadMobInfo 重建容器）
 		refresh_info();
 	}
 
-	// 2026-12-01：搜索（对齐 Angel v83 CMonsterBookMan::GetCard 哈希精确匹配）。
-	// BtSearch/回车 → 读搜索框 → 按怪名匹配当前视图卡片 → 跳转该卡；找不到给提示。
+	// 2026-12-23 按 083 sub_862009 case2000 → sub_867ABD → sub_686368(精确相等)
+	// → sub_86793F(自动切分类/页码/卡位) 实现。删除 highver 子串兜底，以 083 铁证为准。
 	void UIMonsterBook::do_search()
 	{
 		const std::string q = search_field.get_text();
 		if (q.empty())
 			return;
 
-		// 2026-12-14 复查修正①：locale 提示为「输入卡片编号或怪物名」，但旧实现只匹配
-		// 怪名，输入卡片编号（238xxxx 或 suffix）永远"未找到"。补数字编号匹配。
+		auto locate = [this](int32_t global_idx) {
+			const CardEntry& hit = all_cards[static_cast<size_t>(global_idx)];
+			// 083 sub_86793F：切分类(sub_8603DF) + 页码(a3[3]/25 → sub_866AC3) + 页内位(%25 → sub_866B0A)
+			active_note = note_category_of(hit.id);
+			active_infotab = 0;
+			card_page = global_idx / CARDS_PER_PAGE;
+			right_list_offset = 0;
+			apply_note_filter();
+			// apply_note_filter 重建 cards 后，命中卡在分类视图中的位置
+			for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
+			{
+				if (cards[static_cast<size_t>(i)].id == hit.id)
+				{
+					selected_index = i;
+					selected_card_id = hit.id;
+					card_page = i / CARDS_PER_PAGE;
+					break;
+				}
+			}
+			refresh_info();
+			const int32_t mid = hit.mob_id > 0 ? hit.mob_id : mob_id_for_card(hit.id);
+			status_line.change_text(Locale::format("monsterbook.found", mob_name_of(mid)));
+		};
+
+		// 精确匹配怪物名（sub_686368 → sub_474334 ZXString::operator==），遍历全量目录
+		for (int32_t i = 0; i < static_cast<int32_t>(all_cards.size()); ++i)
+		{
+			const CardEntry& entry = all_cards[static_cast<size_t>(i)];
+			const int32_t mid = entry.mob_id > 0 ? entry.mob_id : mob_id_for_card(entry.id);
+			if (mob_name_of(mid) == q)
+			{
+				locate(i);
+				return;
+			}
+		}
+		// 数字编号精确匹配（locale「输入卡片编号或怪物名」）：238xxxx 或 suffix
 		bool all_digits = !q.empty();
 		for (char ch : q)
 			if (ch < '0' || ch > '9') { all_digits = false; break; }
 		if (all_digits)
 		{
 			const int32_t num = std::atoi(q.c_str());
-			// 完整卡片道具 id(238xxxx) → suffix；否则按 suffix 直接匹配。
 			const int32_t suffix = (num / 10000 == 238) ? num % 10000 : num;
-			for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
+			for (int32_t i = 0; i < static_cast<int32_t>(all_cards.size()); ++i)
 			{
-				if (cards[static_cast<size_t>(i)].id == suffix)
+				if (all_cards[static_cast<size_t>(i)].id == suffix)
 				{
-					select_card_by_index(i);
-					status_line.change_text(Locale::format("monsterbook.found",
-						mob_name_of(cards[static_cast<size_t>(i)].mob_id)));
+					locate(i);
 					return;
 				}
-			}
-		}
-
-		// 2026-12-14 复查修正②：旧实现用 mob_id_for_card()（String/MonsterBook.img reward
-		// 反向 map，可能漏卡，如蜗牛 suffix=0）取怪名 → 这些卡按名字永远搜不到。
-		// 改用 load_cards 从 Item/0238.img/<id>/info/mob 读到的权威 c.mob_id（与 refresh_info 一致）。
-		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
-		{
-			const CardEntry& entry = cards[static_cast<size_t>(i)];
-			const int32_t mid = entry.mob_id > 0 ? entry.mob_id : mob_id_for_card(entry.id);
-			const std::string nm = mob_name_of(mid);
-			if (nm == q)
-			{
-				select_card_by_index(i); // 精确匹配（原生 0x686368 ZXString::operator==）
-				status_line.change_text(Locale::format("monsterbook.found", nm));
-				return;
-			}
-		}
-		// 精确未中：兜底子串匹配（highver/MinMS 体验，原生精确优先不丢）。
-		for (int32_t i = 0; i < static_cast<int32_t>(cards.size()); ++i)
-		{
-			const CardEntry& entry = cards[static_cast<size_t>(i)];
-			const int32_t mid = entry.mob_id > 0 ? entry.mob_id : mob_id_for_card(entry.id);
-			const std::string nm = mob_name_of(mid);
-			if (!nm.empty() && nm.find(q) != std::string::npos)
-			{
-				select_card_by_index(i);
-				status_line.change_text(Locale::format("monsterbook.found", nm));
-				return;
 			}
 		}
 		status_line.change_text(Locale::text("monsterbook.not_found"));
@@ -612,6 +705,7 @@ namespace ms
 		if (!has_grid)
 			return -1;
 
+		// 2026-12-22：统一相对 org（底图原点）。
 		const Point<int16_t> rel(
 			static_cast<int16_t>(cursorpos.x() - position.x() - ORG_X),
 			static_cast<int16_t>(cursorpos.y() - position.y() - ORG_Y));
@@ -676,6 +770,7 @@ namespace ms
 		// D3：自绘 Texture/Text 手动乘淡入（GraphicsGL::drawtext/draw 均消费
 		// args.get_color() 的 alpha；推进点在 UIElement::draw_buttons 每帧 tick）。
 		const float fade = fade_alpha();
+		// 2026-12-22：org 是统一底图原点；所有 083 立即数控件均相对 org 绘制。
 		const Point<int16_t> org = position + Point<int16_t>(ORG_X, ORG_Y);
 
 		backgrnd.draw(DrawArgument(org) + fade);
@@ -847,13 +942,16 @@ namespace ms
 				tab_content.draw(DrawArgument(org + Point<int16_t>(280, 110)) + fade);
 			}
 			} // if (has_selection)
-			page_label.draw(DrawArgument(org + Point<int16_t>(GRID_X + 70, 288)) + fade);
+			// 2026-12-22 蓝军 A8：本端自加页码移出第 5 行格区（格底 y=302），
+			// 放到 cardSlot 下缘 y=312（底图高 349，仍在书内安全区）。
+			page_label.draw(DrawArgument(org + Point<int16_t>(GRID_X + 70, 312)) + fade);
 		}
 
-		// 2026-12-13：status_line 只承载搜索/封面瞬时反馈，放在左页卡片格下方安全区，
-		// 不再画到 y=322（那会在书本装订线以下、观感像"内容跑到书外"）。
-		status_line.draw(DrawArgument(org + Point<int16_t>(49, 292)) + fade);
+		// 2026-12-22 蓝军 A8：status_line 同样移出第 5 行格区（原 y=292 压格），
+		// 放到 y=318（与 page_label 同行、底图安全区内）。
+		status_line.draw(DrawArgument(org + Point<int16_t>(49, 318)) + fade);
 
+		// 普通按钮先画；封面菜单三切片 + 两按钮随后单独覆盖绘制（蓝军 A1）。
 		UIElement::draw_buttons(inter);
 
 		// 2026-12-14：左便签选中态覆盖绘制（selected 帧 20x20，与按钮同坐标系）。
@@ -867,7 +965,7 @@ namespace ms
 				// 按钮绘制：try_maple_btn 建钮时 anchor=贴图左上+normal origin，
 				// Texture::draw 左上=anchor-normal origin=贴图左上。selected 帧要盖住同一格，
 				// 故 drawpos = position + 贴图左上 + selected.origin（DrawArgument 左上=drawpos-origin）。
-				const Point<int16_t> topleft(-7, 131 + 20 * active_note);
+				const Point<int16_t> topleft(ORG_X - 7, 131 + 20 * active_note);
 				sel.draw(DrawArgument(position + topleft + sel.get_origin()) + fade);
 			}
 		}
@@ -876,15 +974,22 @@ namespace ms
 		// 两按钮由 draw_buttons 以 cover_menu_origin 为父位绘制（按钮 position 已是相对菜单的偏移）。
 		if (cover_menu_open)
 		{
-			const Point<int16_t> mo = cover_menu_origin; // 相对窗口 position
+			const Point<int16_t> mo = cover_menu_origin + Point<int16_t>(ORG_X, ORG_Y); // 相对窗口 position
 			if (cover_menu_top.is_valid())
 				cover_menu_top.draw(DrawArgument(position + mo + cover_menu_top.get_origin()) + fade);
 			if (cover_menu_center.is_valid())
 				cover_menu_center.draw(DrawArgument(position + mo + Point<int16_t>(0, 19) + cover_menu_center.get_origin()) + fade);
 			if (cover_menu_bottom.is_valid())
 				cover_menu_bottom.draw(DrawArgument(position + mo + Point<int16_t>(0, 32) + cover_menu_bottom.get_origin()) + fade);
-			// 两按钮在打开菜单时 set_position 到 menu_origin+偏移 并 set_active(true)，
-			// 由上方 draw_buttons 统一绘制（见 rightclick / 关闭逻辑）。
+			// 2026-12-22 蓝军 A1：三切片画完后，单独画两颗菜单按钮（按钮 position 已含
+			// menu_origin + 偏移，见 rightclick），避免被 t/c/s 切片覆盖。
+			for (uint16_t bid : { static_cast<uint16_t>(Buttons::BtCoverRegister),
+			                      static_cast<uint16_t>(Buttons::BtCoverRelease) })
+			{
+				auto it = buttons.find(bid);
+				if (it != buttons.end() && it->second)
+					it->second->draw(position);
+			}
 		}
 
 		// 2026-12-12 真机修正：右四签激活态。selected 帧必须与 MapleButton 同一坐标系——
@@ -899,15 +1004,16 @@ namespace ms
 		{
 			const Texture& sel = info_tab_selected[static_cast<size_t>(active_infotab)];
 			if (sel.is_valid())
-				sel.draw(DrawArgument(position + Point<int16_t>(450, 30 + 39 * active_infotab)) + fade);
+				sel.draw(DrawArgument(position + Point<int16_t>(ORG_X + 450, 30 + 39 * active_infotab)) + fade);
 		}
 	}
 
 	void UIMonsterBook::update()
 	{
 		UIElement::update();
+		// 2026-12-22：搜索框加 ORG_X，与底图白槽/按钮同系（49+10=59）。
 		if (!is_stats_mode())
-			search_field.update(position + Point<int16_t>(59, 30), Point<int16_t>(120, 16));
+			search_field.update(position + Point<int16_t>(ORG_X + 49, 30), Point<int16_t>(120, 16));
 	}
 
 	Button::State UIMonsterBook::button_pressed(uint16_t buttonid)
@@ -932,12 +1038,23 @@ namespace ms
 			case Buttons::BtNextCard:   // id2002 @(185,285) 左页箭头 = 下一页（原生翻页）
 				page_cards(1);
 				return Button::State::NORMAL;
-			case Buttons::BtPrevPage:   // id2003 @(270,285) 右页箭头 = 上一张卡（原生选卡）
-				select_card_by_index(selected_index - 1);
+			case Buttons::BtPrevPage:   // id2003 @(270,285) 右页箭头
+			case Buttons::BtNextPage:   // id2004 @(407,285) 右页箭头
+			{
+				// 2026-12-23 按 083 sub_863C49 case2/3：tab2(掉落)/tab3(地图) 时
+				// 右箭头驱动 +910/+909 条目游标；其余 tab 按 +365 选卡。
+				const int8_t dir = (buttonid == Buttons::BtPrevPage) ? -1 : 1;
+				if (active_infotab == 2 || active_infotab == 3)
+				{
+					right_list_offset += dir * RIGHT_LIST_ROWS;
+					refresh_info();
+				}
+				else
+				{
+					select_card_by_index(selected_index + dir);
+				}
 				return Button::State::NORMAL;
-			case Buttons::BtNextPage:   // id2004 @(407,285) 右页箭头 = 下一张卡（原生选卡）
-				select_card_by_index(selected_index + 1);
-				return Button::State::NORMAL;
+			}
 			// 2026-12-14：ContextMenu 封面登记/取消（对齐原生 Register2000/Release2001）。
 			case Buttons::BtCoverRegister:
 			{
@@ -975,6 +1092,7 @@ namespace ms
 		if (buttonid >= Buttons::BtInfoTab0 && buttonid < static_cast<uint16_t>(Buttons::BtInfoTab0 + INFOTAB_COUNT))
 		{
 			active_infotab = static_cast<int16_t>(buttonid - Buttons::BtInfoTab0);
+			right_list_offset = 0;	// 换右页签重置条目游标
 			// 2026-12-01：点 tab0 清便签筛选，但保留选中卡以显示 episode（原生/MinMS）。
 			// 统计页只在"无任何选中卡"时出现（draw 的 book_stats_mode 判定）。
 			if (active_infotab == 0)

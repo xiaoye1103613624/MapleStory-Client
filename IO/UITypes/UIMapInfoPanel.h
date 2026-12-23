@@ -79,6 +79,8 @@ namespace ms
 			Text type_label;
 			Text stat_label;
 			Text attr_label;
+			// 属性分段着色：状态词(属性/免疫/弱)黑，元素值按利好上色。
+			std::vector<Text> attr_parts;
 		};
 
 		struct DropCell

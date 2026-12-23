@@ -73,9 +73,11 @@ namespace ms
 	static constexpr int16_t TEXT_TYPE_Y = 16;
 	static constexpr int16_t TEXT_STAT_Y = 32;
 	static constexpr int16_t TEXT_ATTR_Y = 48;
+	// 蓝灰轨道实测（info_panel_backgrnd.png 像素扫描）：x=210..218 / y=45..275（高231）。
 	static constexpr int16_t UPPER_SCROLL_X = 210;
-	static constexpr int16_t UPPER_SCROLL_Y = 44;
-	static constexpr int16_t UPPER_SCROLL_H = 233;
+	static constexpr int16_t UPPER_SCROLL_Y = 45;
+	// 轨道 y=45..275(高231)，thumb(25px)末位=Y+H-2*btn-2；收 8px 让 thumb 底不顶轨道底。
+	static constexpr int16_t UPPER_SCROLL_H = 223;
 	static constexpr int16_t SLOT_ICON_MAX = 28; // 30 槽内留边
 
 	// 底板实测蓝灰条 y=285..303（高 19）；Tab 18px 贴条顶光学居中。
@@ -95,11 +97,11 @@ namespace ms
 	static constexpr int16_t SLOT_GAP = 4;
 	static constexpr int16_t GRID_X = 22;    // 4*38+3*4=164，well 内水平居中
 	static constexpr int16_t GRID_Y = 313;
-	// 右侧滑块：用户 2026-11-22 23:39 红竖框实测 x≈195..211（面板坐标），
-	// 旧 x=215 落框外右侧；滑块位图自身 origin 右偏≈8px，锚点取 199 使可见中心≈203 落框内。
-	static constexpr int16_t LOWER_SCROLL_X = 199;
-	static constexpr int16_t LOWER_SCROLL_Y = 310;
-	static constexpr int16_t LOWER_SCROLL_H = 170;
+	// 蓝灰轨道实测（info_panel_backgrnd.png 像素扫描）：x=210..218(中心214) / y=312..479(高168)。
+	// thumb 位图 origin 右偏≈8px，锚点 x=206 使可见中心≈214 落轨道内；H 收 8px 防 thumb 顶底。
+	static constexpr int16_t LOWER_SCROLL_X = 206;
+	static constexpr int16_t LOWER_SCROLL_Y = 312;
+	static constexpr int16_t LOWER_SCROLL_H = 160;
 
 	// 底部 mesos 白框：probe 实测纯白区 x=19..176 / y=490..505（y=483 是上描边）。
 	// 金币墨迹须落白框内（用户红横框对应此白框），垂直居中。
@@ -262,6 +264,10 @@ namespace ms
 		drop_cells.clear();
 		drop_slider.setenabled(false);
 
+		// 默认选中第一行怪物：与点击行同路径（高亮 + 信息面板详情 + 掉落）。
+		if (!mob_rows.empty())
+			select_mob_row(0);
+
 		LOG(LOG_INFO, "[UIMapInfoPanel] map_id=" << map_id << " mobs=" << mob_rows.size());
 	}
 
@@ -270,17 +276,9 @@ namespace ms
 		selected_mob_id = id;
 		meso_drop_range.clear();
 
-		// Always ask the server for this mob's drops. The server reads from an
-		// in-memory, concurrency-safe cache (no per-request DB hit) and carries a
-		// bumped version on reload, so re-requesting keeps the panel fresh after a
-		// server-side !reloaddrops without any client-side version tracking.
-		if (id != 0)
-		{
-			WorldMapDropRequestPacket(id, map_id, true).dispatch();
-			last_requested_mob = id;
-		}
-
-		drop_built_mob = -1; // rebuild once the server responds
+		// 掉落改读客户端本地 MonsterBook.img/reward，不再向服务端发 0x116 查询。
+		// （服务端 0x179 链路在本端不稳定，本地源与怪物手册 tab2 同源、必然可用。）
+		drop_built_mob = -1;
 		rebuild_drops();
 	}
 
@@ -398,7 +396,20 @@ namespace ms
 				row.name_label.draw(row_pos + Point<int16_t>(TEXT_X, TEXT_NAME_Y));
 				row.type_label.draw(row_pos + Point<int16_t>(TEXT_X, TEXT_TYPE_Y));
 				row.stat_label.draw(row_pos + Point<int16_t>(TEXT_X, TEXT_STAT_Y));
-				row.attr_label.draw(row_pos + Point<int16_t>(TEXT_X, TEXT_ATTR_Y));
+				// 属性分段着色：状态词黑、元素值按利好上色，按段宽累加 x 绘制。
+				if (!row.attr_parts.empty())
+				{
+					int16_t attr_x = TEXT_X;
+					for (const Text& part : row.attr_parts)
+					{
+						part.draw(row_pos + Point<int16_t>(attr_x, TEXT_ATTR_Y));
+						attr_x += part.width();
+					}
+				}
+				else
+				{
+					row.attr_label.draw(row_pos + Point<int16_t>(TEXT_X, TEXT_ATTR_Y));
+				}
 			}
 		}
 
@@ -444,23 +455,29 @@ namespace ms
 
 						const DropCell& cell = drop_cells[idx];
 
-						// 格内分区：上方图标区居中，下方爆率条（运行时画，底板已无烤格）。
+						// 格内分区：有爆率条时上方图标区 + 下方 13px 条；无爆率条时图标可用整格。
+						// 旧实现无论有无爆率条都预留 13px（icon_area_h=SLOT-13=25），
+						// 导致 32px 道具图标被压到 25px 且垂直只居中上半区（偏上）。
+						const bool has_rate = cell.chance > 0.0;
 						const int16_t bar_h = 13;
-						const int16_t icon_area_h = SLOT - bar_h; // 图标区 = 格高 - 爆率条
+						const int16_t icon_area_h = has_rate ? static_cast<int16_t>(SLOT - bar_h) : SLOT;
+						const int16_t icon_pad = 2; // 图标区内边距：不贴格子边
+						const int16_t icon_draw = static_cast<int16_t>(icon_area_h - icon_pad * 2);
 						if (cell.icon.is_valid())
 						{
 							float scale = 1.0f;
 							int16_t max_dim = cell.icon.width() > cell.icon.height()
 								? cell.icon.width() : cell.icon.height();
-							if (max_dim > icon_area_h && max_dim > 0)
-								scale = static_cast<float>(icon_area_h) / static_cast<float>(max_dim);
+							if (max_dim > icon_draw && max_dim > 0)
+								scale = static_cast<float>(icon_draw) / static_cast<float>(max_dim);
 
 							const int16_t iw = static_cast<int16_t>(cell.icon.width() * scale);
 							const int16_t ih = static_cast<int16_t>(cell.icon.height() * scale);
-							// 水平居中整格、垂直居中图标区 → 每个图标落在其格子中心。
+							// 水平始终居中整格；无爆率条时垂直也居中整格（图标落在格子正中）。
+							const int16_t center_y = has_rate ? icon_area_h : SLOT;
 							Point<int16_t> off(
 								static_cast<int16_t>((SLOT - iw) / 2),
-								static_cast<int16_t>((icon_area_h - ih) / 2));
+								static_cast<int16_t>((center_y - ih) / 2));
 							cell.icon.draw(DrawArgument(cell_pos + off, scale, scale));
 						}
 
@@ -523,12 +540,7 @@ namespace ms
 			LOG(LOG_INFO, "Locale refresh gen=" << Locale::get().generation() << " rebound "
 				<< locale_binds.count() << " labels (" << locale_binds.hostname() << ")");
 
-		// Lazily rebuild the drop grid once the server's drop data has arrived.
-		if (selected_mob_id != 0 && MobDropData::is_loaded(selected_mob_id) && drop_built_mob != selected_mob_id)
-		{
-			rebuild_drops();
-			drop_built_mob = selected_mob_id;
-		}
+		// 掉落改本地源后，rebuild 只在 set_mob/set_tab 同步触发，不再等服务端回包。
 	}
 
 	void UIMapInfoPanel::remove_cursor()
@@ -547,13 +559,16 @@ namespace ms
 		Point<int16_t> cursor = UI::get().get_cursor_position();
 		Point<int16_t> local = cursor - position;
 
-		// 上区怪物列表：按列表区判定；下区掉落网格：按网格区判定。
+		// 上区怪物列表：按列表区判定；下区掉落：按整个 well 判定（不只格子），
+		// 让格子外的留白/滚动条区域也能滚轮滚动。
 		Rectangle<int16_t> ma = mob_list_area();
-		Rectangle<int16_t> ga = drop_grid_area();
+		Rectangle<int16_t> lower_well(
+			Point<int16_t>(LOWER_X, LOWER_Y),
+			Point<int16_t>(LOWER_X + LOWER_W, LOWER_Y + LOWER_H));
 
 		if (ma.contains(local) && mob_slider.isenabled())
 			mob_slider.send_scroll(yoffset);
-		else if (ga.contains(local) && drop_slider.isenabled())
+		else if (lower_well.contains(local) && drop_slider.isenabled())
 			drop_slider.send_scroll(yoffset);
 	}
 
@@ -683,9 +698,10 @@ namespace ms
 
 			if (row.icon.is_valid())
 			{
+				// 统一缩放：无论原图比 ICON_BOX 大还是小，都按最长边缩放到 ICON_BOX，
+				// 保证所有怪物图标视觉大小一致（旧实现只缩不放，导致小图标偏小）。
 				int16_t max_dim = row.icon.width() > row.icon.height() ? row.icon.width() : row.icon.height();
-
-				if (max_dim > ICON_BOX && max_dim > 0)
+				if (max_dim > 0)
 					row.icon_scale = static_cast<float>(ICON_BOX) / static_cast<float>(max_dim);
 			}
 
@@ -724,33 +740,49 @@ namespace ms
 			}
 			row.stat_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, stat.str());
 
-			// 属性/抗性接 192 elemAttr 数据（I/L/F=属性攻击，S/H/D/P=抗性）。
-			std::string attack_attrs;
-			std::string resist_attrs;
+			// 元素属性分段着色：elem_attr_display 返回「状态:元素」空格分隔（如 免疫:毒 弱:火）。
+			// 标签词(属性/免疫/弱/抵抗)保持黑色，元素值按玩家利好着色：
+			// 弱=绿(打它伤害高,利好)、免疫=红(完全无效,最不利)、抵抗=橙(减伤,不利)。
 			std::string decoded = data::elem_attr_display(mob.elem_attr);
+			row.attr_parts.clear();
+			auto push_part = [&](const std::string& text, Color::Name color)
+			{
+				row.attr_parts.push_back(Text(Text::Font::A11M, Text::Alignment::LEFT, color, text));
+			};
+			push_part("属性:", Color::Name::BLACK);
 			if (decoded.empty())
 			{
-				attack_attrs = "-";
-				resist_attrs = "-";
+				push_part(" -", Color::Name::GRAY);
 			}
 			else
 			{
-				// decoded 形如 "冰:弱 火:抵抗 毒:免疫"；按关键字归类到两栏。
 				std::stringstream ss(decoded);
 				std::string token;
+				bool first = true;
 				while (ss >> token)
 				{
-					bool is_attack = token.find("冰:") == 0 || token.find("雷:") == 0 || token.find("火:") == 0;
-					std::string& bucket = is_attack ? attack_attrs : resist_attrs;
-					if (!bucket.empty())
-						bucket += " ";
-					bucket += token;
+					if (!first) push_part(" ", Color::Name::BLACK);
+					first = false;
+					// token 形如「免疫:毒」：冒号前是状态词(黑)，冒号后是元素值(按利好着色)。
+					std::string::size_type colon = token.find(':');
+					if (colon == std::string::npos)
+					{
+						push_part(token, Color::Name::BLACK);
+						continue;
+					}
+					std::string state = token.substr(0, colon);
+					std::string value = token.substr(colon + 1);
+					push_part(state + ":", Color::Name::BLACK);
+					Color::Name vcolor = Color::Name::BLACK;
+					if (state == "弱") vcolor = Color::Name::GREEN;
+					else if (state == "免疫") vcolor = Color::Name::RED;
+					else if (state == "抵抗") vcolor = Color::Name::ORANGE;
+					push_part(value, vcolor);
 				}
-				if (attack_attrs.empty()) attack_attrs = "-";
-				if (resist_attrs.empty()) resist_attrs = "-";
 			}
-			row.attr_label = Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::GRAY,
-				Locale::format("mapinfo.attr", attack_attrs) + "  " + Locale::format("mapinfo.resist", resist_attrs));
+			// 兼容旧引用：attr_label 保留完整文本（本端已改用 attr_parts 绘制）。
+			row.attr_label = Text(Text::Font::A11M, Text::Alignment::LEFT,
+				Color::Name::BLACK, decoded.empty() ? "属性: -" : ("属性: " + decoded));
 
 			mob_rows.push_back(std::move(row));
 		}
@@ -772,21 +804,33 @@ namespace ms
 			return;
 		}
 
-		std::vector<MobDropEntry> drops = MobDropData::get_drops(selected_mob_id);
+		// 掉落数据源：客户端本地 String/MonsterBook.img/<mob>/reward（与怪物手册 tab2 同源）。
+		// 该节点只有 itemId、没有爆率/数量；chance 保持 0 → draw 不画爆率条，数量不显示。
+		// 不再依赖服务端 0x179 查询（该链路在本端不稳定）。
+		std::vector<MobDropEntry> drops;
+#ifdef USE_NX
+		nl::node mbnode = nl::nx::String["MonsterBook.img"][std::to_string(selected_mob_id)];
+		if (mbnode)
+		{
+			for (const nl::node& r : mbnode["reward"])
+			{
+				int32_t itemid = static_cast<int32_t>(r.get_integer());
+				if (itemid <= 0)
+					continue;
+				MobDropEntry e;
+				e.item_id = itemid;
+				e.chance = 0.0;   // 本地表无爆率 → 不画爆率条
+				e.min_qty = 1;
+				e.max_qty = 1;
+				drops.push_back(e);
+			}
+		}
+#else
+		drops = MobDropData::get_drops(selected_mob_id);
+#endif
 
 		for (const auto& d : drops)
 		{
-			// Meso drop: drive the meso bar instead of the item grid.
-			if (d.item_id == 0)
-			{
-				std::string lo = std::to_string(d.min_qty);
-				std::string hi = std::to_string(d.max_qty);
-				string_format::split_number(lo);
-				string_format::split_number(hi);
-				meso_drop_range = (d.min_qty == d.max_qty) ? lo : (lo + "~" + hi);
-				continue;
-			}
-
 			if (!classify_drop(active_tab, d.item_id))
 				continue;
 
