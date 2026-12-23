@@ -44,9 +44,20 @@ namespace ms
 	Char::Char(int32_t o, const CharLook& lk, const std::string& name) : MapObject(o), look(lk), look_preview(lk), namelabel(Text(Text::Font::A13M, Text::Alignment::CENTER, Color::Name::WHITE, Text::Background::NAMETAG, name)), ring_prev_position()
 	{
 		// 2026-12-05：装备名片戒指时用NameTag.img/<idx>底板画名牌。
+		// 2026-12-13：抽到 refresh_ring_name_tag，构造期与穿/卸共用同一重算口。
+		refresh_ring_name_tag();
+	}
+
+	void Char::refresh_ring_name_tag()
+	{
+		// 2026-12-13：按当前 look 的 6 个戒指槽重算名牌样式，穿/卸名片戒即时生效，
+		// 与 Char::speak 每次按 look 重算聊天气泡同款语义（修复旧的"重登录才生效"）。
+		// 名字从 namelabel 取（get_name()），保持与构造时一致；nstyle<=0 则回退原 Text 名牌。
 		const int32_t nstyle = char_ring_style(look, false);
 		if (nstyle > 0)
-			nameringtag = std::make_unique<NameTag>(nstyle, NameTag::Group::NONE, Text::Font::A13M, name);
+			nameringtag = std::make_unique<NameTag>(nstyle, NameTag::Group::NONE, Text::Font::A13M, get_name());
+		else
+			nameringtag.reset();
 	}
 
 	// Q1 战力名牌：名称下方第二行，居中，字号 A11M < 名字 A13M。
