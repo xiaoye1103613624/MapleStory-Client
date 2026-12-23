@@ -644,7 +644,14 @@ namespace ms
 		}
 		if (pressed && (keycode == 'S' || keycode == 's' || keycode == 'T' || keycode == 't'))
 		{
-			
+			// r766 高版本语义：MiniMap 的 S/T 在空输入时取 WorldMap 选中的 mapid 传送。
+			// 与 WorldMap 的 T/Enter 共用 selected_map_id，走同一条 !mapwarp（扣 10 万）路径。
+			if (auto wm = UI::get().get_element<UIWorldMap>())
+			{
+				int32_t target = wm->get_selected_map_id();
+				if (target > 0 && Stage::get().get_player().get_inventory().get_meso() >= 100000)
+					GeneralChatPacket("!mapwarp " + std::to_string(target), true).dispatch();
+			}
 			return;
 		}
 		if (pressed && (keycode == 'W' || keycode == 'w'))

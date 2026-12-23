@@ -75,6 +75,10 @@ namespace ms
 		void send_scroll(double yoffset) override;
 		// 双击右侧搜索结果行 → 跳到该图所属分区并选中点位（todo 8）。
 		void doubleclick(Point<int16_t> cursorpos) override;
+		// 083 OnMouseButton a2==517：右键 → SetWorldMapShallower（返回上一级）。
+		void rightclick(Point<int16_t> cursorpos) override;
+		// 083 SetWorldMapShallower：栈回退 / parentMap / 关窗（ESC 与右键共用）。
+		void shallower();
 
 		UIElement::Type get_type() const override;
 
@@ -174,13 +178,24 @@ namespace ms
 
 		struct MapSpot
 		{
-			std::string description;
-			Texture path;
-			std::string title;
-			uint8_t type;
-			Texture marker;
+			// 083 CWorldMapDlg::LoadMapList 68 字节条目字段（angel-map-decompile.json 确认）：
+			// SPOT(4038)/TYPE(1515)/TITLE(1445)/DESC(1447)/PATH(1803)/MAPNO(2292)/
+			// STREETNAME(1729)/MAPNAME(1730)/MAPDESC(2293)
+			std::string description;   // [4] DESC(1447)
+			Texture path;              // [5] PATH(1803)
+			std::string title;         // [3] TITLE(1445)
+			int32_t type = 0;          // [2] TYPE(1515) get_int32
+			Texture marker;            // SPOT(4038) / mapImage[type]
 			bool bolded;
-			std::vector<int32_t> map_ids;
+			std::vector<int32_t> map_ids; // [11] MAPNO(2292)
+			// 083 字段：street/map name/desc
+			std::string street_name;   // STREETNAME(1729)
+			std::string map_name;      // MAPNAME(1730)
+			std::string map_desc;      // MAPDESC(2293)
+			// 083 68字节条目剩余字段（LoadMapList @0x9edbff / @0x9eda0c / Draw @0x9ebe42）
+			int32_t link_type = 0;     // [6] 链接类型（1=无子图，>1=有 link 子图）
+			int32_t npc_flag = 0;      // [8] NPC 模板标志
+			Texture highlight_canvas;  // [10] 高亮 canvas（083 Draw 画在 marker 之后）
 		};
 
 		bool search;
@@ -200,9 +215,17 @@ namespace ms
 		// 2026-11-28：点击 spot 时直接记录该 spot 下标用于高亮（同一地图号可能
 		// 出现在多个 spot 的 mapNo 里，按 map_id 反查会高亮错拼图）。-1=无，回退反查。
 		int16_t selected_spot_index = -1;
+		// hover 命中的 spot 下标：高亮优先用它，避免按 map_id 反查到多 mapNo 里靠前的错误 spot。
+		int16_t hover_spot_index = -1;
+		// tooltip 当前显示的 spot 下标：高亮锁定它，避免鼠标移到 tooltip 弹窗上误命中下方 spot 导致高亮跳走。
+		int16_t tooltip_spot_index = -1;
 
 		std::string parent_map;
 		std::string user_map;
+		// 083 SetWorldMapDeeper/Shallower 层级栈：Deeper 压入当前分区，Shallower 弹出回退。
+		std::vector<std::string> map_level_stack;
+		// 当前 update_world 实际加载的分区名（Deeper 压栈用这个值，不是恒定的 user_map）。
+		std::string current_map;
 
 		Texture search_background;
 		Texture search_notice;
@@ -221,6 +244,18 @@ namespace ms
 		std::map<uint16_t, std::string> link_maps;
 
 		std::vector<std::pair<Point<int16_t>, MapSpot>> map_spots;
+
+		// 083 SetWorldMapDeeper 子图下钻：多地图 spot 点击后弹出子地图列表。
+		struct SubEntry { int32_t mapid; Text label; };
+		bool sub_visible = false;
+		int16_t sub_spot_index = -1;
+		std::vector<SubEntry> sub_entries;
+		Rectangle<int16_t> sub_bounds() const;
+		// 083 CheckSpotInfo 共用命中：返回最近命中 spot 下标，out_mapid 为其解析出的地图号。
+		// send_cursor（单击/tooltip）与 doubleclick（进详细信息）共用，保证两处判据一致。
+		size_t resolve_hover_spot(Point<int16_t> cursorpos, int32_t& out_mapid) const;
+		// 083 CheckLinkInfo：link 图片像素级 alpha 命中（非矩形），返回命中的 BT_LINK0+ id，未命中返回 -1。
+		int link_pixel_hit(Point<int16_t> cursorpos) const;
 
 		// 选中地图的在线玩家（0x178 回包缓存）。players_mapid = 缓存归属图，
 		// 与 selected_map_id 不一致时不显示（陈旧应答丢弃）。

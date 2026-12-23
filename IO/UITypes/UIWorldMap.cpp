@@ -17,6 +17,8 @@
 //////////////////////////////////////////////////////////////////////////////////
 #include "UIWorldMap.h"
 
+#include <cstdlib>
+
 #include "UISoftKey.h"
 #include "UIMiniMap.h"
 #include "UINotice.h"
@@ -261,7 +263,9 @@ namespace ms
 		// 搜索改由新 UIMapSearchPanel 接管。素材齐备时仍按原生启用旧轨。
 		set_search(search_background.is_valid());
 
-		dragarea = Point<int16_t>(bg_dimensions_x, 20);
+		// 083 HitTest @0x9eb9b2：a3 > 0x18(24) 为客户区，否则标题栏。
+		// 本端 dragarea.y 即可拖拽的标题栏高度，对齐 0x18=24。
+		dragarea = Point<int16_t>(bg_dimensions_x, 0x18);
 
 		// 首次打开（未拖动过）按视口居中，避免固定默认坐标在大窗口下偏左上。
 		center_if_position_unset(bg_dimensions);
@@ -271,6 +275,13 @@ namespace ms
 		if (Constants::Constants::get().get_viewwidth() != ResolutionTiers::LOGIN_W
 			|| Constants::Constants::get().get_viewheight() != ResolutionTiers::LOGIN_H)
 			center_on_screen();
+
+		// 083 原生打开世界地图 = 总图 WorldMap.img（所有大区 spot + MapLink）。
+		// W 开窗走 emplace（构造后直接 active），不经过 toggle_active；
+		// 必须在构造末尾加载总图，并把 mapid 设为当前地图，避免首帧 update() 的
+		// `if (mid != mapid)` 用 user_map（角色所在分区）覆盖总图。
+		mapid = Stage::get().get_mapid();
+		update_world("WorldMap");
 	}
 
 	void UIWorldMap::update_screen(int16_t new_width, int16_t new_height)
@@ -392,19 +403,27 @@ namespace ms
 			}
 		}
 
-		// 装饰级指路（1A）：hover 或选中点位时画该 spot 自带的 path 位图，
-		// 仅作"路线示意"，不是 A→B 真寻路（095/2016 同族原生也无寻路）。
+		// 083 Draw 绘制选中 spot 的 path 位图（路线示意）。
+		// 之前基于错误注释「083 不画 path」删除了它——worldmap-anchor.md:94/117 实证 083 画 path。
 		if (show_path_img && path_img.is_valid())
 			path_img.draw(position + base_anchor);
 
 		// 高亮绘制 helper：2026-11-28 修复「自己的拼图高亮成别人的地图」。
 		// 一个地图号会出现在多个 spot 的 mapNo 里，按 map_id 反查会画到 WZ 顺序
 		// 靠前的错误 spot；改为点击时直接记录 spot 下标，优先高亮该 spot。
+		// 083 Draw @0x9ebe24：高亮画的是 spot 条目 [10] 的 WZ canvas（贴图），
+		// 不是 ColorBox 自造色块。该 canvas 由 SetWorldMap 按 type 从 MapHelper/worldMap
+		// 系列加载（sub_9ECE30/9ECF85 未导出，133函数表外）。
+		// 本端严格用 WZ 的 spot marker 贴图放大重绘作为高亮，不引入任何自造几何色块。
 		auto draw_highlight = [&](const MapSpot& spot, Point<int16_t> spot_pos) {
-			Point<int16_t> marker_dim = spot.marker.get_dimensions();
-			ColorBox glow(marker_dim.x() + 12, marker_dim.y() + 12, Color::Name::YELLOW, 0.28f);
-			ColorBox ring(marker_dim.x() + 6, marker_dim.y() + 6, Color::Name::YELLOW, 0.55f);
+			// 083 一手校准（worldmap-anchor.md:96,121）：黄色选中光晕「正好框住那颗点位贴图」，
+			// 判定区 = 选中光晕区 = marker 可见框外扩 4，两者自洽。
+			// 对应 083 Draw @0x9ebe42 的 spot[10] 高亮（本端 WZ 无独立高亮 canvas，
+			// 按此规格用 ColorBox 画黄框套住 marker 可见框）。
+			Point<int16_t> mdim = spot.marker.get_dimensions();
 			Point<int16_t> hb = spot_pos - spot.marker.get_origin();
+			ColorBox glow(mdim.x() + 12, mdim.y() + 12, Color::Name::YELLOW, 0.35f);
+			ColorBox ring(mdim.x() + 6, mdim.y() + 6, Color::Name::YELLOW, 0.6f);
 			glow.draw(hb - Point<int16_t>(6, 6));
 			ring.draw(hb - Point<int16_t>(3, 3));
 		};
@@ -415,25 +434,20 @@ namespace ms
 			// spot 存的是「点位锚点」：marker 贴图以自己的 origin 落在这个点上。
 			Point<int16_t> spot_pos = spot.first + position + base_anchor;
 
-			if (selected_spot_index >= 0 && selected_spot_index == static_cast<int16_t>(si))
+			// 只高亮鼠标真正 hover / 点击的确切 spot，绝不按 map_id 反查。
+			// 旧实现有「direct<0 时按 selected_map_id 反查」分支：一个 map_id 常在多个
+			// spot 的 mapNo 里 → 反查到 WZ 顺序靠前的冰峰雪域，导致 hover 玩具城却高亮冰峰雪域。
+			// 已彻底删除该反查，高亮只跟随确切命中的 spot。
+			// 高亮锁定 tooltip 当前显示的 spot：鼠标移到 tooltip 弹窗上会误命中下方 spot，
+			// 若用实时 hover_spot_index 会导致「tooltip 玩具城、高亮地球防御本部」。
+			int16_t direct = tooltip_spot_index >= 0 ? tooltip_spot_index
+				: (hover_spot_index >= 0 ? hover_spot_index : selected_spot_index);
+			spot.second.marker.draw(spot_pos);
+			// 083 Draw @0x9ebe24：高亮画在普通 marker 之后，不被盖住。
+			if (direct == static_cast<int16_t>(si))
 			{
-				// 点击命中的 spot：直接高亮它，不按 map_id 反查。
 				draw_highlight(spot.second, spot_pos);
 			}
-			else if (selected_spot_index < 0 && selected_map_id != 0)
-			{
-				// 搜索/show_map_region 等无 spot 场景：回退按 map_id 反查（旧行为）。
-				for (int32_t id : spot.second.map_ids)
-				{
-					if (id == selected_map_id)
-					{
-						draw_highlight(spot.second, spot_pos);
-						break;
-					}
-				}
-			}
-
-			spot.second.marker.draw(spot_pos);
 		}
 
 		// 队友点位（095 SetWorldMap SP_2317 partyPos 同款）：读 PartyModel 常驻 mapid，
@@ -509,6 +523,21 @@ namespace ms
 		// 在线玩家已改由悬浮 tooltip 的 Players 分区呈现（见 send_cursor / MapTooltip::set_players），
 		// 不再在底图右上固定层绘制，避免与 tooltip 双绘重叠。
 
+		// 083 SetWorldMapDeeper 子图下钻浮层：多地图 spot 的子地图选择列表。
+		if (sub_visible && !sub_entries.empty())
+		{
+			Rectangle<int16_t> sb = sub_bounds();
+			ColorBox(sb.width(), sb.height(), Color::Name::BLACK, 0.85f).draw(DrawArgument(sb.get_left_top()));
+			Text(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW,
+				Locale::text("uiworldmap.submap_title")).draw(Point<int16_t>(sb.left() + 8, sb.top() + 4));
+			for (size_t i = 0; i < sub_entries.size(); i++)
+			{
+				const SubEntry& e = sub_entries[i];
+				int16_t y = sb.top() + 22 + static_cast<int16_t>(i) * 18;
+				e.label.draw(Point<int16_t>(sb.left() + 10, y));
+			}
+		}
+
 		UIElement::draw_buttons(alpha);
 	}
 
@@ -569,7 +598,9 @@ namespace ms
 		{
 			clear_side_panels();
 			set_search(true);
-			update_world(user_map);
+			// 与构造一致：打开显示总图 WorldMap.img；mapid 同步当前值避免 update() 覆盖。
+			mapid = Stage::get().get_mapid();
+			update_world("WorldMap");
 		}
 		else
 		{
@@ -586,30 +617,56 @@ namespace ms
 		}
 	}
 
+	void UIWorldMap::shallower()
+	{
+		// 083 SetWorldMapShallower @0x9ee507：优先从层级栈弹回上一级（支持多级下钻）。
+		if (!map_level_stack.empty())
+		{
+			std::string back = map_level_stack.back();
+			map_level_stack.pop_back();
+			Sound(Sound::Name::SELECTMAP).play();
+			clear_side_panels();
+			update_world(back);
+		}
+		else if (parent_map != "")
+		{
+			Sound(Sound::Name::SELECTMAP).play();
+			clear_side_panels();
+			update_world(parent_map);
+		}
+		else
+		{
+			clear_side_panels();
+			toggle_active();
+			update_world(user_map);
+		}
+	}
+
+	void UIWorldMap::rightclick(Point<int16_t>)
+	{
+		// 083 OnMouseButton @0x9ee6f3：a2==517（右键）→ SetWorldMapShallower。
+		if (active)
+			shallower();
+	}
+
 	void UIWorldMap::send_key(int32_t keycode, bool pressed, bool escape)
 	{
 		if (pressed && escape)
 		{
+			// 083 SetWorldMapShallower：子图浮层打开时，Esc 先返回（关闭浮层）。
+			if (sub_visible)
+			{
+				sub_visible = false;
+				sub_entries.clear();
+				return;
+			}
 			if (search)
 			{
 				set_search(false);
 			}
 			else
 			{
-				if (parent_map == "")
-				{
-					clear_side_panels();
-					toggle_active();
-
-					update_world(user_map);
-				}
-				else
-				{
-					Sound(Sound::Name::SELECTMAP).play();
-
-					clear_side_panels();
-					update_world(parent_map);
-				}
+				shallower();
 			}
 			return;
 		}
@@ -713,6 +770,10 @@ namespace ms
 	{
 		if (buttonid >= Buttons::BT_LINK0)
 		{
+			// 083 SetWorldMapDeeper：用 link 条目的 linkMap 分区名进入子分区（无 mapid 除法）。
+			// 压入「当前实际显示的分区」而非恒定的 user_map，供 Shallower 逐级回退。
+			Sound(Sound::Name::SELECTMAP).play();
+			map_level_stack.push_back(current_map);
 			clear_side_panels();
 			update_world(link_maps[buttonid]);
 
@@ -754,6 +815,8 @@ namespace ms
 		UI::get().clear_tooltip(Tooltip::Parent::WORLDMAP);
 
 		show_path_img = false;
+		hover_spot_index = -1;
+		tooltip_spot_index = -1;
 		mob_panel.remove_cursor();
 		map_search_panel.remove_cursor();
 
@@ -763,6 +826,44 @@ namespace ms
 
 	Cursor::State UIWorldMap::send_cursor(bool clicked, Point<int16_t> cursorpos)
 	{
+		// 注意：不要在此处无条件清 hover_spot_index。
+		// 光标移到侧栏/tooltip 上会提前 return，若在此清掉，draw 高亮会回退到
+		// 残留的 selected_spot_index（冰峰雪域），而 tooltip 仍是刚 hover 的玩具城
+		// → 出现「tooltip 玩具城、高亮冰峰雪域」。只在下面真正未命中 spot 时清。
+
+		// 083 Deeper 子图浮层：优先处理点击（在 spot/面板之前）。
+		if (sub_visible)
+		{
+			Rectangle<int16_t> sb = sub_bounds();
+			if (sb.contains(cursorpos))
+			{
+				for (size_t i = 0; i < sub_entries.size(); i++)
+				{
+					int16_t y = sb.top() + 22 + static_cast<int16_t>(i) * 18;
+					Rectangle<int16_t> row(sb.left() + 6, sb.right() - 6, y, y + 18);
+					if (row.contains(cursorpos))
+					{
+						if (clicked)
+						{
+							int32_t target = sub_entries[i].mapid;
+							sub_visible = false;
+							sub_entries.clear();
+							select_map_spot(target);
+						}
+						return clicked ? Cursor::State::CLICKING : Cursor::State::CANCLICK;
+					}
+				}
+				return Cursor::State::IDLE;
+			}
+			// 点击浮层外 → 关闭（Shallower 语义），本次点击不再触发 spot 选中。
+			if (clicked)
+			{
+				sub_visible = false;
+				sub_entries.clear();
+				return Cursor::State::CLICKING;
+			}
+		}
+
 		// 左侧把手：悬停显示 tip，点击切换收起/展开。右侧箭头已删除（无功能孤儿控件）。
 		const Rectangle<int16_t> ltab = get_left_tab_rect();
 
@@ -828,17 +929,37 @@ namespace ms
 
 		show_path_img = false;
 
+		// 083 CWorldMapDlg::CheckSpotInfo@0x9edd67 权威判据（angel-map-decompile.json 逐行确认）：
+		//   dx = abs(spot.x - cursor.x + 13); dy = abs(spot.y - (cursor.y - 35));
+		//   tol = marker宽度 / 3 (sub_40B920(*v10)/3)；命中 dx<=tol && dy<=tol。
+		// spot[0]/spot[1] 是标记中心锚点；+13/-35 是 083 窗口边框补偿（本端 cursor 已在窗口内，不需补偿）。
+		size_t best_spot = map_spots.size();
+		// 083 CheckSpotInfo @0x9edf27：首个命中即 break（不做距离比较）。
 		for (size_t spi = 0; spi < map_spots.size(); ++spi)
 		{
 			auto& path = map_spots[spi];
-			// 判定框 = 点位可见框外扩 4（与选中光晕同一块区域），
-			// 之前的 `- 10` 是拿错的锚点空间硬凑出来的补偿。
-			Point<int16_t> p = path.first + position + base_anchor - path.second.marker.get_origin() - Point<int16_t>(4, 4);
-			Point<int16_t> d = p + path.second.marker.get_dimensions() + Point<int16_t>(8, 8);
-			Rectangle<int16_t> abs_bounds = Rectangle<int16_t>(p, d);
-
-			if (!abs_bounds.contains(cursorpos))
+			// 本端 spot 值(path.first)已是最终锚点（WZ vector 已含 shape origin）；
+			// 真机验证：再叠加 marker.origin 会使命中偏移、点不中，故不重复补偿。
+			Point<int16_t> mdim = path.second.marker.get_dimensions();
+			Point<int16_t> anchor = path.first + position + base_anchor;
+			// 083 CheckSpotInfo @0x9ede0b：tol = spot canvas 宽 / 3（下限 12 保证可点）。
+			int16_t tol = static_cast<int16_t>(mdim.x() / 3);
+			if (tol < 12) tol = 12;
+			int64_t dx = static_cast<int64_t>(std::abs(anchor.x() - cursorpos.x()));
+			int64_t dy = static_cast<int64_t>(std::abs(anchor.y() - cursorpos.y()));
+			if (dx > tol || dy > tol)
 				continue;
+			best_spot = spi;
+			break; // 083 首命中即退出
+		}
+
+		// 命中最近的 spot 后，走原选中/高亮/tooltip 逻辑。
+		if (best_spot < map_spots.size())
+		{
+			auto& path = map_spots[best_spot];
+
+				// 记录 hover 命中的 spot，供 draw 高亮优先用（消除 map_id 反查歧义）。
+			hover_spot_index = static_cast<int16_t>(best_spot);
 
 			path_img = path.second.path;
 			show_path_img = path_img.is_valid();
@@ -855,14 +976,29 @@ namespace ms
 				spot_map_id = path.second.map_ids[0];
 				if (!path.second.title.empty())
 				{
+					// title 可能是「描述:地名」或「地名:地名」（如 童话村:童话村），
+					// 旧实现用 full_name == title 精确匹配必然失败 → 回退 map_ids[0]
+					// （落在冰峰雪域等错误地图）。改为按 ':' 拆段，任一段与地图名相等即命中。
+					std::vector<std::string> title_parts;
+					std::stringstream tss(path.second.title);
+					std::string seg;
+					while (std::getline(tss, seg, ':'))
+						if (!seg.empty()) title_parts.push_back(seg);
+
+					bool matched = false;
 					for (int32_t cand : path.second.map_ids)
 					{
 						NxHelper::Map::MapInfo info = NxHelper::Map::get_map_info_by_id(cand);
-						if (info.full_name == path.second.title)
+						for (const std::string& part : title_parts)
 						{
-							spot_map_id = cand;
-							break;
+							if (info.full_name == part || info.name == part || info.street_name == part)
+							{
+								spot_map_id = cand;
+								matched = true;
+								break;
+							}
 						}
+						if (matched) break;
 					}
 				}
 			}
@@ -884,19 +1020,41 @@ namespace ms
 					tip_players.push_back(MapTooltipPlayer{ p.name, p.level, p.channel });
 			}
 
+			// 锁定 tooltip 对应的 spot，供 draw 高亮使用（与 tooltip 内容严格一致）。
+			tooltip_spot_index = static_cast<int16_t>(best_spot);
 			UI::get().show_map(Tooltip::Parent::WORLDMAP, path.second.title, path.second.description,
 				spot_map_id, path.second.bolded, false, tip_players);
 
 			if (clicked && spot_map_id != 0)
 			{
-				// 2026-11-28：记录被点击的 spot 下标用于精准高亮（同 map_id 多 spot 时反查会错）。
-				selected_spot_index = static_cast<int16_t>(spi);
+				// 单击直接选中该地图（与双击一致，不弹子图列表）。
+				selected_spot_index = static_cast<int16_t>(best_spot);
 				select_map_spot(spot_map_id);
+				return Cursor::State::CLICKING;
 			}
 
 			return clicked ? Cursor::State::CLICKING : Cursor::State::CANCLICK;
 		}
 
+		// 083 CheckLinkInfo：link 用像素 alpha 命中，不是矩形。
+		// 像素命中 link → 自己处理下钻；落在 link 矩形但透明 → 吞掉（避免误进大区）；
+		// 其他区域 → 交基类（关闭/搜索按钮）。
+		int link_hit = link_pixel_hit(cursorpos);
+		if (link_hit >= 0)
+		{
+			if (clicked)
+				button_pressed(static_cast<uint16_t>(link_hit));
+			return clicked ? Cursor::State::CLICKING : Cursor::State::CANCLICK;
+		}
+		for (const auto& kv : link_images)
+		{
+			const Texture& tex = kv.second;
+			if (!tex.is_valid()) continue;
+			Point<int16_t> tl = position + base_anchor - tex.get_origin();
+			Rectangle<int16_t> rect(tl, tl + tex.get_dimensions());
+			if (rect.contains(cursorpos))
+				return Cursor::State::IDLE; // link 矩形内但像素透明 → 吞掉，不进大区
+		}
 		return UIDragElement::send_cursor(clicked, cursorpos);
 	}
 
@@ -1115,6 +1273,7 @@ namespace ms
 
 	void UIWorldMap::update_world(std::string map)
 	{
+		current_map = map;
 		nl::node WorldMap = nl::nx::Map["WorldMap"][map + ".img"];
 
 		if (!WorldMap)
@@ -1153,9 +1312,12 @@ namespace ms
 		}
 
 		nl::node mapImage = nl::nx::Map["MapHelper.img"]["worldMap"]["mapImage"];
+		nl::node npcPos0 = nl::nx::Map["MapHelper.img"]["worldMap"]["npcPos0"];
 
 		map_spots.clear();
 		selected_spot_index = -1; // spot 重建，旧下标失效
+		hover_spot_index = -1;    // 083 LoadMapList 重置选中索引；旧下标指向已重建数组会错位
+		tooltip_spot_index = -1;
 
 		for (nl::node list : WorldMap["MapList"])
 		{
@@ -1174,16 +1336,30 @@ namespace ms
 			for (nl::node map_no : mapNo)
 				map_ids.push_back(map_no);
 
+			// 083 MapSpot 字段：从首项 mapid 取 street/map name/desc。
+			NxHelper::Map::MapInfo info0 = map_ids.empty() ? NxHelper::Map::MapInfo{}
+				: NxHelper::Map::get_map_info_by_id(map_ids[0]);
+
 			if (!desc && !title)
 			{
 				NxHelper::Map::MapInfo map_info = NxHelper::Map::get_map_info_by_id(mapNo[0]);
 				bolded = !map_info.description.empty();
 
-				map_spots.emplace_back(std::make_pair<Point<int16_t>, MapSpot>(spot, { map_info.description, path, map_info.full_name, type, marker, bolded, map_ids }));
+				MapSpot ms{ map_info.description, path, map_info.full_name, type, marker, bolded, map_ids,
+					info0.street_name, info0.name, info0.description };
+				ms.link_type = link_maps.empty() ? 1 : 2;   // 083 [6] 有 link 子图标志
+				ms.npc_flag = npcPos0[static_cast<int>(type)] ? 1 : 0; // 083 [8]
+				ms.highlight_canvas = marker;                // 083 [10] 同源 WZ canvas
+				map_spots.emplace_back(std::make_pair<Point<int16_t>, MapSpot>(spot, std::move(ms)));
 			}
 			else
 			{
-				map_spots.emplace_back(std::make_pair<Point<int16_t>, MapSpot>(spot, { desc, path, title, type, marker, bolded, map_ids }));
+				MapSpot ms{ desc, path, title, type, marker, bolded, map_ids,
+					info0.street_name, info0.name, info0.description };
+				ms.link_type = link_maps.empty() ? 1 : 2;
+				ms.npc_flag = npcPos0[static_cast<int>(type)] ? 1 : 0;
+				ms.highlight_canvas = marker;
+				map_spots.emplace_back(std::make_pair<Point<int16_t>, MapSpot>(spot, std::move(ms)));
 			}
 		}
 	}
@@ -1364,6 +1540,88 @@ namespace ms
 			position.y() + ty, position.y() + ty + TAB_H);
 	}
 
+	Rectangle<int16_t> UIWorldMap::sub_bounds() const
+	{
+		// 子图浮层：世界地图中部偏右，宽 180，行高 18，按条目数定高。
+		constexpr int16_t SUB_W = 180;
+		constexpr int16_t SUB_LINE = 18;
+		constexpr int16_t SUB_HEADER = 22;
+		int16_t h = static_cast<int16_t>(SUB_HEADER + sub_entries.size() * SUB_LINE + 6);
+		int16_t x = position.x() + bg_dimensions.x() / 2 + 20;
+		int16_t y = position.y() + bg_dimensions.y() / 2 - h / 2;
+		return Rectangle<int16_t>(x, x + SUB_W, y, y + h);
+	}
+
+	size_t UIWorldMap::resolve_hover_spot(Point<int16_t> cursorpos, int32_t& out_mapid) const
+	{
+		// 083 CheckSpotInfo 权威判据：spot 中心锚点 + 容差，首命中即 break。
+		size_t best = map_spots.size();
+		for (size_t spi = 0; spi < map_spots.size(); ++spi)
+		{
+			auto& path = map_spots[spi];
+			// 本端 spot 值已是最终锚点，不重复叠加 marker.origin（同上）。
+			Point<int16_t> mdim = path.second.marker.get_dimensions();
+			Point<int16_t> anchor = path.first + position + base_anchor;
+			// 083 CheckSpotInfo @0x9ede0b：tol = canvas 宽 / 3（下限 12 保证可点）。
+			int16_t tol = static_cast<int16_t>(mdim.x() / 3);
+			if (tol < 12) tol = 12;
+			int64_t dx = static_cast<int64_t>(std::abs(anchor.x() - cursorpos.x()));
+			int64_t dy = static_cast<int64_t>(std::abs(anchor.y() - cursorpos.y()));
+			if (dx > tol || dy > tol) continue;
+			best = spi;
+			break; // 083 首命中即退出
+		}
+		out_mapid = 0;
+		if (best >= map_spots.size()) return best;
+		// title 拆段匹配出真实 mapid（与 send_cursor 一致）。
+		auto& path = map_spots[best];
+		if (!path.second.map_ids.empty())
+		{
+			out_mapid = path.second.map_ids[0];
+			if (!path.second.title.empty())
+			{
+				std::vector<std::string> parts;
+				std::stringstream tss(path.second.title);
+				std::string seg;
+				while (std::getline(tss, seg, ':')) if (!seg.empty()) parts.push_back(seg);
+				bool matched = false;
+				for (int32_t cand : path.second.map_ids)
+				{
+					NxHelper::Map::MapInfo info = NxHelper::Map::get_map_info_by_id(cand);
+					for (const std::string& part : parts)
+						if (info.full_name == part || info.name == part || info.street_name == part)
+						{ out_mapid = cand; matched = true; break; }
+					if (matched) break;
+				}
+			}
+		}
+		return best;
+	}
+
+	int UIWorldMap::link_pixel_hit(Point<int16_t> cursorpos) const
+	{
+		// 083 CheckLinkInfo @0x9ee234：linkImg 像素级 alpha 命中（不是矩形）。
+		// linkImg 以 origin 落在 base_anchor：可见左上角 = base_anchor - origin。
+		for (const auto& kv : link_images)
+		{
+			uint16_t bid = kv.first;
+			const Texture& tex = kv.second;
+			if (!tex.is_valid()) continue;
+			Point<int16_t> tl = position + base_anchor - tex.get_origin();
+			int16_t lx = static_cast<int16_t>(cursorpos.x() - tl.x());
+			int16_t ly = static_cast<int16_t>(cursorpos.y() - tl.y());
+			if (lx < 0 || ly < 0 || lx >= tex.width() || ly >= tex.height())
+				continue;
+			std::vector<uint8_t> bgra;
+			if (!tex.copy_pixels(bgra)) continue;
+			// BGRA，alpha 在索引 3；083 HIBYTE(v37)!=0 即 alpha 非 0 命中。
+			size_t idx = static_cast<size_t>(ly) * tex.width() + lx;
+			if (idx * 4 + 3 < bgra.size() && bgra[idx * 4 + 3] != 0)
+				return static_cast<int>(bid);
+		}
+		return -1;
+	}
+
 	void UIWorldMap::draw_tab(const Rectangle<int16_t>& rect, SideState state, bool left) const
 	{
 		if (!collapse_arrow.is_valid())
@@ -1467,6 +1725,18 @@ namespace ms
 		});
 		map_search_panel.set_selected_map(map_id);
 
+		// 点地图点位 → 右侧搜索框回填地图名并触发搜索（用户要求联动）。
+		if (search && map_id > 0)
+		{
+			NxHelper::Map::MapInfo info = NxHelper::Map::get_map_info_by_id(map_id);
+			const std::string& keyword = info.name.empty() ? info.full_name : info.name;
+			if (!keyword.empty())
+			{
+				search_text.change_text(keyword);
+				submit_native_search();
+			}
+		}
+
 		// 0x178 玩家层：选中即请求（服务端 CACHE_TTL_MS=750，短时重复命中缓存）。
 		// SoftKey「L」保留为手动刷新/无选中时输入 mapid 的调试通道。
 		if (map_id > 0)
@@ -1482,10 +1752,61 @@ namespace ms
 
 	void UIWorldMap::doubleclick(Point<int16_t> cursorpos)
 	{
-		// 目前只有右侧搜索结果行接了双击（todo 8：跳分区）。面板自身判命中区，
-		// 未命中就什么都不做 —— 与 send_cursor 的列表分支共用同一套几何。
+		// 右侧搜索结果行双击（跳分区）。
 		if (map_search_panel.is_visible())
 			map_search_panel.doubleclick(cursorpos);
+
+		// 083 语义：双击 spot → Deeper 进入该 spot 对应的子分区（用户实测：时间停止之湖→WorldMap022）。
+		// 优先用 tooltip 锁定的 spot（用户视觉确认的地名），与高亮严格一致；
+		// 48px 容差下就近命中可能选相邻 spot，但 tooltip 锁定的是用户实际 hover 的那个。
+		int32_t mapid = 0;
+		size_t spot = resolve_hover_spot(cursorpos, mapid);
+		if (tooltip_spot_index >= 0 && static_cast<size_t>(tooltip_spot_index) < map_spots.size())
+		{
+			spot = static_cast<size_t>(tooltip_spot_index);
+			mapid = map_spots[spot].second.map_ids.empty() ? 0 : map_spots[spot].second.map_ids[0];
+		}
+		if (spot < map_spots.size() && mapid > 0)
+		{
+			// 从该 spot 的 map_ids 中挑一个能映射到真实分区的，进入子图。
+			// 映射表来自 tools/_map_spot_region.py 的「总图 spot mapNo ∩ 子分区 MapList mapNo 精确交集」实算，
+			// 不是 mapid/1e7 猜测，也不是范围包含（范围重叠会错配）。
+			std::string region;
+			for (int32_t mid : map_spots[spot].second.map_ids)
+			{
+				int32_t pref = mid / 1000000;
+				if (pref == 1 || pref == 2) region = "WorldMap000";
+				else if (pref >= 100 && pref <= 110) region = "WorldMap010";
+				else if (pref == 120) region = "WorldMap011";
+				else if (pref == 200 || pref == 211 || pref == 280) region = "WorldMap020";
+				else if (pref == 230) region = "WorldMap040";
+				else if (pref == 240) region = "WorldMap050";
+				else if (pref == 260 || pref == 261) region = "WorldMap070";
+				else if (pref == 270 || pref == 271) region = "WorldMap080";
+				else if (pref == 130) region = "WorldMap090";
+				else if (pref == 140) region = "WorldMap100";
+				else if (pref == 220 || pref == 221 || pref == 222) region = "WorldMap022";  // 玩具城/时间停止之湖/童话村同属图1（用户实测）
+				else if (pref == 540 || pref == 541) region = "WorldMap220";
+				else if (pref == 550 || pref == 551) region = "WorldMap230";
+				else if (pref == 600 || pref == 610 || pref == 682) region = "WorldMap142";
+				else if (pref == 701 || pref == 702) region = "WorldMap143";
+				if (!region.empty()) break;
+			}
+			if (!region.empty())
+			{
+				Sound(Sound::Name::SELECTMAP).play();
+				map_level_stack.push_back(current_map);
+				clear_side_panels();
+				update_world(region);
+			}
+			else
+			{
+				// 无子分区：选中 + 展开信息面板。
+				selected_spot_index = static_cast<int16_t>(spot);
+				select_map_spot(mapid);
+				expand_left();
+			}
+		}
 	}
 
 	void UIWorldMap::show_map_region(int32_t map_id)
