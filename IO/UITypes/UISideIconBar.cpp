@@ -219,9 +219,10 @@ namespace ms
 				}
 				fly_button_ids.push_back(id);
 				// 成员底部标题（类似名片），与按钮一一对应。
+				// 角色名同款描边（NAMETAG 背景），避免白字与浅色背景融为一体。
 				fly_titles.push_back(Text(
 					Text::Font::A11M, Text::Alignment::CENTER,
-					Color::Name::WHITE, fly_items[i].title));
+					Color::Name::WHITE, Text::Background::NAMETAG, fly_items[i].title));
 			}
 		}
 #endif
@@ -650,6 +651,7 @@ namespace ms
 		const uint32_t gen = buttons_generation;
 		Cursor::State ret = clicked ? Cursor::State::CLICKING : Cursor::State::IDLE;
 		int16_t hovered_root = -1; // 本帧 hover 的目录下标（tooltip 用）
+		int16_t hovered_fly = -1;  // 本帧 hover 的 flyout 叶子下标（标题 tooltip 用）
 		for (uint16_t id : ids)
 		{
 			if (buttons_generation != gen)
@@ -666,6 +668,14 @@ namespace ms
 					const size_t ri = static_cast<size_t>(id - BT_ROOT0);
 					if (ri < root.size() && root[ri].kind == SideMenuConfig::Kind::Folder)
 						hovered_root = static_cast<int16_t>(ri);
+				}
+				// flyout 叶子 hover tooltip：显示功能标题（角色名同款描边标题在图标下方，
+				// 鼠标悬停再弹一次文字提示，避免浅色背景上看不清）。
+				if (id >= BT_FLY0 && id < BT_FLY0 + MAX_FLY)
+				{
+					const size_t fi = static_cast<size_t>(id - BT_FLY0);
+					if (fi < fly_items.size())
+						hovered_fly = static_cast<int16_t>(fi);
 				}
 				if (button->get_state() == Button::State::NORMAL)
 				{
@@ -719,6 +729,18 @@ namespace ms
 			if (hovered_root >= 0 && static_cast<size_t>(hovered_root) < root.size())
 				UI::get().show_text(Tooltip::Parent::TEXT, root[static_cast<size_t>(hovered_root)].title);
 		}
+		// flyout 叶子 hover 变化：弹功能标题 tooltip（hover 到叶子时清掉目录 tooltip 去重，
+		// 避免移开后目录 tooltip 不再重弹）。
+		if (hovered_fly != hover_fly_index)
+		{
+			hover_fly_index = hovered_fly;
+			if (hovered_fly >= 0)
+			{
+				hover_folder_id_index = -1;
+				if (static_cast<size_t>(hovered_fly) < fly_items.size())
+					UI::get().show_text(Tooltip::Parent::TEXT, fly_items[static_cast<size_t>(hovered_fly)].title);
+			}
+		}
 		return ret;
 	}
 
@@ -726,6 +748,7 @@ namespace ms
 	{
 		hover_main_opened = false;
 		hover_folder_id_index = -1;
+		hover_fly_index = -1;
 		UIElement::remove_cursor();
 	}
 }

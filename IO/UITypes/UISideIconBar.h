@@ -85,6 +85,7 @@ namespace ms
 		Text arrow_text;    // 192 成员展开箭头（有子项时显示）
 		std::string expanded_folder_id;
 		int16_t hover_folder_id_index = -1;  // 当前 hover 的目录（tooltip 去重）
+		int16_t hover_fly_index = -1;        // 当前 hover 的 flyout 叶子（标题 tooltip 去重）
 		int16_t view_w = 800;
 		int16_t view_h = 600;
 		int reload_cooldown = 0;

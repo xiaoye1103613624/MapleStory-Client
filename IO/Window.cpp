@@ -352,6 +352,18 @@ namespace ms
 
 	std::chrono::time_point<std::chrono::steady_clock> start = ContinuousTimer::get().start();
 
+	// 2026-12-20 根治「背包道具抓起后放不下」：
+	// 旧逻辑在左键松开时先按「本次松开距上次松开 <500ms」判 doubleclick，再
+	// send_cursor(false)。doubleclick 命中背包窗会无条件 remove_icon() 吞掉
+	// draggedicon（UIStateGame.cpp:431-432），随后 send_cursor(false) 的 IDLE
+	// 落点分支（:986-991）因图标已空而跳过 → 一次正常的「按下→拖动→松开」
+	// 只要距上次点击 <500ms 就被当双击，道具放不进格子、图标黏鼠标。
+	// 真正双击是「原地连点」，拖拽必然有位移。记录按下点，松开时加位移门槛：
+	// 位移超过阈值即认定为拖拽，不触发 doubleclick，把松手完整交给落点逻辑。
+	// 用文件级静态变量（与下方 start 同类），不改任何类布局，规避增量构建旧 obj。
+	static float lbtn_down_x = 0.0f;
+	static float lbtn_down_y = 0.0f;
+
 	void send_mouse_button(const SDL_MouseButtonEvent& event)
 	{
 		switch (event.button)
@@ -360,6 +372,8 @@ namespace ms
 			{
 				if (event.down)
 				{
+					lbtn_down_x = static_cast<float>(event.x);
+					lbtn_down_y = static_cast<float>(event.y);
 					UI::get().send_cursor(true);
 				}
 				else
@@ -368,8 +382,12 @@ namespace ms
 
 					start = ContinuousTimer::get().start();
 
+					const float dx = static_cast<float>(event.x) - lbtn_down_x;
+					const float dy = static_cast<float>(event.y) - lbtn_down_y;
+					const bool dragged = (dx * dx + dy * dy) > 25.0f; // 位移 >5px = 拖拽，非双击
+
 					// ~system double-click window (~500ms); old 200ms was too tight.
-					if (diff_ms > 10 && diff_ms < 500)
+					if (!dragged && diff_ms > 10 && diff_ms < 500)
 						UI::get().doubleclick();
 
 					UI::get().send_cursor(false);

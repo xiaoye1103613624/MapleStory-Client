@@ -34,6 +34,9 @@ namespace ms
 		MapleButton(nl::node src);
 
 		void draw(Point<int16_t> position) const;
+		// 2026-12-22：动态重定位（draw/bounds 均用 position，set 后绘制与点击命中同步）。
+		void set_position(Point<int16_t> pos) { position = pos; }
+		Point<int16_t> get_position() const { return position; }
 		void update();
 		Rectangle<int16_t> bounds(Point<int16_t> parentpos) const;
 		int16_t width() const;
