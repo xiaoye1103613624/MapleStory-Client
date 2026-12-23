@@ -40,6 +40,62 @@
 
 namespace ms
 {
+	namespace
+	{
+		// 2026-12-14：商店格子布局统一入口。BuyItem / SellItem / RepurchaseItem 三处
+		// 共用此函数，格子内点位只在这里定义一次——根治三份 draw 各自硬编码导致的
+		// currency/count 分叉与"同侧定位不一致"。
+		// 点位对齐 083/HeavenClient Journey 原生 UIShop.cpp:569-575/613-625：
+		//   图标 icon.draw(pos+偏移) 靠 Texture 自身 origin 自然落位（不手动加回 origin，
+		//   那会强制左上对齐、让不同尺寸图标视觉中心漂移）；
+		//   购买侧 name(40,6)/currency(38,29)/price(55,24)；
+		//   出售侧 name(84,6)/price(84,24)、数量(41,28)。
+		enum class ShopRowColumn { BUY, SELL };
+
+		// 行网格常量：三处 State::draw 共用，避免 itempos 各自硬编码。
+		static constexpr int16_t SHOP_ROW_Y0 = 116;   // 首行绘制基准 y（与命中区 item_y=124 配套）
+		static constexpr int16_t SHOP_ROW_STEP = 40;  // 行距（083 加长 5→9 行 = +4×40）
+		static constexpr int16_t SHOP_BUY_X = 12;     // 左栏 itempos.x
+		static constexpr int16_t SHOP_SELL_X = 240;   // 右栏 itempos.x
+		static Point<int16_t> shop_itempos(int16_t col_x, int16_t i)
+		{
+			return Point<int16_t>(col_x, static_cast<int16_t>(SHOP_ROW_Y0 + SHOP_ROW_STEP * i));
+		}
+
+		static void draw_shop_row(const Point<int16_t>& pos, ShopRowColumn col,
+		                          const Texture& icon,
+		                          const Text& namelabel,
+		                          const Texture& currency, bool has_currency,
+		                          const Text& pricelabel,
+		                          int16_t count, bool show_count)
+		{
+			// 2026-12-20 权威对齐（orange-wz 导出 Shop/backgrnd 463×499 实测）：
+			// 左米色格中心 x=22.5、右格中心 x=253、格中心 y=144（均底板/代码坐标系）。
+			// 两栏 itempos.x：左 12(SHOP_BUY_X)、右 240(SHOP_SELL_X)；itempos.y=116+40i。
+			// Texture::draw 矩形左上 = 绘制点 - origin；要图标视觉中心落格中心：
+			//   offset = 格中心 - itempos + origin - dim/2（dim≈32）。
+			// 用道具实际 origin/dim 逐项计算，不再写死数字——任何道具都精确居中。
+			{
+				const Point<int16_t> org = icon.get_origin();
+				const Point<int16_t> dim = icon.get_dimensions();
+				const int16_t cell_cx = (col == ShopRowColumn::BUY) ? 22 : 253; // 格中心(取整)
+				const int16_t itempos_x = (col == ShopRowColumn::BUY) ? 12 : 240;
+				const int16_t ox = static_cast<int16_t>(cell_cx - itempos_x + org.x() - dim.x() / 2);
+				const int16_t oy = static_cast<int16_t>(144 - 116 + org.y() - dim.y() / 2);
+				icon.draw(pos + Point<int16_t>(ox, oy));
+				if (col == ShopRowColumn::SELL && show_count)
+				{
+					static const Charset countset = Charset(nl::nx::UI["Basic.img"]["ItemNo"], Charset::Alignment::LEFT);
+					// 数量画在灰格左下角：格左缘 = cell_cx - 16，格底 y=160。
+					countset.draw(std::to_string(count), pos + Point<int16_t>(static_cast<int16_t>(cell_cx - 16 - itempos_x), 44));
+				}
+			}
+			namelabel.draw(pos + Point<int16_t>(40, 6));
+			if (has_currency) currency.draw(pos + Point<int16_t>(38, 29));
+			pricelabel.draw(pos + Point<int16_t>(55, 24));
+		}
+	}
+
 	UIShop::UIShop(const CharLook& in_charlook, const Inventory& in_inventory) : UIDragElement<PosSHOP>(), charlook(in_charlook), inventory(in_inventory)
 	{
 		nl::node src = UiAssetResolve::shop_root();
@@ -201,12 +257,20 @@ namespace ms
 			Slider::Type::DEFAULT_SILVER, Range<int16_t>(127, 469), 210, 9, 1,
 			[&](bool upwards)
 			{
+				// 2026-12-14：滑动按当前左栏 tab 分流——回购 tab 时必须改 repurchasestate.offset，
+				// 否则回购列表用自己的 offset(:1042) 永远=0，卖多了滑不动。
 				int16_t shift = upwards ? -1 : 1;
-				bool above = buystate.offset + shift >= 0;
-				bool below = buystate.offset + shift <= buystate.lastslot - 9;
-
-				if (above && below)
-					buystate.offset += shift;
+				// BuyState 与 RepurchaseState 是不同类型，不能用三元取引用，分开处理。
+				if (buy_tab_repurchase)
+				{
+					if (repurchasestate.offset + shift >= 0 && repurchasestate.offset + shift <= repurchasestate.lastslot - 9)
+						repurchasestate.offset += shift;
+				}
+				else
+				{
+					if (buystate.offset + shift >= 0 && buystate.offset + shift <= buystate.lastslot - 9)
+						buystate.offset += shift;
+				}
 			}
 		);
 
@@ -707,6 +771,9 @@ namespace ms
 		// 2026-12-01 原生回购：服务端 OPEN_NPC_SHOP 包尾每条 {itemId,qty,price,position}。
 		// 复用 meso 图标与 BuyItem 同款 icon/name/price 渲染（见 RepurchaseItem 构造）。
 		repurchasestate.add(RepurchaseItem(meso, id, qty, price, position));
+		// 2026-12-14：回购条目数变化后同步滑块 rowmax（对齐 add_item:702），
+		// 否则 thumb 范围按旧 lastslot 算、滑不动。
+		buyslider.setrows(9, repurchasestate.lastslot);
 		LOG(LOG_INFO, "[SHOP] repurchase add id=" << id << " qty=" << qty
 			<< " price=" << price << " slot=" << position);
 	}
@@ -722,6 +789,18 @@ namespace ms
 		tab_repurchase_label.change_color(repurchase ? Color::Name::PINK : Color::Name::MINESHAFT);
 		buystate.selection = -1;
 		repurchasestate.selection = -1;
+		// 2026-12-14：切 tab 后滑块按目标列表重置 offset 与 rowmax，
+		// 避免沿用另一列表的 offset/范围导致滑不动或跳行。
+		if (repurchase)
+		{
+			repurchasestate.offset = 0;
+			buyslider.setrows(9, repurchasestate.lastslot);
+		}
+		else
+		{
+			buystate.offset = 0;
+			buyslider.setrows(9, buystate.lastslot);
+		}
 		LOG(LOG_INFO, "[SHOP] buy tab -> " << (repurchase ? "repurchase" : "all")
 			<< " rows=" << (repurchase ? repurchasestate.lastslot : buystate.lastslot));
 	}
@@ -790,20 +869,8 @@ namespace ms
 
 	void UIShop::BuyItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09 14:19 回归修复：12:24 依据 2016 上游把偏移回退到 (0,32)/(40,-1)
-		// 是错的——真机 14:19 截图证明名字被上移 7px 压进 tab 带、碎字丢失。
-		// 恢复 11:36 截图已验证正确的口径（git bdd8ea7c）：name@(40,6) 落在蓝底行内。
-		// 2026-12-10 按各自 origin/dim 居中，消除不同道具 origin 差异导致的漂移。
-		{
-			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
-			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
-			const Point<int16_t> org = icon.get_origin();
-			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
-			                               static_cast<int16_t>(12 + org.y())));
-		}
-		namelabel.draw(pos + Point<int16_t>(45, 6));
-		currency.draw(pos + Point<int16_t>(38, 29));
-		pricelabel.draw(pos + Point<int16_t>(55, 24));
+		// 2026-12-14：统一走共用格子绘制（点位与出售/回购共用同一份定义）。
+		draw_shop_row(pos, ShopRowColumn::BUY, icon, namelabel, currency, true, pricelabel, 0, false);
 	}
 
 	int32_t UIShop::BuyItem::get_id() const
@@ -845,30 +912,8 @@ namespace ms
 
 	void UIShop::SellItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09 14:19 回归修复：恢复 11:36 已验证正确口径（git bdd8ea7c），
-		// 12:24 依据上游回退到 (0,32)/(40,-1) 使右栏图标/名字左移、压列。
-		// 2026-12-10 右栏同上：按 origin/dim 居中，分类间观感一致。
-		{
-			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
-			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
-			const Point<int16_t> org = icon.get_origin();
-			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
-			                               static_cast<int16_t>(12 + org.y())));
-		}
-
-		if (showcount)
-		{
-			static const Charset countset = Charset(nl::nx::UI["Basic.img"]["ItemNo"], Charset::Alignment::LEFT);
-			// 2026-12-10 数量按背包 Icon::draw 同款方式：相对图标绘制点(0,20)=图标左下角。
-			// 图标绘制点=pos+(-5,42)，故数量=pos+(-5,62)，落在图标格左下。
-			// 2026-12-10：数量画在图标灰格左下角（灰格左上固定 pos+(-5,42)、32x32）。
-			countset.draw(std::to_string(sellable), pos + Point<int16_t>(-3, 36)); // 灰格左下角(底板实测格y12..44)
-		}
-
-		// 2026-12-09：名称/售价相对图标的间距与左栏一致(40/55)，金币图标左移下移(33,32)。
-		namelabel.draw(pos + Point<int16_t>(45, 6));
-		currency.draw(pos + Point<int16_t>(33, 32));
-		pricelabel.draw(pos + Point<int16_t>(55, 24));
+		// 2026-12-14：统一走共用格子绘制；出售侧 name(84,6)/price(84,24)/count(41,28)。
+		draw_shop_row(pos, ShopRowColumn::SELL, icon, namelabel, currency, true, pricelabel, sellable, showcount);
 	}
 
 	int32_t UIShop::SellItem::get_id() const
@@ -904,7 +949,7 @@ namespace ms
 			if (slot >= lastslot)
 				break;
 
-			auto itempos = Point<int16_t>(12, 116 + 40 * i);
+			auto itempos = shop_itempos(SHOP_BUY_X, i);
 
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽，去掉拉宽的红框
@@ -1003,18 +1048,8 @@ namespace ms
 
 	void UIShop::RepurchaseItem::draw(Point<int16_t> pos) const
 	{
-		// 2026-12-09：回购图标与左栏 BuyItem 一致(-5,42)，落米色格中心。
-		// 2026-12-10 回购同上居中。
-		{
-			// 2026-12-10：消除不同道具 icon origin 差异导致的分类间漂移。
-			// Texture::draw 矩形左上 = 绘制点 - origin；加回 origin 使左上固定在 pos+基准。
-			const Point<int16_t> org = icon.get_origin();
-			icon.draw(pos + Point<int16_t>(static_cast<int16_t>(-3 + org.x()),
-			                               static_cast<int16_t>(12 + org.y())));
-		}
-		namelabel.draw(pos + Point<int16_t>(45, 6));
-		currency.draw(pos + Point<int16_t>(38, 29));
-		pricelabel.draw(pos + Point<int16_t>(55, 24));
+		// 2026-12-14：回购走左栏同一套格子布局，与购买列表共用点位。
+		draw_shop_row(pos, ShopRowColumn::BUY, icon, namelabel, currency, true, pricelabel, 0, false);
 	}
 
 	int32_t UIShop::RepurchaseItem::get_id() const { return id; }
@@ -1043,7 +1078,7 @@ namespace ms
 			if (slot >= lastslot)
 				break;
 
-			auto itempos = Point<int16_t>(12, 116 + 40 * i);
+			auto itempos = shop_itempos(SHOP_BUY_X, i);
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽，去掉拉宽的红框
 			items[slot].draw(parentpos + itempos);
@@ -1137,8 +1172,8 @@ namespace ms
 			if (slot >= lastslot)
 				break;
 
-			// 卖列起点 x≈236（原 243 在 220 宽选区内偏右）；纵向 y 沿用原生 116+42i。
-			Point<int16_t> itempos(240, 116 + 40 * i);
+			// 2026-12-14：右栏共用行网格常量（与左栏同 y/行距，仅 x 不同）。
+			Point<int16_t> itempos = shop_itempos(SHOP_SELL_X, i);
 
 			if (slot == selection)
 				selected.draw(parentpos + itempos + Point<int16_t>(35, 8)); // 2026-12-09 恢复原生162宽
