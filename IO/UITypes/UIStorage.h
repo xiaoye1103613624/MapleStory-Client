@@ -84,13 +84,20 @@ namespace ms
 		static constexpr int16_t TAB_COUNT = 5;
 		void change_tab(int16_t idx);
 
-		// 1x WZ 坐标（当前端体系，非 MinMS 的 1.3× CHROME_SCALE）
-		static constexpr int16_t ROW_STEP = 20;    // 行框步进（背景实测 87/105/127... 约20）
-		static constexpr int16_t ROWS_VISIBLE = 8; // 真机参考图 + 背景实测均 8 行
-		static constexpr int16_t LEFT_ITEM_X = 8;  // 左列（仓库）图标基准
-		static constexpr int16_t LEFT_ROW_Y0 = 87;
-		static constexpr int16_t RIGHT_ITEM_X = 240; // 右列（玩家背包）图标基准
-		static constexpr int16_t RIGHT_ROW_Y0 = 127;
+		// 083 IDA 绘制函数权威（beidou sub_7C77EE/7C7C56；不用 MinMS、不靠背景猜测）：
+		// 左列存入 5 行 Y=107/147/187/227/267；右列取出 4 行 Y=147/187/227/267；step40。
+		static constexpr int16_t ROW_STEP = 40;
+		static constexpr int16_t LEFT_ROWS = 5;
+		static constexpr int16_t RIGHT_ROWS = 4;
+		static constexpr int16_t LEFT_Y0 = 107;    // IDA v59=107
+		static constexpr int16_t RIGHT_Y0 = 147;   // IDA v60=147
+		// 每行绝对 x（相对窗口 position，IDA 立即数）
+		static constexpr int16_t LEFT_BG_X = 44;    // 底图/选中框 x（IDA a2=44）
+		static constexpr int16_t LEFT_ICON_X = 9;   // 图标 x（IDA a4=9）
+		static constexpr int16_t LEFT_NAME_X = 50;  // 名称 x（IDA a2=50）
+		static constexpr int16_t RIGHT_BG_X = 273;  // 底图/选中框 x（IDA a2=273）
+		static constexpr int16_t RIGHT_ICON_X = 238;// 图标 x（IDA a4=238）
+		static constexpr int16_t RIGHT_NAME_X = 279;// 名称 x（IDA a2=279）
 		static constexpr int16_t SEL_W = 162;
 		static constexpr int16_t SEL_H = 35;
 
@@ -102,8 +109,8 @@ namespace ms
 		void prompt_meso(bool deposit);
 		const StoredItem* selected_item() const;
 		void refresh_inventory_items();          // 按当前页签从本地背包刷右列
-		void draw_row_card(Point<int16_t> pos, int32_t itemid, int16_t count,
-		                   bool show_count, bool selected) const;  // 单格：图标+名称+数量
+		void draw_row_card(int16_t bgX, int16_t iconX, int16_t nameX, int16_t lineY,
+		                   int32_t itemid, int16_t count, bool show_count, bool selected) const;
 
 		uint8_t capacity;
 		int64_t meso;

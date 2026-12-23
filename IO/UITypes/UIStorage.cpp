@@ -40,7 +40,8 @@ namespace ms
 {
 	UIStorage::UIStorage() : UIElement(Point<int16_t>(200, 20), Point<int16_t>(348, 360)),
 		capacity(0), meso(0),
-		mesolabel(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE, Color::Name::BLACK)
+		// 金币数字画在背景烘焙的白色金币框上，须用深色字（原 WHITE 字在白框上不可见）
+		mesolabel(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK, Color::Name::WHITE)
 	{
 		// 四源对照 A3 修复：v83 仓库真身是 UIWindow.img/Trunk（orange-wz 实测
 		// backgrnd 463×318），本包根下没有 Storage.img。按钮坐标从 Angel v83
@@ -86,19 +87,18 @@ namespace ms
 			has_tab_plates = all;
 		}
 
-		// 按钮坐标：MinMS 正确实现（同源 Journey 客户端，与 083 资源同源 1x WZ 坐标）。
-		//   EXIT(155,15) GET(155,35) SORT(189,63) PUT(385,15)
-		//   OUT_COIN(12,295) IN_COIN(242,295)
-		// 上一轮 IDA COM Invoke 解读 (154,55)/(5,294)/(236,294) 与正确布局有偏差，
-		// 以 MinMS 完整自绘实现为准（用户已确认"页签在右侧"+MinMS 参照）。
+		// 按钮坐标：083 IDA OnCreate@0x7C618E 权威（COM Invoke a4=x/a5=y，见第七轮取证）。
+		//   id2 退出(154,15) / id1000 掏出(154,35) / id1001 保管(384,15)
+		//   id1002 排列(154,55) / id1003 取钱(5,294) / id1004 存钱(236,294)
+		// 上一轮误用 MinMS 1.3× 坐标 (189,63)/(12,295)/(242,295) 导致按钮偏位，已更正。
 		struct BtnDef { Buttons id; const char* name; Point<int16_t> pos; };
 		const BtnDef defs[] = {
-			{ BtClose,   "BtExit",    Point<int16_t>(155, 15) },
-			{ BtGet,     "BtGet",     Point<int16_t>(155, 35) },
-			{ BtArrange, "BtSort",    Point<int16_t>(189, 63) },
-			{ BtPut,     "BtPut",     Point<int16_t>(385, 15) },
-			{ BtOutCoin, "BtOutCoin", Point<int16_t>(12, 295) },
-			{ BtInCoin,  "BtInCoin",  Point<int16_t>(242, 295) },
+			{ BtClose,   "BtExit",    Point<int16_t>(154, 15) },
+			{ BtGet,     "BtGet",     Point<int16_t>(154, 35) },
+			{ BtArrange, "BtSort",    Point<int16_t>(154, 55) },
+			{ BtPut,     "BtPut",     Point<int16_t>(384, 15) },
+			{ BtOutCoin, "BtOutCoin", Point<int16_t>(5, 294) },
+			{ BtInCoin,  "BtInCoin",  Point<int16_t>(236, 294) },
 		};
 		for (const auto& d : defs)
 			try_maple_btn(buttons, d.id, storage[d.name], d.pos, "UIStorage");
@@ -109,7 +109,7 @@ namespace ms
 		for (int i = 0; i < TAB_COUNT; i++)
 			buttons[static_cast<uint16_t>(BtTab0 + i)] = std::make_unique<AreaButton>(
 				Point<int16_t>(static_cast<int16_t>(236 + i * 44), 93),
-				Point<int16_t>(34, 18));
+				Point<int16_t>(44, 23));
 
 		// P1 窗口位置：原生仓库在屏幕居中。此前写死 (200,20) 且默认 SavedPosClamped
 		// 策略不居中 → 固定在左上角。改为 Center 策略 + 立即居中（同 UINotice/MinMS）。
@@ -121,29 +121,33 @@ namespace ms
 		mesolabel.change_text(Locale::format("storage.meso", "0"));
 	}
 
-	// 单格行卡片：选中框 + 图标 + 名称 + 数量，空槽画 X（照搬 MinMS draw_row_card）
-	void UIStorage::draw_row_card(Point<int16_t> pos, int32_t itemid, int16_t count,
-	                              bool show_count, bool selected) const
+	// 单格行卡片：按 083 IDA 绝对坐标绘制（非 MinMS、非背景猜测）。
+	void UIStorage::draw_row_card(int16_t bgX, int16_t iconX, int16_t nameX, int16_t lineY,
+	                              int32_t itemid, int16_t count, bool show_count, bool selected) const
 	{
+		// 底图/选中框：IDA sprite draw (bgX, lineY-20)，选中 select / 普通 en
 		if (selected && has_select)
-			select_tex.draw(pos);
+			select_tex.draw(position + Point<int16_t>(bgX, static_cast<int16_t>(lineY - 20)));
 		if (itemid == 0)
 		{
 			if (has_disabled)
-				disabled_slot.draw(pos + Point<int16_t>(0, 1));
+				disabled_slot.draw(position + Point<int16_t>(bgX, static_cast<int16_t>(lineY - 20)));
 			return;
 		}
 		const ItemData& data = ItemData::get(itemid);
+		// 图标：IDA (iconX, lineY+14)
 		const Texture& icon = data.get_icon(false);
 		if (icon)
-			icon.draw(pos + Point<int16_t>(4, 3));
+			icon.draw(position + Point<int16_t>(iconX, static_cast<int16_t>(lineY + 14)));
+		// 名称：IDA (nameX, lineY-19)
 		Text name(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::BLACK, data.get_name());
-		name.draw(pos + Point<int16_t>(40, 4));
+		name.draw(position + Point<int16_t>(nameX, static_cast<int16_t>(lineY - 19)));
+		// 数量：IDA sub_988345 Charset，位于名称右侧
 		if (show_count && count > 1)
 		{
 			Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK);
 			qty.change_text(std::to_string(count));
-			qty.draw(pos + Point<int16_t>(30, 22));
+			qty.draw(position + Point<int16_t>(static_cast<int16_t>(nameX + 100), static_cast<int16_t>(lineY - 19)));
 		}
 	}
 
@@ -155,61 +159,67 @@ namespace ms
 		// 本端按原生视觉落位拼装：5 页签横排在右上面板米色框内（见合成预览校验），不再与 id2 按钮撞车。
 		UIElement::draw_sprites(alpha);
 
-		// 运行时人偶（照搬 UIShop.cpp:305-306 范本）：左上 NPC 立绘 + 右上角色 CharLook。
-		// 背景 Trunk 463×318 已烘焙米色头像框（左 x≈4..42 / 右 x≈232..270，y≈5..84），
-		// 立绘脚踩框底；坐标按框位落，真机可微调。
+		// 运行时人偶：左上 NPC + 右上角色 CharLook。脚底对齐背景烘焙的阴影中心
+		//（orange-wz 背景 PNG 像素实测：左 (20,75) / 右 (247,74)，见第七轮取证）。
+		// 上一轮画在 y=60 导致人物悬空在阴影上方，已按阴影中心校正。
 		if (has_npc)
-			npc.draw(DrawArgument(position + Point<int16_t>(8, 60)));
+			npc.draw(DrawArgument(position + Point<int16_t>(20, 75)));
 		const CharLook& look = Stage::get().get_player().get_look();
-		look.draw(position + Point<int16_t>(236, 60), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
+		look.draw(position + Point<int16_t>(247, 74), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
 		// 5 个分类页签：装备/消耗/设置/其它/特殊 —— MinMS 正确布局（用户确认在右侧）。
 		// 右列 x=236+i*44, y=93（PUT 按钮下方、列表上方）；底片 Item/New/Tab1(粉选中)/Tab0(灰)，
 		// 文字 Trunk/Tab/enabled(选中)/disabled(未选中) 居中叠在底片上。左列仓库无页签。
+		// 参考端页签是圆角立体底片（原生 Item/New/Tab0|Tab1 34×18 带渐变边框）；
+		// 按参考端观感放大到 44×23 绘制，文字居中叠上，5 个紧密排列。
+		constexpr int16_t TAB_W = 44;
+		constexpr int16_t TAB_H = 23;
 		for (int i = 0; i < 5; i++)
 		{
 			const bool sel = (i == active_tab);
-			Point<int16_t> tl = position + Point<int16_t>(static_cast<int16_t>(236 + i * 44), 93);
+			Point<int16_t> tl = position + Point<int16_t>(static_cast<int16_t>(236 + i * TAB_W), 93);
 			if (has_tab_plates)
 			{
 				const Texture& plate = sel ? tab_plate_selected[i] : tab_plate_idle[i];
-				plate.draw(tl);
+				plate.draw(DrawArgument(tl, Point<int16_t>(TAB_W, TAB_H)));
 			}
 			if (has_tabs)
 			{
 				const Texture& label = sel ? tab_enabled[i] : tab_disabled[i];
-				Point<int16_t> ld = tl + Point<int16_t>((34 - label.get_dimensions().x()) / 2,
-				                                       (18 - label.get_dimensions().y()) / 2);
+				Point<int16_t> ld = tl + Point<int16_t>((TAB_W - label.get_dimensions().x()) / 2,
+				                                       (TAB_H - label.get_dimensions().y()) / 2);
 				label.draw(ld);
 			}
 		}
 
-		// 双列（1x WZ，各 8 行，步进 20；背景实测行框 y=87/105/127... 与 127/...）。
-		// 左列 = 仓库物品(stored)，右列 = 玩家背包(inventory_items，按页签过滤)。
-		for (int i = 0; i < ROWS_VISIBLE; i++)
+		// 083 IDA 权威：左列存入 5 行（Y=107 起）、右列取出 4 行（Y=147 起），step40。
+		// 绝对 x：左 底图/图标/名称 = 44/9/50，右 = 273/238/279。
+		for (int i = 0; i < LEFT_ROWS; i++)
 		{
-			int16_t y = static_cast<int16_t>(LEFT_ROW_Y0 + i * ROW_STEP);
-			Point<int16_t> lp = position + Point<int16_t>(LEFT_ITEM_X, y);
+			int16_t lineY = static_cast<int16_t>(LEFT_Y0 + i * ROW_STEP);
 			int idx = storage_offset + i;
 			if (idx >= 0 && idx < static_cast<int>(stored.size()))
 			{
 				const StoredItem& si = stored[idx];
-				draw_row_card(lp, si.itemid, si.quantity, si.type != InventoryType::Id::EQUIP,
+				draw_row_card(LEFT_BG_X, LEFT_ICON_X, LEFT_NAME_X, lineY,
+				              si.itemid, si.quantity, si.type != InventoryType::Id::EQUIP,
 				              idx == selected_slot);
 			}
 			else
-				draw_row_card(lp, 0, 0, false, false);
-
-			int16_t ry = static_cast<int16_t>(RIGHT_ROW_Y0 + i * ROW_STEP);
-			Point<int16_t> rp = position + Point<int16_t>(RIGHT_ITEM_X, ry);
+				draw_row_card(LEFT_BG_X, LEFT_ICON_X, LEFT_NAME_X, lineY, 0, 0, false, false);
+		}
+		for (int i = 0; i < RIGHT_ROWS; i++)
+		{
+			int16_t lineY = static_cast<int16_t>(RIGHT_Y0 + i * ROW_STEP);
 			int ridx = inventory_offset + i;
 			if (ridx >= 0 && ridx < static_cast<int>(inventory_items.size()))
 			{
 				const InvItem& iv = inventory_items[ridx];
-				draw_row_card(rp, iv.itemid, iv.count, active_tab != 0, ridx == inventory_selection);
+				draw_row_card(RIGHT_BG_X, RIGHT_ICON_X, RIGHT_NAME_X, lineY,
+				              iv.itemid, iv.count, active_tab != 0, ridx == inventory_selection);
 			}
 			else
-				draw_row_card(rp, 0, 0, false, false);
+				draw_row_card(RIGHT_BG_X, RIGHT_ICON_X, RIGHT_NAME_X, lineY, 0, 0, false, false);
 		}
 
 		mesolabel.draw(position + Point<int16_t>(16, 300));
@@ -238,10 +248,10 @@ namespace ms
 			return;
 		}
 		// 右列双击 = 存入背包物品
-		if (off.x() >= RIGHT_ITEM_X && off.x() <= RIGHT_ITEM_X + 170 &&
-		    off.y() >= RIGHT_ROW_Y0 && off.y() < RIGHT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
+		if (off.x() >= RIGHT_ICON_X && off.x() <= RIGHT_ICON_X + 170 &&
+		    off.y() >= RIGHT_Y0 - 20 && off.y() < RIGHT_Y0 - 20 + RIGHT_ROWS * ROW_STEP)
 		{
-			int16_t row = static_cast<int16_t>((off.y() - RIGHT_ROW_Y0) / ROW_STEP);
+			int16_t row = static_cast<int16_t>((off.y() - (RIGHT_Y0 - 20)) / ROW_STEP);
 			int idx = inventory_offset + row;
 			if (idx >= 0 && idx < static_cast<int>(inventory_items.size()))
 			{
@@ -269,10 +279,10 @@ namespace ms
 			return st;
 		}
 		// 右列玩家背包行命中
-		if (off.x() >= RIGHT_ITEM_X && off.x() <= RIGHT_ITEM_X + 170 &&
-		    off.y() >= RIGHT_ROW_Y0 && off.y() < RIGHT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
+		if (off.x() >= RIGHT_ICON_X && off.x() <= RIGHT_ICON_X + 170 &&
+		    off.y() >= RIGHT_Y0 - 20 && off.y() < RIGHT_Y0 - 20 + RIGHT_ROWS * ROW_STEP)
 		{
-			int16_t row = static_cast<int16_t>((off.y() - RIGHT_ROW_Y0) / ROW_STEP);
+			int16_t row = static_cast<int16_t>((off.y() - (RIGHT_Y0 - 20)) / ROW_STEP);
 			inventory_selection = inventory_offset + row;
 			selected_slot = -1;
 			LOG(LOG_DEBUG, "UIStorage: select inventory row=" << inventory_selection);
@@ -405,15 +415,15 @@ namespace ms
 	Point<int16_t> UIStorage::slot_pos(int16_t slot) const
 	{
 		// 左列仓库 8 行
-		return Point<int16_t>(LEFT_ITEM_X, static_cast<int16_t>(LEFT_ROW_Y0 + slot * ROW_STEP));
+		return Point<int16_t>(LEFT_ICON_X, static_cast<int16_t>(LEFT_Y0 + slot * ROW_STEP));
 	}
 
 	int16_t UIStorage::slot_by_position(Point<int16_t> pos) const
 	{
 		// 左列仓库：x≈8..170, y=87 起 8 行 step20；返回行索引（与 draw 共用常量）
-		if (pos.x() >= LEFT_ITEM_X && pos.x() <= LEFT_ITEM_X + 170 &&
-		    pos.y() >= LEFT_ROW_Y0 && pos.y() < LEFT_ROW_Y0 + ROWS_VISIBLE * ROW_STEP)
-			return static_cast<int16_t>((pos.y() - LEFT_ROW_Y0) / ROW_STEP);
+		if (pos.x() >= LEFT_ICON_X && pos.x() <= LEFT_ICON_X + 170 &&
+		    pos.y() >= LEFT_Y0 - 20 && pos.y() < LEFT_Y0 - 20 + LEFT_ROWS * ROW_STEP)
+			return static_cast<int16_t>((pos.y() - (LEFT_Y0 - 20)) / ROW_STEP);
 		return -1;
 	}
 

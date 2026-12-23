@@ -22,7 +22,8 @@
 namespace ms
 {
 	UIStoreBank::UIStoreBank() : has_assets(false), mesos(0),
-		mesolabel(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::WHITE),
+		// 数字画在底部白框内，白字不可见 → 深色字
+		mesolabel(Text::Font::A12M, Text::Alignment::LEFT, Color::Name::BLACK),
 		notice(Text::Font::A11M, Text::Alignment::LEFT, Color::Name::YELLOW)
 	{
 		position = Point<int16_t>(300, 100);
@@ -120,30 +121,38 @@ namespace ms
 		const CharLook& look = Stage::get().get_player().get_look();
 		look.draw(position + Point<int16_t>(120, 60), false, Stance::Id::STAND1, Expression::Id::DEFAULT);
 
-		// "Mesos: 0" 框与底部金币条是背景烘焙（与截图逐像素一致）；数字为动态文本。
-		mesolabel.draw(position + Point<int16_t>(20, 48));
+		// 金币数字画在背景烘焙的底部白框内（PNG 像素实测内白区 x=43..196,y=296..309）；
+		// 上一轮 (20,48) 是顶部 Mesos 标题区、且白字在白框上不可见 → 改 (43,296)+深色字。
+		mesolabel.draw(position + Point<int16_t>(43, 296));
 
-		// 083 原生列表容器 id1001 = 矩形 (1,3,210,88)（OnCreate@0x79A35A，权威 §2），
-		// en(199×35) 是条目框；容器高 88 ≈ 2 行 ×35 + 余量。逐图标 draw 公式 IDA 未取到
-		// （绘制在 sub_9DEB57 巨型虚函数内），按容器起点 + en 行高保守落位，不外推 5 行×40。
-		// 上一轮 ROW_Y0=88/ROW_STEP=40/5行 是像素猜测（权威 §3 已证伪），已移除。
-		constexpr int16_t LIST_X = 1;
-		constexpr int16_t LIST_Y = 3;
-		constexpr int16_t ROW_H = 35;   // en 条目框高度
-		constexpr int16_t VISIBLE = 2;  // 容器高 88 / 35 ≈ 2 行可见
-		for (size_t i = 0; i < items.size() && i < VISIBLE; i++)
+		// 083 IDA sub_79AC4A 实证：列表 5 行、行高 40、y 从 88 起（88/128/168/208/248），
+		// 图标 x 步进 28。上一轮 LIST_Y=3/ROW_H=35/VISIBLE=2 是猜测，已更正。
+		constexpr int16_t LIST_Y0 = 88;
+		constexpr int16_t ROW_STEP = 40;
+		constexpr int16_t VISIBLE = 5;
+		for (int i = 0; i < VISIBLE; i++)
 		{
-			Point<int16_t> rowpos = position + Point<int16_t>(LIST_X + 4, static_cast<int16_t>(LIST_Y + i * ROW_H));
-			if (en)
-				en.draw(position + Point<int16_t>(LIST_X, static_cast<int16_t>(LIST_Y + i * ROW_H)));
-			const Texture& icon = ItemData::get(items[i].itemid).get_icon(false);
-			if (icon)
-				icon.draw(rowpos + Point<int16_t>(4, 3));
-			if (items[i].quantity > 1)
+			int idx = i;
+			int16_t lineY = static_cast<int16_t>(LIST_Y0 + i * ROW_STEP);
+			if (idx >= 0 && idx < static_cast<int>(items.size()))
 			{
-				Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::WHITE);
-				qty.change_text(std::to_string(items[i].quantity));
-				qty.draw(rowpos + Point<int16_t>(176, 4));
+				const FredrickItem& it = items[idx];
+				if (en)
+					en.draw(position + Point<int16_t>(0, static_cast<int16_t>(lineY)));
+				const Texture& icon = ItemData::get(it.itemid).get_icon(false);
+				if (icon)
+					icon.draw(position + Point<int16_t>(7, static_cast<int16_t>(lineY + 3)));
+				if (it.quantity > 1)
+				{
+					Text qty(Text::Font::A11M, Text::Alignment::RIGHT, Color::Name::BLACK);
+					qty.change_text(std::to_string(it.quantity));
+					qty.draw(position + Point<int16_t>(175, static_cast<int16_t>(lineY + 4)));
+				}
+			}
+			else
+			{
+				if (en)
+					en.draw(position + Point<int16_t>(0, static_cast<int16_t>(lineY)));
 			}
 		}
 
